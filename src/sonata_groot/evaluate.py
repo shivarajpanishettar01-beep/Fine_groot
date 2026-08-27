@@ -1,0 +1,511 @@
+"""Chunk comparison and the results tables.
+
+One function drives everything: `run_evaluation` walks the sample generator
+once and hands each sample to every predictor, baselines and model alike. That
+is deliberate. If baselines were computed in a separate pass they would
+eventually be computed over a different set of frames, a different horizon, or
+a different chunk-end policy, and the difference would show up as a model
+improvement.
+
+What gets reported, and in what order of trust:
+
+1. Differences between rows of the same table. These share the conversion, the
+   sample set and the metric, so they are defensible even if the conversion
+   itself has a bug.
+2. Per-phase and per-horizon-step breakdowns, same argument.
+3. Absolute error in mm. Do not headline this. It depends on the conversion
+   being right in a way the comparisons do not.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+import logging
+from pathlib import Path
+import time
+from typing import Any, Iterable, Sequence
+
+import numpy as np
+
+from . import actions as A
+from . import baselines as B
+from . import metrics as M
+from .dataset import DatasetConfig, EvalSample, SonataDataset
+from .results import EpisodeRecorder
+
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class EvaluationResult:
+    """Everything one evaluation pass produced."""
+
+    split: str
+    n_samples: int
+    n_episodes: int
+    horizon: int
+    chunk_end_policy: str
+    eval_stride: int
+    accumulators: dict[str, M.ChunkMetrics]
+    privileged: set[str]
+    seconds: float
+
+    def table(self, title: str | None = None) -> str:
+        rows = [
+            (self._label(name), acc.overall.summary())
+            for name, acc in self.accumulators.items()
+        ]
+        header = title or (
+            f"{self.split}  |  {self.n_episodes} episodes, {self.n_samples} chunks, "
+            f"horizon {self.horizon} ({A.horizon_seconds(self.horizon):.2f} s), "
+            f"chunk-end={self.chunk_end_policy}"
+        )
+        return M.format_table(rows, header)
+
+    def phase_table(self, phase: str) -> str:
+        rows = [
+            (
+                self._label(name),
+                acc.by_phase[phase].summary() if phase in acc.by_phase
+                else M.empty_summary(),
+            )
+            for name, acc in self.accumulators.items()
+        ]
+        return M.format_table(rows, f"phase: {phase}")
+
+    def phases_present(self) -> list[str]:
+        seen: set[str] = set()
+        for acc in self.accumulators.values():
+            seen.update(acc.by_phase)
+        return [p for p in M.PHASES if p in seen] + sorted(seen - set(M.PHASES))
+
+    def _label(self, name: str) -> str:
+        return f"{name} *" if name in self.privileged else name
+
+    def report(self, per_step_for: Sequence[str] | None = None) -> str:
+        """The full text report: overall, per phase, per horizon step."""
+        parts = [self.table(), ""]
+
+        if self.privileged:
+            parts.append(
+                "* uses proprioceptive pose history, which the vision-only "
+                "model does not receive. Not an equal-footing comparison; "
+                "zero_delta is."
+            )
+            parts.append("")
+
+        for phase in self.phases_present():
+            parts.append(self.phase_table(phase))
+            parts.append("")
+
+        names = per_step_for or list(self.accumulators)
+        for name in names:
+            acc = self.accumulators.get(name)
+            if acc is None or acc.overall.n == 0:
+                continue
+            parts.append(f"per horizon step -- {name}")
+            parts.append(M.format_per_step(acc.per_step()))
+            parts.append("")
+
+        return "\n".join(parts)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "split": self.split,
+            "n_samples": self.n_samples,
+            "n_episodes": self.n_episodes,
+            "horizon": self.horizon,
+            "horizon_seconds": A.horizon_seconds(self.horizon),
+            "chunk_end_policy": self.chunk_end_policy,
+            "eval_stride": self.eval_stride,
+            "seconds": self.seconds,
+            "privileged": sorted(self.privileged),
+            "methods": {
+                name: acc.summary() for name, acc in self.accumulators.items()
+            },
+        }
+
+    def save(self, path: str | Path) -> Path:
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.to_dict(), indent=2))
+        return path
+
+
+def run_evaluation(
+    dataset: SonataDataset,
+    predictors: Sequence[B.Predictor],
+    *,
+    split: str | None = "test",
+    episode_indices: Sequence[int] | None = None,
+    stride: int | None = None,
+    max_samples: int | None = None,
+    max_episodes: int | None = None,
+    deadband_mm: float = 0.1,
+    progress_every: int = 2000,
+    recorder: EpisodeRecorder | None = None,
+) -> EvaluationResult:
+    """Score every predictor over one pass of the sample generator.
+
+    Args:
+        dataset: an already-configured SonataDataset.
+        predictors: baselines and/or a model wrapper. Order is preserved in the
+            printed table.
+        split: split name, or None for every filtered episode.
+        episode_indices: explicit episode list; overrides `split`. This is how
+            the held-out-instruction evaluation reuses the same code path.
+        max_samples: stop after this many chunks. For smoke tests only -- it
+            biases toward whichever episodes come first.
+        recorder: optional per-episode result writer. Receives every sample's
+            targets and every method's predictions, so the aggregate table and
+            the saved arrays can never come from different passes.
+
+    Returns:
+        EvaluationResult. Empty results raise rather than returning a table of
+        dashes.
+    """
+    cfg = dataset.cfg
+    assert predictors, "run_evaluation needs at least one predictor"
+
+    names = [p.name for p in predictors]
+    assert len(set(names)) == len(names), f"duplicate predictor names: {names}"
+
+    accumulators = {
+        p.name: M.ChunkMetrics(cfg.horizon, deadband_mm=deadband_mm)
+        for p in predictors
+    }
+    expected_dim = A.RELATIVE_DIM
+
+    episode_meta: dict[int, dict[str, Any]] = {}
+    if recorder is not None:
+        episode_meta = {
+            record.index: {
+                "sub_task": record.sub_task,
+                "phantom": record.phantom,
+                "instruction": dict(record.instruction),
+                "tasks": list(record.tasks),
+                "length": record.length,
+                "split": record.split,
+                "centre_freq_mhz": record.centre_freq_mhz,
+                "parquet": str(record.parquet),
+                "videos": {
+                    stream: str(dataset.video_path(record.index, stream))
+                    for stream in dataset.video_keys
+                },
+            }
+            for record in dataset.episodes()
+        }
+
+    started = time.time()
+    n_samples = 0
+    episodes_seen: set[int] = set()
+
+    for sample in dataset.iter_samples(
+        split=split,
+        episode_indices=episode_indices,
+        stride=stride,
+        max_episodes=max_episodes,
+    ):
+        assert sample.target.shape == (cfg.horizon, expected_dim), (
+            f"target chunk is {sample.target.shape}, expected "
+            f"({cfg.horizon}, {expected_dim})"
+        )
+        episodes_seen.add(sample.episode_index)
+
+        predictions: dict[str, np.ndarray] = {}
+        for predictor in predictors:
+            pred = np.asarray(predictor(sample), dtype=np.float64)
+            assert pred.shape == sample.target.shape, (
+                f"{predictor.name} returned {pred.shape}, target is "
+                f"{sample.target.shape}"
+            )
+            assert np.all(np.isfinite(pred)), (
+                f"{predictor.name} returned non-finite values at episode "
+                f"{sample.episode_index} step {sample.t}"
+            )
+            accumulators[predictor.name].update(
+                pred, sample.target, phase=sample.phase, sub_task=sample.sub_task
+            )
+            predictions[predictor.name] = pred
+
+        if recorder is not None:
+            recorder.add(
+                sample, predictions,
+                episode_meta=episode_meta.get(sample.episode_index),
+            )
+
+        n_samples += 1
+        if progress_every and n_samples % progress_every == 0:
+            logger.info("evaluated %d chunks (%d episodes)", n_samples, len(episodes_seen))
+        if max_samples is not None and n_samples >= max_samples:
+            break
+
+    assert n_samples > 0, (
+        f"evaluation produced zero samples for split {split!r}. Refusing to "
+        f"emit an empty results table."
+    )
+
+    if recorder is not None:
+        recorder.close()
+
+    privileged = {n for n in accumulators if n in B.PRIVILEGED_BASELINES}
+    return EvaluationResult(
+        split=split if episode_indices is None else "custom",
+        n_samples=n_samples,
+        n_episodes=len(episodes_seen),
+        horizon=cfg.horizon,
+        chunk_end_policy=cfg.chunk_end_policy,
+        eval_stride=cfg.eval_stride if stride is None else stride,
+        accumulators=accumulators,
+        privileged=privileged,
+        seconds=time.time() - started,
+    )
+
+
+def evaluate_all_splits(
+    dataset: SonataDataset,
+    predictors: Sequence[B.Predictor],
+    *,
+    splits: Iterable[str] = ("test",),
+    include_held_out: bool = True,
+    output_dir: str | Path | None = None,
+    save_arrays: bool = True,
+    **kwargs: Any,
+) -> dict[str, EvaluationResult]:
+    """Standard evaluation: the named splits, plus held-out instructions.
+
+    The held-out-instruction split is the *same* test episodes filtered down to
+    those whose instruction template never occurs in training. Same model, same
+    conversion, evaluated twice.
+
+    When `output_dir` is given, each split also gets a per-episode result tree
+    under `<output_dir>/<split>/` -- see `results.EpisodeRecorder`.
+    """
+    out: dict[str, EvaluationResult] = {}
+
+    def _recorder(name: str) -> EpisodeRecorder | None:
+        if output_dir is None:
+            return None
+        return EpisodeRecorder(
+            Path(output_dir) / name,
+            [p.name for p in predictors],
+            horizon=dataset.cfg.horizon,
+            split=name,
+            save_arrays=save_arrays,
+            deadband_mm=float(kwargs.get("deadband_mm", 0.1)),
+        )
+
+    for split in splits:
+        out[split] = run_evaluation(
+            dataset, predictors, split=split, recorder=_recorder(split), **kwargs
+        )
+
+    if include_held_out and dataset.cfg.held_out_instructions.enabled:
+        held = dataset.held_out_instruction_episodes()
+        if len(held):
+            name = "test_held_out_instructions"
+            out[name] = run_evaluation(
+                dataset, predictors, episode_indices=held,
+                recorder=_recorder(name), **kwargs
+            )
+        else:
+            logger.warning(
+                "skipping the held-out-instruction split: it is empty. Every "
+                "%r value in test also occurs in train.",
+                dataset.cfg.held_out_instructions.key,
+            )
+    return out
+
+
+def compare(results: dict[str, EvaluationResult], reference: str = "copy_last") -> str:
+    """Relative table: each method against a reference row, per split.
+
+    Differences are what this study can defend. Absolute millimetres depend on
+    the conversion being right; a ratio between two rows of the same table does
+    not.
+    """
+    lines: list[str] = []
+    for split, res in results.items():
+        ref = res.accumulators.get(reference)
+        if ref is None or ref.overall.n == 0:
+            lines.append(f"{split}: no reference row {reference!r}, skipping")
+            continue
+        ref_sum = ref.overall.summary()
+        lines.append(f"{split}  (relative to {reference})")
+        lines.append(f"{'method':<24}{'transMAE':>12}{'rotMAE':>12}{'endpoint':>12}")
+        lines.append("-" * 60)
+        for name, acc in res.accumulators.items():
+            s = acc.summary()["overall"]
+            if not s.get("n"):
+                continue
+            lines.append(
+                f"{name:<24}"
+                f"{s['trans_mae_mm'] / ref_sum['trans_mae_mm']:>12.3f}"
+                f"{s['rot_mae_deg'] / ref_sum['rot_mae_deg']:>12.3f}"
+                f"{s['endpoint_drift_mm'] / ref_sum['endpoint_drift_mm']:>12.3f}"
+            )
+        lines.append("")
+    return "\n".join(lines)
+
+
+def baselines_only(
+    cfg: DatasetConfig | None = None,
+    *,
+    splits: Iterable[str] = ("test",),
+    **kwargs: Any,
+) -> dict[str, EvaluationResult]:
+    """A complete results table before any model exists. README step 9."""
+    dataset = SonataDataset(cfg)
+    predictors = B.build_baselines(dataset.cfg.horizon)
+    return evaluate_all_splits(dataset, predictors, splits=splits, **kwargs)
+
+
+# --------------------------------------------------------------------------
+# The model as a predictor
+# --------------------------------------------------------------------------
+
+
+class GrootPredictor:
+    """Wraps a GR00T-H policy so it scores in the same table as the baselines.
+
+    All torch and gr00t imports happen in `__init__`, never at module scope.
+
+    The conversion, which is the part worth checking:
+
+    `policy.get_action` returns actions in the dataset's own space. GR00T-H's
+    `StateActionProcessor.unapply_action` denormalises and then converts
+    REL_XYZ_ROT6D back to absolute, so what comes out is (H, 6) absolute
+    xyz + Euler poses for steps t+1 .. t+H -- the same thing SonATA's `action`
+    column holds. `gr00t/eval/open_loop_eval.py` compares them directly against
+    that column, which is how we know.
+
+    We then put those absolute poses back into reference-relative form against
+    `absolute_pose[t]`, because that is the space the ground-truth chunks live
+    in. The model uses the same reference internally: its `state.eef_pose` has
+    `delta_indices=[0]` and is read from the `action` column, so the reference
+    is `action[t]`, which is exactly `absolute_pose[t]`.
+
+    TODO(workstation): confirm the shape and key of the returned chunk on the
+    real checkpoint. `_extract_chunk` handles (H, 6), (1, H, 6) and (H, 9),
+    asserts on anything else, and never silently reshapes.
+    """
+
+    name = "groot_h"
+
+    def __init__(
+        self,
+        dataset: SonataDataset,
+        model_path: str,
+        embodiment_cfg: Any,
+        *,
+        device: str = "cuda:0",
+        name: str | None = None,
+        denoising_steps: int | None = None,
+    ):
+        from gr00t.data.dataset.lerobot_episode_loader import LeRobotEpisodeLoader
+        from gr00t.policy.gr00t_policy import Gr00tPolicy
+
+        from .embodiment import register_config
+
+        if name:
+            self.name = name
+        self.dataset = dataset
+        self.cfg = dataset.cfg
+        self.embodiment_cfg = embodiment_cfg
+
+        self.tag_value = register_config(embodiment_cfg)
+        self.policy = Gr00tPolicy(
+            embodiment_tag=self.tag_value, model_path=model_path, device=device
+        )
+        if denoising_steps is not None:
+            self.policy.model.config.num_inference_timesteps = int(denoising_steps)
+
+        self.modality_configs = self.policy.modality_configs
+        self.loader = LeRobotEpisodeLoader(
+            dataset_path=dataset.subset_root,
+            modality_configs=self.modality_configs,
+            video_backend="torchcodec",
+        )
+        # LeRobotEpisodeLoader indexes by position in episodes_metadata, not by
+        # episode_index. Conflating the two silently evaluates the wrong
+        # episodes once any episode is missing from disk.
+        self._position = {
+            int(meta["episode_index"]): i
+            for i, meta in enumerate(self.loader.episodes_metadata)
+        }
+        self._cached_episode: int | None = None
+        self._cached_frame: Any = None
+
+        model_horizon = max(self.modality_configs["action"].delta_indices)
+        assert model_horizon == self.cfg.horizon, (
+            f"the checkpoint predicts {model_horizon} steps but ground-truth "
+            f"chunks are {self.cfg.horizon}. Set configs/dataset.yaml:horizon "
+            f"and configs/embodiment.yaml:action_horizon to the same value, "
+            f"and regenerate temporal_stats.json."
+        )
+
+    def _episode_frame(self, episode_index: int):
+        if self._cached_episode != episode_index:
+            position = self._position.get(episode_index)
+            assert position is not None, (
+                f"episode {episode_index} is not in the loader's metadata"
+            )
+            self._cached_frame = self.loader[position]
+            self._cached_episode = episode_index
+        return self._cached_frame
+
+    def __call__(self, sample: EvalSample) -> np.ndarray:
+        from copy import deepcopy
+
+        from gr00t.data.dataset.sharded_single_step_dataset import extract_step_data
+
+        frame = self._episode_frame(sample.episode_index)
+
+        observation_configs = deepcopy(self.modality_configs)
+        observation_configs.pop("action", None)
+        step = extract_step_data(
+            frame, sample.t, observation_configs, self.policy.embodiment_tag
+        )
+
+        observation: dict[str, Any] = {}
+        for key, value in step.states.items():
+            observation["state"] = observation.get("state", {})
+            observation["state"][key] = np.asarray(value)[None, :]
+        for key, value in step.images.items():
+            observation["video"] = observation.get("video", {})
+            observation["video"][key] = np.asarray(value)[None, :]
+        observation["language"] = {
+            key: [[step.text]]
+            for key in self.modality_configs["language"].modality_keys
+        }
+
+        action_chunk, _ = self.policy.get_action(observation)
+        absolute = self._extract_chunk(action_chunk)
+        return A.relative_to(sample.reference_pose, absolute)
+
+    def _extract_chunk(self, action_chunk: dict[str, Any]) -> np.ndarray:
+        """(H, 6) absolute xyz+Euler poses, or a loud failure."""
+        key = self.modality_configs["action"].modality_keys[0]
+        raw = action_chunk.get(key)
+        assert raw is not None, (
+            f"policy returned keys {sorted(action_chunk)}, expected {key!r}"
+        )
+        arr = np.asarray(raw, dtype=np.float64)
+        if arr.ndim == 3 and arr.shape[0] == 1:
+            arr = arr[0]
+        assert arr.ndim == 2 and arr.shape[0] == self.cfg.horizon, (
+            f"policy returned {arr.shape}, expected ({self.cfg.horizon}, 6)"
+        )
+        if arr.shape[1] == A.POSE_DIM:
+            return arr
+        if arr.shape[1] == A.POSE_DIM_QUAT:
+            return A.quat_pose_to_euler_pose(arr)
+        raise AssertionError(
+            f"policy returned {arr.shape[1]} action dimensions. Expected "
+            f"{A.POSE_DIM} (xyz+euler, SonATA's own layout) or "
+            f"{A.POSE_DIM_QUAT} (xyz+quat). A width of 9 would mean the "
+            f"REL_XYZ_ROT6D output was not converted back to absolute -- check "
+            f"the ActionConfig on the registered embodiment."
+        )

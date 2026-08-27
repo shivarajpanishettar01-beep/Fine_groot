@@ -1,0 +1,324 @@
+"""The frozen configuration artifact that sits beside every checkpoint and
+every results file.
+
+Many runs with small variations are coming: horizon 8 vs 16, rot6d vs Euler,
+with and without the ultrasound stream, TUM_SONATA_FRANKA vs NEW_EMBODIMENT.
+A results table without provenance cannot be attributed to any of them, and
+three months from now nobody will remember which `runs/` directory was which.
+
+So: one JSON, written before training starts and again beside the evaluation
+output, recording every input that could move a number -- config values, git
+commits of this repo and of GR00T-H, the dataset revision, and the library
+versions actually imported.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, asdict
+import datetime as _dt
+import json
+import logging
+from pathlib import Path
+import platform
+import subprocess
+import sys
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+SCHEMA_VERSION = 1
+
+
+@dataclass
+class RunConfig:
+    """Everything needed to say what produced a number."""
+
+    run_name: str
+    created_at: str
+    schema_version: int = SCHEMA_VERSION
+
+    # Configuration, verbatim.
+    dataset: dict[str, Any] = field(default_factory=dict)
+    embodiment: dict[str, Any] = field(default_factory=dict)
+    train: dict[str, Any] = field(default_factory=dict)
+    eval: dict[str, Any] = field(default_factory=dict)
+
+    # The fields most likely to differ between runs, promoted so they are
+    # visible without reading the nested blocks.
+    streams: list[str] = field(default_factory=list)
+    horizon: int = 0
+    chunk_end_policy: str = ""
+    state_dropout_prob: float = float("nan")
+    embodiment_tag: str = ""
+    base_model: str = ""
+
+    # Where this run departs from the published Open-H recipe (Table S2).
+    # Empty means it follows it exactly.
+    recipe_deviations: dict[str, Any] = field(default_factory=dict)
+
+    # Provenance.
+    sonata_groot_commit: str | None = None
+    gr00t_h_commit: str | None = None
+    dataset_revision: dict[str, Any] = field(default_factory=dict)
+    environment: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    def save(self, path: str | Path) -> Path:
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.to_dict(), indent=2, default=str) + "\n")
+        logger.info("wrote run config: %s", path)
+        return path
+
+    @classmethod
+    def load(cls, path: str | Path) -> "RunConfig":
+        data = json.loads(Path(path).read_text())
+        known = {f for f in cls.__dataclass_fields__}
+        return cls(**{k: v for k, v in data.items() if k in known})
+
+    def assert_consistent(self) -> None:
+        """Cross-check the config files against each other.
+
+        The horizon appears in both dataset.yaml (how ground-truth chunks are
+        cut) and embodiment.yaml (how many steps the model predicts). If they
+        disagree, every comparison is between differently-shaped things and the
+        shape assertion in evaluate.py will fire hundreds of samples in. Fail
+        here instead.
+        """
+        ds_h = self.dataset.get("horizon")
+        em_h = self.embodiment.get("action_horizon")
+        assert ds_h == em_h, (
+            f"horizon mismatch: configs/dataset.yaml has {ds_h}, "
+            f"configs/embodiment.yaml has {em_h}. Ground-truth chunks and "
+            f"model predictions would be different lengths."
+        )
+
+        ds_streams = list(self.dataset.get("streams", []))
+        em_streams = list(self.embodiment.get("streams", []))
+        assert ds_streams == em_streams, (
+            f"stream mismatch (order matters -- it is the order the model "
+            f"receives views in): dataset.yaml {ds_streams} vs "
+            f"embodiment.yaml {em_streams}"
+        )
+
+        if self.train:
+            assert not self.train.get("tune_llm", False) or self.recipe_deviations, (
+                "tune_llm is on but no deviation was recorded -- capture() must "
+                "run before assert_consistent()"
+            )
+            splits = self.train.get("include_splits") or []
+            assert "test" not in splits, (
+                "configs/train.yaml includes the test split. Every evaluation "
+                "number from this run would be meaningless."
+            )
+            assert "val" not in splits, (
+                "configs/train.yaml includes the val split, which is held back "
+                "for model selection."
+            )
+
+    def summary(self) -> str:
+        return (
+            f"{self.run_name}\n"
+            f"  embodiment  {self.embodiment_tag}  from {self.base_model}\n"
+            f"  streams     {', '.join(self.streams)}\n"
+            f"  targets     horizon {self.horizon} "
+            f"({self.horizon / 30:.2f} s at 30 Hz), relative EEF + rot6d, "
+            f"chunk-end={self.chunk_end_policy}\n"
+            f"  state       dropout {self.state_dropout_prob} "
+            f"({'vision-only' if self.state_dropout_prob >= 1.0 else 'state visible'})\n"
+            f"  commits     sonata-groot {_short(self.sonata_groot_commit)}  "
+            f"gr00t-h {_short(self.gr00t_h_commit)}\n"
+            f"  dataset     {self.dataset_revision.get('subset_root', '?')} "
+            f"({self.dataset_revision.get('total_episodes', '?')} episodes)\n"
+            f"  recipe      {self._recipe_line()}"
+        )
+
+    def _recipe_line(self) -> str:
+        if not self.train:
+            return "n/a (no training config)"
+        if not self.recipe_deviations:
+            return "follows Open-H Table S2 exactly"
+        keys = ", ".join(sorted(self.recipe_deviations))
+        return f"{len(self.recipe_deviations)} deviation(s) from Table S2: {keys}"
+
+
+def _short(commit: str | None) -> str:
+    return commit[:10] if commit else "unknown"
+
+
+# --------------------------------------------------------------------------
+# Capture
+# --------------------------------------------------------------------------
+
+
+def git_commit(path: str | Path) -> str | None:
+    """HEAD of the repository containing `path`, with a -dirty suffix.
+
+    None when `path` is not in a git repository -- which is itself worth
+    recording, because it means the code that produced a result cannot be
+    recovered.
+    """
+    path = Path(path)
+    directory = path if path.is_dir() else path.parent
+    try:
+        head = subprocess.run(
+            ["git", "-C", str(directory), "rev-parse", "HEAD"],
+            capture_output=True, text=True, check=True, timeout=20,
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "-C", str(directory), "status", "--porcelain"],
+            capture_output=True, text=True, check=True, timeout=20,
+        ).stdout.strip()
+        return f"{head}-dirty" if dirty else head
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
+        return None
+
+
+def gr00t_h_commit() -> str | None:
+    """HEAD of the installed GR00T-H checkout, if it is an editable install."""
+    try:
+        import gr00t
+    except ImportError:
+        return None
+    return git_commit(Path(gr00t.__file__).resolve().parent)
+
+
+def environment_report() -> dict[str, Any]:
+    """Versions of the libraries that were actually imported.
+
+    Deliberately does not import torch: on a machine where the model stack is
+    absent this must still produce a record. Torch shows up here only if
+    something else already imported it, which during training it will have.
+    """
+    versions: dict[str, str] = {}
+    for name in ("numpy", "scipy", "pandas", "pyarrow", "torch", "transformers", "gr00t"):
+        module = sys.modules.get(name)
+        if module is None:
+            try:
+                import importlib.metadata as md
+
+                versions[name] = md.version(name)
+            except Exception:  # noqa: BLE001
+                continue
+        else:
+            versions[name] = str(getattr(module, "__version__", "unknown"))
+
+    report: dict[str, Any] = {
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "versions": versions,
+    }
+
+    torch = sys.modules.get("torch")
+    if torch is not None and getattr(torch, "cuda", None) is not None:
+        try:
+            if torch.cuda.is_available():
+                report["gpu"] = {
+                    "name": torch.cuda.get_device_name(0),
+                    "total_memory_gb": round(
+                        torch.cuda.get_device_properties(0).total_memory / 2**30, 1
+                    ),
+                    "count": torch.cuda.device_count(),
+                }
+        except Exception as exc:  # noqa: BLE001
+            report["gpu_error"] = str(exc)
+    return report
+
+
+def dataset_revision(dataset: Any) -> dict[str, Any]:
+    """Which slice of which dataset a run saw.
+
+    Takes a SonataDataset. Includes the load report, so a run that quietly
+    filtered down to 12 episodes says so in its own artifact.
+    """
+    try:
+        info = dataset.info
+        revision = {
+            "subset_root": str(dataset.subset_root),
+            "codebase_version": info.get("codebase_version"),
+            "total_episodes_in_subset": info.get("total_episodes"),
+            "total_frames_in_subset": info.get("total_frames"),
+            "fps": info.get("fps"),
+            "splits": info.get("splits"),
+            "video_keys": dict(dataset.video_keys),
+        }
+        manifest = Path(dataset.cfg.root) / "download_manifest.json"
+        if manifest.exists():
+            revision["download_manifest"] = json.loads(manifest.read_text())
+        revision["load_report"] = dataset.load_report()
+        revision["total_episodes"] = revision["load_report"].get("episodes_kept")
+    except Exception as exc:  # noqa: BLE001 -- recorded, never fatal
+        revision = {"error": f"{type(exc).__name__}: {exc}"}
+    return revision
+
+
+def capture(
+    run_name: str,
+    *,
+    dataset_cfg: Any = None,
+    embodiment_cfg: Any = None,
+    train_cfg: dict[str, Any] | None = None,
+    eval_cfg: dict[str, Any] | None = None,
+    dataset: Any = None,
+) -> RunConfig:
+    """Build a RunConfig from the loaded configs and, optionally, a live dataset."""
+    ds = dataset_cfg.to_dict() if dataset_cfg is not None else {}
+    em = embodiment_cfg.to_dict() if embodiment_cfg is not None else {}
+
+    cfg = RunConfig(
+        run_name=run_name,
+        created_at=_dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
+        dataset=ds,
+        embodiment=em,
+        train=dict(train_cfg or {}),
+        eval=dict(eval_cfg or {}),
+        streams=list(ds.get("streams", em.get("streams", []))),
+        horizon=int(ds.get("horizon", em.get("action_horizon", 0)) or 0),
+        chunk_end_policy=str(ds.get("chunk_end_policy", "")),
+        state_dropout_prob=float(em.get("state_dropout_prob", float("nan"))),
+        embodiment_tag=str(em.get("tag", "")),
+        base_model=str(em.get("base_model", "")),
+        recipe_deviations=_recipe_deviations(train_cfg, embodiment_cfg),
+        sonata_groot_commit=git_commit(Path(__file__)),
+        gr00t_h_commit=gr00t_h_commit(),
+        dataset_revision=dataset_revision(dataset) if dataset is not None else {},
+        environment=environment_report(),
+    )
+    return cfg
+
+
+def _recipe_deviations(train_cfg: dict[str, Any] | None, embodiment_cfg: Any) -> dict[str, Any]:
+    """Delegate to train.recipe_deviations, tolerating a missing train config."""
+    if not train_cfg or embodiment_cfg is None:
+        return {}
+    try:
+        from .train import recipe_deviations
+
+        return recipe_deviations(train_cfg, embodiment_cfg)
+    except Exception as exc:  # noqa: BLE001 -- provenance must never be fatal
+        logger.warning("could not compute recipe deviations: %s", exc)
+        return {}
+
+
+def load_all_configs(config_dir: str | Path | None = None) -> dict[str, Any]:
+    """Load all four config files. Used by every script's entry point."""
+    import yaml
+
+    from .dataset import load_dataset_config
+    from .embodiment import load_embodiment_config
+
+    if config_dir is None:
+        config_dir = Path(__file__).resolve().parents[2] / "configs"
+    config_dir = Path(config_dir)
+
+    train_path = config_dir / "train.yaml"
+    eval_path = config_dir / "eval.yaml"
+    return {
+        "dataset": load_dataset_config(config_dir / "dataset.yaml"),
+        "embodiment": load_embodiment_config(config_dir / "embodiment.yaml"),
+        "train": yaml.safe_load(train_path.read_text()) or {} if train_path.exists() else {},
+        "eval": yaml.safe_load(eval_path.read_text()) or {} if eval_path.exists() else {},
+        "config_dir": config_dir,
+    }
