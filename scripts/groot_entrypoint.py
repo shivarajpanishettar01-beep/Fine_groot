@@ -39,9 +39,86 @@ from __future__ import annotations
 
 import _bootstrap  # noqa: F401
 import argparse
+import glob
 import logging
+import os
 from pathlib import Path
+import subprocess
 import sys
+
+
+def ensure_libcuda_linkable() -> None:
+    """Make `libcuda.so` findable by the linker, for Triton's JIT compile.
+
+    Triton (pulled in by DeepSpeed's ops, by torch.compile/inductor, or by the
+    trainer's model-unwrap probe) compiles a small CUDA helper at runtime and
+    links it with `-lcuda`. `libcuda.so` is the NVIDIA *driver* library, not
+    part of any CUDA-toolkit pip wheel, and the driver installs only the
+    versioned `libcuda.so.1`. gcc's `-lcuda` needs the unversioned name, so on
+    a machine whose driver shipped no dev symlink the compile fails with:
+
+        /usr/bin/ld: cannot find -lcuda
+
+    This locates the real `libcuda.so.1`, drops an unversioned symlink to it in
+    a per-user directory, and puts that directory on LIBRARY_PATH (link time)
+    and LD_LIBRARY_PATH (load time). No root, no driver reinstall. A no-op when
+    the linker can already resolve it, or on a CPU-only box.
+    """
+    if os.environ.get("SONATA_SKIP_LIBCUDA_FIX"):
+        return
+
+    # Already resolvable? Ask the compiler; cheaper than guessing.
+    try:
+        probe = subprocess.run(
+            ["gcc", "-lcuda", "-o", os.devnull, "-xc", "-"],
+            input="int main(void){return 0;}",
+            capture_output=True, text=True, timeout=30,
+        )
+        if probe.returncode == 0:
+            return
+    except (OSError, subprocess.TimeoutExpired):
+        pass  # no gcc, or it hung -- fall through and try the symlink anyway
+
+    candidates: list[str] = []
+    for pattern in (
+        "/usr/lib/x86_64-linux-gnu/libcuda.so.1",
+        "/usr/lib64/libcuda.so.1",
+        "/usr/local/cuda*/lib64/stubs/libcuda.so",
+        "/usr/lib/x86_64-linux-gnu/libcuda.so",
+    ):
+        candidates.extend(sorted(glob.glob(pattern)))
+    # Last resort: a full scan, bounded to the usual roots.
+    if not candidates:
+        for root in ("/usr/lib", "/usr/local", "/opt"):
+            candidates.extend(sorted(glob.glob(f"{root}/**/libcuda.so*", recursive=True)))
+
+    real = next((c for c in candidates if os.path.exists(c)), None)
+    if real is None:
+        logging.warning(
+            "could not locate libcuda.so.1; if training fails with "
+            "'cannot find -lcuda', the NVIDIA driver library is missing from "
+            "the usual paths -- find it and add its directory to LIBRARY_PATH"
+        )
+        return
+
+    stub_dir = Path(
+        os.environ.get("SONATA_LIBCUDA_DIR", Path.home() / ".cache" / "sonata-groot" / "cuda_stub")
+    )
+    stub_dir.mkdir(parents=True, exist_ok=True)
+    link = stub_dir / "libcuda.so"
+    try:
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        link.symlink_to(real)
+    except OSError as exc:
+        logging.warning("could not create libcuda.so symlink in %s: %s", stub_dir, exc)
+        return
+
+    for var in ("LIBRARY_PATH", "LD_LIBRARY_PATH"):
+        parts = [p for p in os.environ.get(var, "").split(os.pathsep) if p]
+        if str(stub_dir) not in parts:
+            os.environ[var] = os.pathsep.join([str(stub_dir), *parts])
+    logging.info("linked libcuda.so -> %s (for Triton's JIT compile)", real)
 
 
 def register_our_config(embodiment_config: str | None):
@@ -143,6 +220,10 @@ def main() -> int:
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    # Before any GR00T-H import, so Triton can link libcuda whenever it is
+    # triggered (DeepSpeed ops, torch.compile, the trainer's unwrap probe).
+    ensure_libcuda_linkable()
 
     if args.mode == "train":
         assert args.config, "train mode needs --config"
