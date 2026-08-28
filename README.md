@@ -19,16 +19,18 @@ figures that differ from what this project assumed.
 
 | | | |
 |---|---|---|
-| **Python** | **3.10, exactly** | GR00T-H's `pyproject.toml` declares `requires-python = "==3.10.*"`. Its pinned torch, transformers and flash-attn wheels are built for cp310; 3.11 resolves to different wheels or fails outright. `environment.yml` pins it — don't raise it. |
-| GPU | 1 × 48 GB | Hard ceiling. Only needed for tier 3 below. |
+| **Python** | **3.10, exactly** | GR00T-H's `pyproject.toml` declares `requires-python = "==3.10.*"`. Its pinned torch, transformers and flash-attn wheels are built for cp310; 3.11 resolves to different wheels or fails outright. Pin it — don't raise it. |
+| GPU | 1 × 48 GB | Hard ceiling. Only needed for tier 3 below. **Blackwell (sm_120) needs the cu128 torch build** — see the error guide. |
 | CUDA toolkit | `nvcc`, major version matching torch | `flash-attn` compiles kernels at install time. A driver alone is not enough — see "If flash-attn fails". |
-| ffmpeg | ≥ 6.0, with AV1 | SonATA video is AV1. Several builds decode it to an empty array *without raising*. conda-forge's ffmpeg is built with libdav1d. |
+| ffmpeg | ≥ 6.0, with AV1 | SonATA video is AV1. Several builds decode it to an empty array *without raising*. conda-forge's ffmpeg is built with libdav1d. Not installable via pip. |
 | Disk | dataset + checkpoints | 2,397 episodes × 3 AV1 streams. Run `download_openh.py --list` for actual counts before committing. |
 
-Everything is installed from two sources and no others: `environment.yml`
-(conda: python, ffmpeg, the numeric stack) and GR00T-H's own `pip install -e .`
-(the entire GPU stack, with exact pins). This repository declares **no** runtime
-dependencies of its own, so it cannot pull a second, conflicting torch.
+Everything is installed from two sources and no others: the light stack —
+either `environment.yml` (conda) **or** `requirements.txt` (pip) — plus
+GR00T-H's own `pip install -e .` for the entire GPU stack with its exact pins.
+This repository declares **no** runtime dependencies of its own, so it cannot
+pull a second, conflicting torch. Whichever light-stack file you use, ffmpeg and
+Python 3.10 are handled outside pip (see step 1).
 
 ### Three tiers
 
@@ -36,7 +38,7 @@ The bring-up is staged so a partial environment is still useful:
 
 | tier | needs | unblocks |
 |---|---|---|
-| **1** | `environment.yml` only | `pytest` — conversion, chunk alignment, metrics, baselines, writer round trip |
+| **1** | `environment.yml` or `requirements.txt` | `pytest` — conversion, chunk alignment, metrics, baselines, writer round trip |
 | **2** | + the dataset | `verify_dataset.py`, `pytest -m needs_data`, **the full baseline results table** |
 | **3** | + GR00T-H and a GPU | zero-shot, fine-tuning, model evaluation |
 
@@ -85,20 +87,47 @@ two runs become indistinguishable.
 
 ### 1. Environment
 
+Two ways in. Both need **Python 3.10 exactly** (GR00T-H's wheels are cp310) and
+**ffmpeg with an AV1 decoder** (SonATA video is AV1). Neither the interpreter
+version nor the ffmpeg binary can come from `pip`, so those two are handled the
+same way regardless of which path you pick.
+
+**Option A — conda (one command does everything, including ffmpeg):**
+
 ```bash
 conda env create -f environment.yml && conda activate sonata-groot
 ```
 
-This gives Python 3.10, ffmpeg with AV1, and the numeric stack at GR00T-H's
-pinned versions. Confirm tier 1 before going further:
+**Option B — pip / requirements.txt** (if you prefer pip, or the env already
+exists). Create the 3.10 interpreter, install the light stack, then add ffmpeg
+separately because pip cannot provide the binary:
+
+```bash
+conda create -n shiv_offline python=3.10 && conda activate shiv_offline
+```
+```bash
+pip install -r requirements.txt
+```
+```bash
+conda install -c conda-forge ffmpeg        # AV1 decoder; or your system ffmpeg
+```
+
+Either way, verify ffmpeg can actually decode AV1 — this is the single most
+common silent failure:
+
+```bash
+ffmpeg -hide_banner -decoders | grep -i av1        # want a line with libdav1d
+```
+
+Then confirm tier 1 before going further:
 
 ```bash
 python scripts/check_env.py --tier 1
 ```
 
-Then install this package and GR00T-H. GR00T-H brings the entire GPU stack with
-exact pins; `environment.yml` deliberately omits torch so only one thing
-resolves it.
+Now install this package and GR00T-H. GR00T-H brings the entire GPU stack with
+exact pins; both `environment.yml` and `requirements.txt` deliberately omit
+torch so only one thing resolves it.
 
 ```bash
 pip install -e .
@@ -184,6 +213,142 @@ need none of this. Get those done, then come back. GR00T-H sets
 `use_flash_attention: True` by default; whether it will run without the package
 is a `TODO(workstation)` in NOTES.md, and the honest fallback is a prebuilt
 wheel rather than silently disabling attention you assumed you had.
+
+---
+
+## Errors you will probably hit
+
+Every one of these was hit on a real Blackwell workstation bringing this up.
+They are ordered by when they occur. None is a bug in this repo; all are
+environment or dataset facts, and each has a one-command fix.
+
+### `ffprobe not found on PATH` / video decodes to nothing
+
+**Where:** `verify_dataset.py`, or any real-data test.
+**Cause:** ffmpeg/ffprobe absent, or an ffmpeg without an AV1 decoder. SonATA
+video is AV1; some builds return an empty array instead of raising, so this repo
+shells out to ffprobe and fails loudly on purpose.
+**Fix:**
+
+```bash
+conda install -c conda-forge ffmpeg
+```
+```bash
+ffmpeg -hide_banner -decoders | grep -i av1        # must show libdav1d
+```
+
+If you see an AV1 *encoder* but no *decoder*, that build cannot read the
+dataset. conda-forge's is built with libdav1d.
+
+### `no kernel image is available for execution on the device`
+
+**Where:** the first `.cuda()` call, or model load, on a new GPU.
+**Cause:** the installed torch has no compiled kernels for your GPU's compute
+capability. On **Blackwell (RTX PRO 5000 / 6000, sm_120)** the default
+`+cu126` torch only goes up to sm_90 and errors here.
+**Fix:** install the CUDA 12.8 build, which carries sm_120 kernels:
+
+```bash
+pip install torch==2.7.1 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128 --force-reinstall
+```
+```bash
+python -c "import torch; print(torch.zeros(1).cuda())"   # want: tensor([0.], device='cuda:0'), no warning
+```
+
+Check your build with `python -c "import torch; print(torch.__version__)"` — a
+`+cu126` or `+cu121` suffix on a Blackwell card is the tell. If `cu128` still
+warns about sm_120, jump to `torch==2.8.0` from the same index (a recorded
+recipe deviation, which `runconfig.py` captures).
+
+### flash-attn install silently upgrades torch, breaking everything
+
+**Where:** right after reinstalling torch, if you run
+`pip install flash-attn ... --force-reinstall`.
+**Cause:** `--force-reinstall` follows flash-attn's *unpinned* `torch`
+dependency and pulls the newest torch from PyPI — undoing the cu128 build you
+just installed and dragging numpy/einops off GR00T-H's pins. You will see a wall
+of `gr00t 0.1.0 requires torch==2.7.1, but you have torch 2.13.0`.
+**Fix:** never `--force-reinstall` flash-attn. Reinstall the correct torch, then
+install flash-attn with `--no-deps` so it cannot touch torch:
+
+```bash
+pip install torch==2.7.1 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128 --force-reinstall
+```
+```bash
+pip install flash-attn==2.7.4.post1 --no-build-isolation --no-deps --force-reinstall
+```
+```bash
+pip install numpy==1.26.4 einops==0.8.1        # restore the two pins it bumped
+```
+
+Then confirm the whole set at once:
+
+```bash
+python -c "import torch, flash_attn, numpy, einops; print(torch.__version__, flash_attn.__version__, numpy.__version__, einops.__version__)"
+```
+
+Want `2.7.1+cu128 2.7.4.post1 1.26.4 0.8.1`.
+
+### `Embodiment tag 'NEW_EMBODIMENT' is not supported by this checkpoint`
+
+**Where:** `run_zeroshot.py`.
+**This is not an error to fix — it is the result.** GR00T-H refuses to run
+`NEW_EMBODIMENT` against the base checkpoint because SonATA's action head was
+never trained (it is absent from the released training mix; the script prints
+`in_release_training_mix: False`). There is no zero-shot prediction to obtain.
+**What to do:** skip zero-shot entirely. Your floor is the trivial baselines
+(step 9). Do **not** substitute another robot's tag (e.g. `TUD_TUNDRA_UR5E`) —
+that loads a head trained for a different kinematic chain and produces
+confidently wrong output. Go straight to fine-tuning, which is where
+`NEW_EMBODIMENT` becomes valid. See NOTES.md §0.2.
+
+### `/usr/bin/ld: cannot find -lcuda`
+
+**Where:** building the trainer, via a Triton JIT compile (pulled in by
+DeepSpeed's ops, `torch.compile`, or the trainer's model-unwrap probe).
+**Cause:** Triton compiles a small CUDA helper and links it with `-lcuda`.
+`libcuda.so` is the NVIDIA *driver* library — not part of any CUDA pip wheel —
+and the driver installs only the versioned `libcuda.so.1`. The linker's `-lcuda`
+needs the unversioned name.
+**Fix:** `scripts/groot_entrypoint.py` now locates `libcuda.so.1` and creates
+the missing symlink automatically, so a fresh `run_train.py` handles it. To do
+it by hand in the current shell:
+
+```bash
+LIBCUDA=$(find /usr /opt -name 'libcuda.so.1' 2>/dev/null | head -1); mkdir -p ~/.cache/sonata-groot/cuda_stub && ln -sf "$LIBCUDA" ~/.cache/sonata-groot/cuda_stub/libcuda.so && export LIBRARY_PATH=~/.cache/sonata-groot/cuda_stub:$LIBRARY_PATH LD_LIBRARY_PATH=~/.cache/sonata-groot/cuda_stub:$LD_LIBRARY_PATH
+```
+
+The exports live only in that shell, so launch training in the same one.
+
+### `Flash Attention 2 only supports float16 and bfloat16 … current dtype is torch.float32`
+
+**Where:** trainer setup. Usually a **warning, not a failure** — GR00T-H applies
+bf16 autocast during the step.
+**Fix, only if step 1 actually errors on it:** set `load_bf16: true` in
+`configs/train.yaml` and relaunch. Do not change it pre-emptively.
+
+### `split ranges are not a clean partition` / two episodes in two splits
+
+**Where:** training, or `verify_dataset.py`.
+**Cause:** SonATA writes split ranges with a Python-slice *exclusive* end;
+GR00T-H's loader reads them as *inclusive*, putting episode 1677 in both train
+and val and 1915 in both val and test.
+**Fix:** run once, before training, on every fresh copy of the dataset:
+
+```bash
+python scripts/verify_dataset.py --fix-splits
+```
+
+It rewrites the notation (episode sets unchanged) and backs up the original.
+Details in NOTES.md §-1.1.
+
+### CUDA out of memory
+
+**Where:** the first training step.
+**Fix, in order:** lower `image_crop_size`, then drop `global_batch_size` to 1,
+then drop a video stream in `configs/train.yaml`. The action horizon is **not** a
+memory lever — the model always pads to its internal max, so shortening it saves
+nothing. `train.py` prints the full config and this ordered list on OOM.
 
 ### 2. Dataset access
 
@@ -485,6 +650,9 @@ future study that turns state back on. Details in NOTES.md.
 ## Layout
 
 ```
+environment.yml       light stack via conda (includes ffmpeg)
+requirements.txt      light stack via pip (ffmpeg installed separately)
+pyproject.toml        the package; declares no runtime deps
 configs/
   dataset.yaml        subset, filters, streams, horizon, splits
   embodiment.yaml     tag, checkpoint, vision-only setting
