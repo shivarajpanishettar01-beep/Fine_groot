@@ -21,6 +21,7 @@ figures that differ from what this project assumed.
 |---|---|---|
 | **Python** | **3.10, exactly** | GR00T-H's `pyproject.toml` declares `requires-python = "==3.10.*"`. Its pinned torch, transformers and flash-attn wheels are built for cp310; 3.11 resolves to different wheels or fails outright. `environment.yml` pins it — don't raise it. |
 | GPU | 1 × 48 GB | Hard ceiling. Only needed for tier 3 below. |
+| CUDA toolkit | `nvcc`, major version matching torch | `flash-attn` compiles kernels at install time. A driver alone is not enough — see "If flash-attn fails". |
 | ffmpeg | ≥ 6.0, with AV1 | SonATA video is AV1. Several builds decode it to an empty array *without raising*. conda-forge's ffmpeg is built with libdav1d. |
 | Disk | dataset + checkpoints | 2,397 episodes × 3 AV1 streams. Run `download_openh.py --list` for actual counts before committing. |
 
@@ -111,16 +112,78 @@ git clone https://github.com/NVIDIA-Medtech/GR00T-H.git && cd GR00T-H && pip ins
 export GROOT_H_ROOT=$PWD/GR00T-H
 ```
 
-`flash-attn` builds from source against your installed torch and CUDA and is
-the usual failure point; it often needs `--no-build-isolation` and a matching
-`nvcc`. If it fails, tiers 1 and 2 still work — carry on and come back to it.
-
-Now re-run the full check. It compares every installed version against
+Then re-run the full check. It compares every installed version against
 GR00T-H's own pins and tells you which tier you have reached:
 
 ```bash
 python scripts/check_env.py
 ```
+
+### If `flash-attn` fails
+
+It usually does, and it is worth understanding why before fighting it.
+`flash-attn` ships no universal wheel — it **compiles CUDA kernels from source
+at install time**. That needs three things most environments are missing at
+least one of.
+
+**First, check `nvcc`.** A driver is not enough; you need the CUDA *compiler*.
+
+```bash
+nvcc --version
+```
+
+Nothing there means no compiler, and the build cannot start. `nvidia-smi`
+showing a GPU does not imply `nvcc` exists — they are different packages.
+
+```bash
+conda install -c nvidia cuda-nvcc
+```
+
+**Second, its major version must match torch's.** A CUDA 11 `nvcc` against a
+torch built for CUDA 12 fails several minutes into compilation with an error
+naming neither cause.
+
+```bash
+python -c "import torch; print(torch.version.cuda, torch.__version__)"
+```
+
+**Third, torch must already be installed, and installed first.** `flash-attn`'s
+build script imports torch to discover the ABI, so with build isolation on it
+runs in a clean environment where torch is absent and fails immediately. Hence:
+
+```bash
+pip install ninja && pip install flash-attn==2.7.4.post1 --no-build-isolation
+```
+
+`ninja` is not optional in practice — without it the build is single-threaded
+and can take hours instead of minutes. If the machine runs out of RAM while
+compiling (each `nvcc` job wants several GB), cap the parallelism:
+
+```bash
+MAX_JOBS=4 pip install flash-attn==2.7.4.post1 --no-build-isolation
+```
+
+`python scripts/check_env.py` performs all three checks — `nvcc` present,
+`nvcc` major version against `torch.version.cuda`, `ninja` present — and prints
+the exact wheel tag for your environment (python / torch / CUDA / cxx11abi).
+
+**The faster route: a prebuilt wheel.** The
+[flash-attention releases page](https://github.com/Dao-AILab/flash-attention/releases)
+publishes wheels for common combinations. Pick the one matching the tag
+`check_env.py` prints — it must match on *all four* fields, e.g.
+`cp310`, `torch2.7`, `cu12`, `cxx11abiFALSE`. Get the ABI flag wrong and it
+installs cleanly, then fails at import.
+
+```bash
+python -c "import torch; print(torch._C._GLIBCXX_USE_CXX11_ABI)"
+```
+
+**If it still will not build, do not block on it.** Tiers 1 and 2 are unaffected
+— the pure-logic tests, dataset verification and the full baseline results table
+need none of this. Get those done, then come back. GR00T-H sets
+`use_flash_attention: True` by default; whether it will run without the package
+is a `TODO(workstation)` in NOTES.md, and the honest fallback is a prebuilt
+wheel rather than silently disabling attention you assumed you had.
 
 ### 2. Dataset access
 

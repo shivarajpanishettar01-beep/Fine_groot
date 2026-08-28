@@ -47,7 +47,9 @@ resolve at all.
 # Packages this repository itself needs, by tier. Versions are checked against
 # GR00T-H's pins where it has one.
 TIER1_PACKAGES = ("numpy", "scipy", "pandas", "pyarrow", "yaml", "pytest")
-TIER3_PACKAGES = ("torch", "transformers", "diffusers", "tyro", "huggingface_hub")
+TIER3_PACKAGES = (
+    "torch", "transformers", "diffusers", "tyro", "huggingface_hub", "flash_attn"
+)
 
 IMPORT_TO_DISTRIBUTION = {
     "yaml": "PyYAML",
@@ -430,6 +432,116 @@ def check_torch_and_gpu() -> list[Result]:
     return out
 
 
+def check_cuda_toolchain() -> list[Result]:
+    """nvcc, and whether it agrees with the CUDA torch was built against.
+
+    This is the flash-attn check. flash-attn compiles CUDA kernels from source
+    at install time, so it needs nvcc -- not just a driver -- and it needs one
+    whose major version matches torch's. A mismatch produces a compile failure
+    several minutes in, with an error that names neither cause.
+    """
+    out: list[Result] = []
+
+    nvcc = shutil.which("nvcc")
+    if not nvcc:
+        out.append(
+            Result(
+                3, "nvcc", FAIL,
+                "not on PATH -- flash-attn compiles CUDA kernels and cannot "
+                "build without it",
+                "conda install -c nvidia cuda-nvcc  (match your torch CUDA "
+                "major version), or use a prebuilt flash-attn wheel: see "
+                "README, 'If flash-attn fails'",
+            )
+        )
+        nvcc_major = None
+    else:
+        version = ""
+        try:
+            text = subprocess.run(
+                ["nvcc", "--version"], capture_output=True, text=True, timeout=60
+            ).stdout
+            match = re.search(r"release (\d+)\.(\d+)", text)
+            version = match.group(0).replace("release ", "") if match else "?"
+            nvcc_major = int(match.group(1)) if match else None
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            nvcc_major = None
+        out.append(Result(3, "nvcc", OK, f"{version} at {nvcc}"))
+
+    if importlib.util.find_spec("torch") is None:
+        out.append(
+            Result(
+                3, "nvcc vs torch cuda", SKIP,
+                "torch not installed yet -- install torch BEFORE flash-attn",
+            )
+        )
+        return out
+
+    try:
+        import torch
+
+        torch_cuda = torch.version.cuda
+    except Exception as exc:  # noqa: BLE001
+        return out + [
+            Result(3, "nvcc vs torch cuda", WARN, f"torch unusable: {exc}")
+        ]
+
+    if not torch_cuda:
+        out.append(
+            Result(
+                3, "nvcc vs torch cuda", FAIL,
+                "this torch is a CPU build (torch.version.cuda is None); "
+                "flash-attn cannot build against it",
+                "install a CUDA build of torch first",
+            )
+        )
+    elif nvcc_major is not None and nvcc_major != int(torch_cuda.split(".")[0]):
+        out.append(
+            Result(
+                3, "nvcc vs torch cuda", FAIL,
+                f"nvcc is CUDA {nvcc_major}.x but torch was built against "
+                f"{torch_cuda}",
+                "flash-attn will fail to compile. Match them, or use a "
+                "prebuilt wheel for your exact torch/CUDA/python combination",
+            )
+        )
+    else:
+        out.append(
+            Result(3, "nvcc vs torch cuda", OK, f"torch built against {torch_cuda}")
+        )
+
+    # The wheel-name fields, so a prebuilt wheel can be picked without guessing.
+    try:
+        import torch
+
+        abi = bool(torch._C._GLIBCXX_USE_CXX11_ABI)
+        out.append(
+            Result(
+                3, "flash-attn wheel tag", OK,
+                f"cp{sys.version_info.major}{sys.version_info.minor}, "
+                f"torch{'.'.join(torch.__version__.split('.')[:2])}, "
+                f"cu{torch_cuda.split('.')[0] if torch_cuda else '?'}, "
+                f"cxx11abi{str(abi).upper()}",
+            )
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+    if importlib.util.find_spec("ninja") is None:
+        out.append(
+            Result(
+                3, "ninja", WARN,
+                "absent -- flash-attn falls back to a single-threaded build "
+                "that can take hours",
+                "pip install ninja",
+            )
+        )
+    else:
+        out.append(Result(3, "ninja", OK, installed_version("ninja") or "present"))
+
+    return out
+
+
 def check_groot_h(root: Path | None) -> list[Result]:
     out = []
     if root is None:
@@ -555,6 +667,7 @@ def main() -> int:
     if args.tier >= 3:
         results += run(3, "packages", check_packages, 3, TIER3_PACKAGES, pins)
         results += run(3, "torch", check_torch_and_gpu)
+        results += run(3, "cuda toolchain", check_cuda_toolchain)
         results += run(3, "gr00t importable", check_groot_h, groot_root)
         results += run(3, "checkpoint", check_checkpoint)
 
