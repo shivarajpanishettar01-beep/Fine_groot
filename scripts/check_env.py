@@ -271,6 +271,47 @@ def check_configs() -> list[Result]:
     return out
 
 
+def check_pytest_plugins() -> list[Result]:
+    """Third-party pytest plugins that break collection before it starts.
+
+    Shared machines commonly carry ROS 2's `launch_testing`, whose hook
+    signatures no longer match modern pytest. It auto-loads via setuptools
+    entry points and raises `PluginValidationError` before a single test is
+    collected, with a traceback that points at pluggy and never mentions this
+    repository.
+
+    Detected rather than merely documented, because the failure looks like a
+    problem with the test suite and is not one.
+    """
+    try:
+        import importlib.metadata as md
+
+        entry_points = md.entry_points()
+        plugins = (
+            entry_points.select(group="pytest11")
+            if hasattr(entry_points, "select")
+            else entry_points.get("pytest11", [])
+        )
+        names = sorted({ep.name for ep in plugins})
+    except Exception as exc:  # noqa: BLE001
+        return [Result(1, "pytest plugins", WARN, f"could not enumerate: {exc}")]
+
+    suspect = sorted(n for n in names if "launch_testing" in n or n.startswith("ros"))
+    if not suspect:
+        return [
+            Result(1, "pytest plugins", OK, ", ".join(names) if names else "none")
+        ]
+    return [
+        Result(
+            1, "pytest plugins", WARN,
+            f"{suspect} auto-load and are known to break collection on shared "
+            f"ROS environments",
+            "run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest   (this suite needs "
+            "no plugins), or use ./run_tests.sh",
+        )
+    ]
+
+
 def check_git() -> Result:
     from sonata_groot.runconfig import git_commit
 
@@ -657,6 +698,7 @@ def main() -> int:
     results += run(1, "packages", check_packages, 1, TIER1_PACKAGES, pins)
     results += run(1, "sonata_groot importable", check_package_importable)
     results += run(1, "configs consistent", check_configs)
+    results += run(1, "pytest plugins", check_pytest_plugins)
     results += run(1, "git provenance", check_git)
 
     if args.tier >= 2:

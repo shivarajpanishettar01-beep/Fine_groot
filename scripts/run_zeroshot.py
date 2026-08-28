@@ -81,7 +81,36 @@ def main() -> int:
     sys.argv = argv
     import run_eval
 
-    return run_eval.main()
+    try:
+        return run_eval.main()
+    except ValueError as exc:
+        if "not supported by this checkpoint" not in str(exc):
+            raise
+        # This is the expected outcome for SonATA, not a failure to fix.
+        # GR00T-H's Gr00tPolicy refuses to load an embodiment tag whose
+        # projector was never trained. NEW_EMBODIMENT is valid only through
+        # the fine-tuning entry point, which is where it gets a trained head.
+        print(
+            "\n"
+            "================================================================\n"
+            "Zero-shot is not runnable for this embodiment -- and that IS the\n"
+            "result, not a bug to work around.\n"
+            "\n"
+            "GR00T-H rejects NEW_EMBODIMENT against the base checkpoint because\n"
+            "its action projector was never trained (SonATA is absent from the\n"
+            "released training mix). There is no zero-shot prediction to report.\n"
+            "\n"
+            "Do NOT reach for a substitute: running under a DIFFERENT robot's\n"
+            "tag (e.g. TUD_TUNDRA_UR5E) would load a head trained for another\n"
+            "kinematic chain and produce confidently wrong output -- worse than\n"
+            "no number. See NOTES.md sec 0.2.\n"
+            "\n"
+            "Your floor is the trivial baselines (scripts/run_eval.py\n"
+            "--baselines-only). Next step is fine-tuning:\n"
+            "    python scripts/run_train.py --dry-run\n"
+            "================================================================\n"
+        )
+        return 0
 
 
 if __name__ == "__main__":
