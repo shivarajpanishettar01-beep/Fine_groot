@@ -316,6 +316,18 @@ def build_train_config(
             "output_dir": str(train_cfg.get("output_dir", "runs/sonata")),
             "experiment_name": train_cfg.get("experiment_name"),
 
+            # Resume a crashed/interrupted run from a saved checkpoint. Absent
+            # unless requested, so a normal run starts fresh. This is HF's
+            # resume_from_checkpoint: it restores optimizer, scheduler, step and
+            # RNG, not just weights -- a true continue, distinct from
+            # start_from_checkpoint above (which only seeds weights from the
+            # base model). Set via run_train.py --resume / --resume-from.
+            **(
+                {"resume_from_checkpoint": str(train_cfg["resume_from_checkpoint"])}
+                if train_cfg.get("resume_from_checkpoint")
+                else {}
+            ),
+
             "global_batch_size": int(train_cfg.get("global_batch_size", 1)),
             "gradient_accumulation_steps": int(
                 train_cfg.get("gradient_accumulation_steps", 1)
