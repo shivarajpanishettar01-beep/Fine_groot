@@ -7,8 +7,11 @@ judge whether a run is *correct* is a few KB of text the run already wrote:
     runs/sonata-vision-only/runconfig.json     the frozen config + provenance
     runs/sonata-vision-only/train_config.yaml  what GR00T-H was actually told
     runs/sonata-vision-only/checkpoint-*/       which steps got saved
-    runs/eval/<name>/report.txt                 the results tables
-    runs/eval/<name>/manifest.json              per-split integrity
+    runs/sonata-vision-only/console.log         everything the run printed
+    runs/sonata-vision-only/env_snapshot.txt    pip freeze, nvidia-smi, flash-attn
+    runs/eval/<name>/report.txt                 the results tables + diagnostics
+    runs/eval/<name>/runconfig.json             config + model.safetensors sha256
+    runs/eval/<name>/<split>/manifest.json      per-split integrity + model hash
 
 ## The one command to run on the workstation
 
@@ -56,6 +59,39 @@ Judged against these. Any NO is worth stopping on.
       not just momentum.
 - [ ] Errors concentrate in `approach`, less in `sweeping` — expected, and a
       sanity check that the phase split is working.
+
+**Action diagnostics (the magnitude/direction story scalar MAE hides):**
+Each report now ends with an `action diagnostics` block per learned method and
+per `copy_last`. Read it as the vision-only audit read it:
+- [ ] **Direction is recovered** — per-axis `pearson_r` 0.7–0.9, per-phase
+      `dir_cos` high. A model that beats `copy_last` on MAE but has low cosine
+      moved the wrong way; that is worse, not better.
+- [ ] **Magnitude is damped** — per-axis `slope` below 1 (vision-only sat
+      ~0.75, lowest on **z**, the withheld force-regulated depth axis). A
+      refinement works when the z slope climbs toward 1.
+- [ ] **Contact onset over-travels** — `mag_ratio` at `contact_onset` above 1
+      (~1.19 vision-only) while `sweeping` is below 1. The pre-registered
+      Phase 1 target is this ratio falling toward 1.0.
+
+## Choosing the checkpoint (P0.1)
+
+Do not settle finish-vs-stop from the training loss. Score the neighbouring
+checkpoints on the same split and read the diagnostics trend:
+
+```bash
+for step in 15000 16000 17000; do
+  python scripts/run_eval.py \
+    --model runs/sonata-vision-only/checkpoint-$step \
+    --model-name groot_h --phantom arm \
+    --output-dir runs/eval/ckpt-sweep-$step
+done
+```
+
+Each run writes its own `runconfig.json` with the checkpoint's
+`model.safetensors` sha256 and `global_step`, and every `manifest.json` carries
+the same hash, so the winning number is tied to one immutable set of bytes.
+Pick the best by the **`val` split** metric, not by recency. Re-running a step
+reproduces the same tables from the same hash.
 
 ## Where runs commonly go wrong
 

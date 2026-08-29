@@ -122,6 +122,7 @@ class EpisodeRecorder:
         split: str = "",
         save_arrays: bool = True,
         deadband_mm: float = 0.1,
+        model_provenance: dict[str, Any] | None = None,
     ):
         self.output_dir = Path(output_dir)
         self.episodes_dir = self.output_dir / "episodes"
@@ -130,6 +131,10 @@ class EpisodeRecorder:
         self.split = split
         self.save_arrays = save_arrays
         self.deadband_mm = float(deadband_mm)
+        # Which weights produced these predictions (empty for baselines-only).
+        # Recorded in every split's manifest so a table is never orphaned from
+        # the checkpoint that made it.
+        self.model_provenance = dict(model_provenance or {})
 
         assert self.methods, "a recorder needs at least one method"
         self.episodes_dir.mkdir(parents=True, exist_ok=True)
@@ -318,6 +323,7 @@ class EpisodeRecorder:
         return {
             "split": self.split,
             "methods": self.methods,
+            "model_provenance": self.model_provenance,
             "horizon": self.horizon,
             "horizon_seconds": A.horizon_seconds(self.horizon),
             "chunk_dim": A.RELATIVE_DIM,

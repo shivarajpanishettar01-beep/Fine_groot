@@ -14,6 +14,7 @@ versions actually imported.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field, asdict
 import datetime as _dt
 import json
@@ -57,6 +58,7 @@ class RunConfig:
     recipe_deviations: dict[str, Any] = field(default_factory=dict)
 
     # Provenance.
+    model: dict[str, Any] = field(default_factory=dict)  # resolved checkpoint + sha256
     sonata_groot_commit: str | None = None
     gr00t_h_commit: str | None = None
     dataset_revision: dict[str, Any] = field(default_factory=dict)
@@ -176,6 +178,61 @@ def git_commit(path: str | Path) -> str | None:
         return None
 
 
+def _sha256(path: Path, *, chunk: int = 1 << 20) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(chunk), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def model_provenance(model_path: str | Path | None) -> dict[str, Any]:
+    """Pin exactly which weights produced a set of numbers.
+
+    Closes the "which model made these results" gap the audit flagged: a run
+    directory names a checkpoint, but a checkpoint directory can be overwritten,
+    resumed, or symlinked. Recording the resolved path, the training step, and
+    the sha256 of every weight shard means a results table can be tied to one
+    immutable set of bytes.
+
+    Returns an empty dict for a baselines-only run (no model), and records an
+    `error` string rather than raising if the checkpoint is malformed --
+    provenance capture must never be what fails an evaluation.
+    """
+    if model_path is None:
+        return {}
+    try:
+        path = Path(model_path).resolve()
+        assert path.exists(), f"checkpoint path does not exist: {path}"
+
+        shards = sorted(path.glob("*.safetensors"))
+        weights = {p.name: _sha256(p) for p in shards}
+
+        global_step: int | None = None
+        state = path / "trainer_state.json"
+        if state.exists():
+            try:
+                global_step = int(json.loads(state.read_text()).get("global_step"))
+            except (ValueError, TypeError, json.JSONDecodeError):
+                global_step = None
+        if global_step is None and path.name.startswith("checkpoint-"):
+            suffix = path.name.split("-", 1)[1]
+            global_step = int(suffix) if suffix.isdigit() else None
+
+        return {
+            "checkpoint_path": str(path),
+            "checkpoint_name": path.name,
+            "global_step": global_step,
+            "n_weight_shards": len(shards),
+            "safetensors_sha256": weights,
+        }
+    except Exception as exc:  # noqa: BLE001 -- provenance must never be fatal
+        logger.warning("could not capture model provenance: %s", exc)
+        return {"error": f"{type(exc).__name__}: {exc}", "checkpoint_path": str(model_path)}
+
+
 def gr00t_h_commit() -> str | None:
     """HEAD of the installed GR00T-H checkout, if it is an editable install."""
     try:
@@ -225,6 +282,118 @@ def environment_report() -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001
             report["gpu_error"] = str(exc)
     return report
+
+
+class _Tee:
+    """A write stream that forwards to two sinks: the console and a log file.
+
+    Installed over sys.stdout/sys.stderr so that everything a run prints -- the
+    tables, the progress lines, a traceback -- also lands on disk. The audit
+    found no logs survived the last run; this is why.
+    """
+
+    def __init__(self, original: Any, log) -> None:
+        self._original = original
+        self._log = log
+
+    def write(self, text: str) -> int:
+        self._original.write(text)
+        # A logging StreamHandler installed while the tee is active keeps a
+        # reference to it; late records (torch atexit, interpreter shutdown)
+        # can arrive after the log file is closed. Degrade to the console then,
+        # never raise on the way down.
+        if not self._log.closed:
+            self._log.write(text)
+        return len(text)
+
+    def flush(self) -> None:
+        self._original.flush()
+        if not self._log.closed:
+            self._log.flush()
+
+    def __getattr__(self, name: str) -> Any:   # isatty, fileno, encoding, ...
+        return getattr(self._original, name)
+
+
+@contextmanager
+def tee_console(run_dir: str | Path, filename: str = "console.log"):
+    """Duplicate stdout and stderr into `<run_dir>/console.log` for the block.
+
+    Install this *before* logging.basicConfig so log records, which bind to
+    sys.stderr at configuration time, are captured too. Restores the original
+    streams on exit even if the body raises, so a crash still leaves its
+    traceback on disk.
+    """
+    run_dir = Path(run_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    log_path = run_dir / filename
+    handle = log_path.open("a", buffering=1)   # line-buffered
+    handle.write(
+        f"\n===== {_dt.datetime.now(_dt.timezone.utc).isoformat(timespec='seconds')} "
+        f"{' '.join(sys.argv)} =====\n"
+    )
+    saved_out, saved_err = sys.stdout, sys.stderr
+    sys.stdout = _Tee(saved_out, handle)
+    sys.stderr = _Tee(saved_err, handle)
+    try:
+        yield log_path
+    finally:
+        sys.stdout, sys.stderr = saved_out, saved_err
+        handle.flush()
+        handle.close()
+
+
+def snapshot_environment(run_dir: str | Path, filename: str = "env_snapshot.txt") -> Path:
+    """Freeze the machine state a run actually ran on, as one text file.
+
+    `pip freeze`, `nvidia-smi`, and the flash-attn build variant -- the three
+    things that silently move a number between machines and were not recorded
+    last time. Every probe is best-effort: a missing tool writes a note, never
+    an exception, because a provenance snapshot must not be able to fail a run.
+    """
+    run_dir = Path(run_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    out = run_dir / filename
+
+    sections: list[str] = [
+        f"# captured {_dt.datetime.now(_dt.timezone.utc).isoformat(timespec='seconds')}",
+        f"# python {sys.version.split()[0]}  ({sys.executable})",
+        f"# platform {platform.platform()}",
+    ]
+
+    def _run(label: str, cmd: list[str]) -> None:
+        try:
+            result = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=60
+            )
+            body = (result.stdout or "").strip() or (result.stderr or "").strip()
+            sections.append(f"\n## {label}\n{body or '(no output)'}")
+        except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as exc:
+            sections.append(f"\n## {label}\n(unavailable: {type(exc).__name__}: {exc})")
+
+    _run("pip freeze", [sys.executable, "-m", "pip", "freeze"])
+    _run("nvidia-smi", ["nvidia-smi"])
+
+    # flash-attn's wheel is built against a specific torch/CUDA/ABI; the version
+    # string alone does not say which, so record both the version and the file.
+    fa: list[str] = []
+    try:
+        import importlib.metadata as md
+
+        fa.append(f"version: {md.version('flash_attn')}")
+    except Exception:  # noqa: BLE001
+        fa.append("version: (not installed)")
+    try:
+        import flash_attn  # type: ignore
+
+        fa.append(f"module: {getattr(flash_attn, '__file__', '?')}")
+    except Exception as exc:  # noqa: BLE001
+        fa.append(f"import: failed ({type(exc).__name__})")
+    sections.append("\n## flash-attn\n" + "\n".join(fa))
+
+    out.write_text("\n".join(sections) + "\n")
+    logger.info("wrote environment snapshot: %s", out)
+    return out
 
 
 def dataset_revision(dataset: Any) -> dict[str, Any]:

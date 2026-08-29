@@ -64,8 +64,6 @@ def main() -> int:
                              "which is the bulk of the output at small strides")
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-
     configs = R.load_all_configs()
     dataset_cfg = configs["dataset"]
     embodiment_cfg = configs["embodiment"]
@@ -75,6 +73,34 @@ def main() -> int:
     if args.phantom:
         dataset_cfg.phantom_values = list(PHANTOM_PRESETS[args.phantom])
 
+    # The output directory is known from args alone, so it is resolved before
+    # anything is constructed: the console tee and the environment snapshot then
+    # capture the whole run, dataset loading and any traceback included.
+    model_path = None if args.baselines_only else args.model
+    run_name = "baselines" if not args.phantom else f"baselines-{args.phantom}"
+    if model_path:
+        run_name = args.model_name or Path(model_path).name
+        if args.phantom:
+            run_name = f"{run_name}-{args.phantom}"
+    output_dir = Path(
+        args.output_dir or eval_cfg.get("output_dir", "runs/eval")
+    ) / run_name
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    with R.tee_console(output_dir):
+        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+        R.snapshot_environment(output_dir)
+        return _run_eval(
+            args, dataset_cfg, embodiment_cfg, eval_cfg,
+            model_path, run_name, output_dir,
+        )
+
+
+def _run_eval(
+    args, dataset_cfg, embodiment_cfg, eval_cfg,
+    model_path, run_name, output_dir: Path,
+) -> int:
+    """The evaluation proper, run inside the console tee so it is all logged."""
     dataset = SonataDataset(dataset_cfg)
 
     splits = args.splits or eval_cfg.get("splits", ["test"])
@@ -87,16 +113,8 @@ def main() -> int:
     window = int(eval_cfg.get("constant_velocity_window", 4))
     reference = str(eval_cfg.get("compare_reference", "copy_last"))
 
-    predictors = B.build_baselines(
-        dataset_cfg.horizon, window=window
-    )
-
-    model_path = None if args.baselines_only else args.model
-    run_name = "baselines" if not args.phantom else f"baselines-{args.phantom}"
+    predictors = B.build_baselines(dataset_cfg.horizon, window=window)
     if model_path:
-        run_name = args.model_name or Path(model_path).name
-        if args.phantom:
-            run_name = f"{run_name}-{args.phantom}"
         predictors.append(
             E.GrootPredictor(
                 dataset, model_path, embodiment_cfg,
@@ -104,19 +122,21 @@ def main() -> int:
             )
         )
 
-    output_dir = Path(
-        args.output_dir or eval_cfg.get("output_dir", "runs/eval")
-    ) / run_name
-    output_dir.mkdir(parents=True, exist_ok=True)
+    provenance = R.model_provenance(model_path)
 
     run_config = R.capture(
         run_name,
         dataset_cfg=dataset_cfg, embodiment_cfg=embodiment_cfg,
         eval_cfg=eval_cfg, dataset=dataset,
     )
+    run_config.model = provenance
     run_config.assert_consistent()
     run_config.save(output_dir / "runconfig.json")
     print(run_config.summary())
+    if provenance.get("global_step") is not None:
+        print(f"  model       {provenance['checkpoint_name']} "
+              f"(step {provenance['global_step']}, "
+              f"{provenance['n_weight_shards']} shard(s))")
 
     print("\nfilter report:")
     print(json.dumps(dataset.load_report(), indent=2))
@@ -127,6 +147,7 @@ def main() -> int:
         max_episodes=args.max_episodes, deadband_mm=deadband,
         output_dir=None if args.no_per_episode else output_dir,
         save_arrays=not args.no_arrays,
+        model_provenance=provenance,
     )
 
     report_lines = []

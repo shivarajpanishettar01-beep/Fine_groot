@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import _bootstrap  # noqa: F401
 import argparse
+import contextlib
 import logging
 from pathlib import Path
 import sys
@@ -35,6 +36,42 @@ from sonata_groot import modality as Mo
 from sonata_groot import runconfig as R
 from sonata_groot import train as T
 from sonata_groot.dataset import SonataDataset
+
+
+def _resolve_resume(args, output_dir: Path) -> Path | None:
+    """The checkpoint to resume from, or None for a fresh run.
+
+    --resume-from names one explicitly; --resume finds the highest-numbered
+    `checkpoint-N` in the output directory. HF writes these as
+    `checkpoint-<step>`, each a full training state (optimizer, scheduler,
+    step, RNG), so resuming continues rather than restarting.
+    """
+    if args.resume_from:
+        path = Path(args.resume_from).expanduser()
+        assert path.exists(), f"--resume-from path does not exist: {path}"
+        return path
+    if not args.resume:
+        return None
+
+    output_dir = output_dir.expanduser()
+    checkpoints = sorted(
+        (p for p in output_dir.glob("checkpoint-*") if p.is_dir() and p.name[11:].isdigit()),
+        key=lambda p: int(p.name.split("-")[1]),
+    )
+    if not checkpoints:
+        raise SystemExit(
+            f"--resume: no checkpoint-* directories in {output_dir}. "
+            f"Nothing was saved yet (checkpoints are written every save_steps "
+            f"steps), so start a fresh run without --resume. All prior setup -- "
+            f"stats, splits, downloads -- is reused, so it is quick."
+        )
+    latest = checkpoints[-1]
+    step = latest.name.split("-")[1]
+    logging.info(
+        "resuming from %s (step %s); %d checkpoint(s) on disk: %s",
+        latest, step, len(checkpoints), ", ".join(p.name for p in checkpoints),
+    )
+    return latest
 
 
 def main() -> int:
@@ -52,9 +89,12 @@ def main() -> int:
     parser.add_argument("--force-stats", action="store_true",
                         help="regenerate statistics even if they exist")
     parser.add_argument("--output-dir", default=None)
+    parser.add_argument("--resume", action="store_true",
+                        help="resume from the latest checkpoint in the output "
+                             "directory (e.g. after a crash or power cut)")
+    parser.add_argument("--resume-from", default=None,
+                        help="resume from a specific checkpoint directory")
     args = parser.parse_args()
-
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     configs = R.load_all_configs()
     dataset_cfg = configs["dataset"]
@@ -64,6 +104,25 @@ def main() -> int:
         dataset_cfg.root = args.root
     if args.output_dir:
         train_cfg["output_dir"] = args.output_dir
+
+    output_dir = Path(train_cfg["output_dir"])
+    # A real run tees its console and freezes the environment into the output
+    # directory; a --dry-run only prints and must not create it.
+    with contextlib.ExitStack() as stack:
+        if not args.dry_run:
+            output_dir.mkdir(parents=True, exist_ok=True)
+            stack.enter_context(R.tee_console(output_dir))
+        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+        if not args.dry_run:
+            R.snapshot_environment(output_dir)
+        return _run_train(args, configs, dataset_cfg, embodiment_cfg, train_cfg)
+
+
+def _run_train(args, configs, dataset_cfg, embodiment_cfg, train_cfg) -> int:
+    """The training driver, run inside the console tee so it is all logged."""
+    resume = _resolve_resume(args, Path(train_cfg["output_dir"]))
+    if resume:
+        train_cfg["resume_from_checkpoint"] = str(resume)
 
     dataset = SonataDataset(dataset_cfg)
     dataset_path = dataset.subset_root

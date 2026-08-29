@@ -37,6 +37,12 @@ from .results import EpisodeRecorder
 
 logger = logging.getLogger(__name__)
 
+# Methods whose action diagnostics are trivial by construction and so add only
+# noise: zero_delta has no magnitude (ratio 0, direction undefined) and oracle
+# is exact. copy_last and every learned method keep theirs -- copy_last is the
+# bar the magnitude/direction gap is read against.
+_DIAGNOSTIC_SKIP = frozenset({"oracle", "zero_delta"})
+
 
 @dataclass
 class EvaluationResult:
@@ -107,6 +113,17 @@ class EvaluationResult:
                 continue
             parts.append(f"per horizon step -- {name}")
             parts.append(M.format_per_step(acc.per_step()))
+            parts.append("")
+
+        # Action diagnostics: the magnitude/direction story the scalar tables
+        # hide. Skip the trivial-by-construction baselines (zero_delta has no
+        # magnitude, oracle is exact) and report the learned methods plus
+        # copy_last, the bar they are judged against.
+        for name in names:
+            acc = self.accumulators.get(name)
+            if acc is None or acc.overall.n == 0 or name in _DIAGNOSTIC_SKIP:
+                continue
+            parts.append(M.format_diagnostics(acc.diagnostics(), name=name))
             parts.append("")
 
         return "\n".join(parts)
@@ -272,6 +289,7 @@ def evaluate_all_splits(
     include_held_out: bool = True,
     output_dir: str | Path | None = None,
     save_arrays: bool = True,
+    model_provenance: dict[str, Any] | None = None,
     **kwargs: Any,
 ) -> dict[str, EvaluationResult]:
     """Standard evaluation: the named splits, plus held-out instructions.
@@ -295,6 +313,7 @@ def evaluate_all_splits(
             split=name,
             save_arrays=save_arrays,
             deadband_mm=float(kwargs.get("deadband_mm", 0.1)),
+            model_provenance=model_provenance,
         )
 
     for split in splits:
