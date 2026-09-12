@@ -121,6 +121,7 @@ def prepare_dataset(
     *,
     root: str | Path | None = None,
     include_splits: Sequence[str] | None = ("train",),
+    embodiment_configs: Sequence[str | Path] | None = None,
     dry_run: bool = False,
 ) -> list[list[str]]:
     """Generate `meta/stats.json` and `meta/temporal_stats.json`.
@@ -146,6 +147,15 @@ def prepare_dataset(
     `action_horizon` changes, and both run through our entry point so that the
     horizon in effect is ours. Reusing stale statistics after a horizon change
     is a silent miscalibration, which is why runconfig.json records both.
+
+    `embodiment_configs` is what makes "the horizon in effect is ours" true for
+    a `--config-dir` profile. The entry point falls back to `configs/embodiment.yaml`
+    when it is given none, so without this the stats for every profile were
+    computed under the *default* embodiment -- default streams, default horizon
+    -- no matter what the profile declared. On an ultrasound-only profile that
+    fails loudly (GR00T-H refuses to positionally map 3 config video keys onto
+    1 in the dataset); on a profile whose key count happens to match, it would
+    have written silently miscalibrated statistics instead.
     """
     entry = entrypoint_path()
     dataset_path = str(Path(dataset_path).expanduser())
@@ -155,6 +165,8 @@ def prepare_dataset(
         cmd = [sys.executable, str(entry), mode, "--dataset-path", dataset_path]
         if include_splits:
             cmd += ["--include-splits", *[str(s) for s in include_splits]]
+        for ec in embodiment_configs or []:
+            cmd += ["--embodiment-config", str(ec)]
         commands.append(cmd)
 
     if dry_run:
@@ -263,6 +275,28 @@ def build_train_config(
             # supported backend and decodes it; opencv builds frequently do not
             # and fail without raising.
             "video_backend": str(train_cfg.get("video_backend", "torchcodec")),
+
+            # Reproducibility: weight-init draw for the untrained action head,
+            # data shuffle order, dropout masks. Fixed so a rerun of one config
+            # reproduces, and so an ablation delta can be told apart from seed
+            # noise.
+            #
+            # It lives under `data`, not `training`, because that is where
+            # GR00T-H reads it: experiment.py calls `set_seed(config.data.seed)`
+            # and passes the same value to TrainingArguments(seed=...), so both
+            # effects above still hold. It was under `training` here, which
+            # TrainingConfig has no field for -- Config.load_dict raised rather
+            # than seeding silently, which is how this was caught.
+            "seed": int(train_cfg.get("seed", 42)),
+
+            # Clamp out-of-range frame indices to the episode bounds instead of
+            # letting them through. MUST be true whenever any embodiment sets
+            # image_history > 1: valid step indices are derived from the action
+            # horizon alone (sharded_single_step_dataset.py:396), so step 0 of
+            # an episode still asks for frame -(T-1), and a negative index
+            # silently wraps to the END of the episode. Default stays False so
+            # single-frame runs behave exactly as before.
+            "allow_padding": bool(train_cfg.get("allow_padding", False)),
         },
         "model": {
             # Frozen VLM backbone; only the action components train.
@@ -342,6 +376,8 @@ def build_train_config(
             "save_steps": int(train_cfg.get("save_steps", 1000)),
             "save_total_limit": int(train_cfg.get("save_total_limit", 5)),
 
+            # (seed is set under `data` above -- that is where GR00T-H reads it.)
+
             "num_gpus": int(train_cfg.get("num_gpus", 1)),
             "dataloader_num_workers": int(train_cfg.get("dataloader_num_workers", 2)),
             "gradient_checkpointing": bool(
@@ -358,37 +394,93 @@ def build_train_config(
     }
 
 
+def build_multi_train_config(
+    dataset_specs: Sequence[dict[str, Any]],
+    train_cfg: dict[str, Any],
+) -> dict[str, Any]:
+    """A training config that co-trains over several (dataset, embodiment) pairs.
+
+    Each spec is ``{"dataset_path": str, "embodiment_cfg": EmbodimentConfig,
+    "mix_ratio": float}``. GR00T-H's DataConfig already takes a list of
+    per-dataset entries each with its own ``embodiment_tag``, so this emits one
+    entry per spec and a ``state_dropout_prob_per_embodiment`` map covering every
+    tag. The shared model/training block is built from the first spec via
+    ``build_train_config`` (all of it -- optimiser, image size, augmentation --
+    is embodiment-independent), then the data block and the dropout map are
+    replaced with the full set.
+
+    The embodiments MUST have distinct tags or they collide onto one action
+    head: TUM -> TUM_SONATA_FRANKA, HKBU -> NEW_EMBODIMENT. Each keeps its own
+    action horizon through its registered modality config (TUM 50, HKBU 16); the
+    model runs at its internal max and masks the shorter one, so the two mix
+    cleanly. Both datasets are normalised by their own per-embodiment stats, so
+    HKBU's millimetres and TUM's metres never share a scale.
+    """
+    assert dataset_specs, "need at least one dataset spec"
+    tags = [str(s["embodiment_cfg"].tag).lower() for s in dataset_specs]
+    assert len(set(tags)) == len(tags), (
+        f"embodiments must have distinct tags, got {tags}. Co-training two "
+        f"datasets on the same tag merges them onto one action head and one "
+        f"normalisation."
+    )
+
+    first = dataset_specs[0]
+    config = build_train_config(
+        first["dataset_path"], first["embodiment_cfg"], train_cfg
+    )
+
+    datasets: list[dict[str, Any]] = []
+    dropout_map: dict[str, float] = {}
+    for spec in dataset_specs:
+        cfg = spec["embodiment_cfg"]
+        tag_value = str(cfg.tag).lower()
+        entry: dict[str, Any] = {
+            "dataset_paths": [str(Path(spec["dataset_path"]).expanduser())],
+            "mix_ratio": float(spec.get("mix_ratio", 1.0)),
+            "embodiment_tag": tag_value,
+        }
+        if train_cfg.get("include_splits"):
+            entry["include_splits"] = list(train_cfg["include_splits"])
+        if train_cfg.get("exclude_splits"):
+            entry["exclude_splits"] = list(train_cfg["exclude_splits"])
+        datasets.append(entry)
+        dropout_map[tag_value] = float(cfg.state_dropout_prob)
+
+    config["data"]["datasets"] = datasets
+    config["model"]["state_dropout_prob_per_embodiment"] = dropout_map
+    return config
+
+
 def _augmentation_block(train_cfg: dict[str, Any]) -> dict[str, Any]:
     """Coarse pixel dropout and multi-view dropout, per Table S2.
 
-    Both are published recipe values whose GR00T-H parameter names could not be
-    confirmed without the package installed, so each is emitted only when the
-    config asks for it and each carries a TODO(workstation).
+    Both TODO(workstation)s here are now answered, against GR00T-H d8369db with
+    the package installed, and the answer for both is *the parameter does not
+    exist*. So this block emits nothing and both are recorded as deviations by
+    `recipe_deviations` instead. Read that as a finding about GR00T-H's public
+    config surface, not as a decision to drop two augmentations:
 
-    Emitting a key GR00T-H does not accept makes `Config.load_dict` raise a
-    TypeError at launch, which is the outcome we want: a run that silently
-    trains without a published augmentation is worse than one that refuses to
-    start.
+    coarse_pixel_dropout
+        `extra_augmentation_config` is real, but `get_augmentation_transforms`
+        reads exactly two keys from it -- "background_noise_transforms" and
+        "masked_region_transforms" (image_augmentations.py:451,462). Anything
+        else, including the "coarse_dropout_transforms" this used to emit, is
+        never looked at. It does not raise; it is dropped. That is the failure
+        this function's old docstring said it was avoiding, and it was the live
+        behaviour: the run trained without the augmentation while reporting
+        full recipe compliance.
+
+    multi_view_dropout
+        No per-view dropout exists anywhere in the checkout -- no
+        view_dropout/multi_view/drop_view symbol, and ModelConfig's only
+        dropout fields are attn_dropout and state_dropout_prob{,_per_embodiment},
+        which are unrelated. `multi_view_dropout_prob` was a guessed name, and
+        emitting it made Config.load_dict raise a TypeError at launch.
+
+    If a future GR00T-H adds either, wire it up here and drop the matching
+    entry from `recipe_deviations`.
     """
-    out: dict[str, Any] = {}
-
-    dropout = train_cfg.get("coarse_pixel_dropout")
-    if dropout:
-        # TODO(workstation): confirm the transform name in
-        # gr00t/model/gr00t_n1d7/image_augmentations.py. extra_augmentation_config
-        # is documented as a JSON string of transform specs.
-        out["extra_augmentation_config"] = {
-            "coarse_dropout_transforms": [{"p": float(dropout)}]
-        }
-
-    views = train_cfg.get("multi_view_dropout")
-    if views:
-        # TODO(workstation): find the parameter expressing per-view dropout. If
-        # it is honoured at inference, a three-stream model may be evaluable on
-        # two streams without retraining -- test both ways regardless.
-        out["multi_view_dropout_prob"] = float(views)
-
-    return out
+    return {}
 
 
 def recipe_deviations(train_cfg: dict[str, Any], embodiment_cfg: Any) -> dict[str, Any]:
@@ -430,6 +522,32 @@ def recipe_deviations(train_cfg: dict[str, Any], embodiment_cfg: Any) -> dict[st
         if differs:
             out[key] = {"published": want, "this_run": got}
 
+    # Two Table S2 augmentations GR00T-H d8369db cannot express at all (see
+    # _augmentation_block). They are recorded as deviations UNCONDITIONALLY --
+    # not only when train.yaml asks for them -- because the published recipe
+    # applies them and this run cannot, whatever the config says. The keys were
+    # removed from train.yaml once it was confirmed they did nothing; that must
+    # not make the deviation disappear from the record.
+    unsupported = {
+        "coarse_pixel_dropout": (
+            "extra_augmentation_config accepts only background_noise_transforms "
+            "and masked_region_transforms; any other key is silently ignored"
+        ),
+        "multi_view_dropout": (
+            "no per-view dropout parameter exists in GR00T-H at this commit"
+        ),
+    }
+    for key, why in unsupported.items():
+        requested = train_cfg.get(key)
+        out[key] = {
+            "published": published[key],
+            "this_run": None,
+            "note": (
+                f"not expressible in GR00T-H, not applied: {why}"
+                + (f" (train.yaml still requests {requested})" if requested else "")
+            ),
+        }
+
     recipe_init = train_cfg.get("recipe_initialization")
     if recipe_init and recipe_init != embodiment_cfg.base_model:
         out["initialization"] = {
@@ -456,7 +574,11 @@ def write_train_config(
     return path
 
 
-def build_launch_argv(config_path: str | Path, num_gpus: int = 1) -> list[str]:
+def build_launch_argv(
+    config_path: str | Path,
+    num_gpus: int = 1,
+    embodiment_configs: Sequence[str | Path] | None = None,
+) -> list[str]:
     """torchrun invocation for our entry point.
 
     Not `gr00t/experiment/launch_train.py` directly: that starts a fresh
@@ -464,10 +586,14 @@ def build_launch_argv(config_path: str | Path, num_gpus: int = 1) -> list[str]:
     ours. `scripts/groot_entrypoint.py` registers ours first and then runs the
     same three lines launch_train.py's `--load-config-path` branch runs.
 
+    Pass `embodiment_configs` when co-training several embodiments: every one is
+    registered before the run, so both action heads exist. Omit it for a
+    single-embodiment run (the entry point defaults to configs/embodiment.yaml).
+
     Everything else lives in the YAML, because `--load-config-path` refuses to
     be combined with CLI overrides.
     """
-    return [
+    argv = [
         "torchrun",
         f"--nproc_per_node={int(num_gpus)}",
         "--master_port=29500",
@@ -475,6 +601,9 @@ def build_launch_argv(config_path: str | Path, num_gpus: int = 1) -> list[str]:
         "train",
         "--config", str(config_path),
     ]
+    for ec in embodiment_configs or []:
+        argv += ["--embodiment-config", str(ec)]
+    return argv
 
 
 def run_finetune(
@@ -484,6 +613,7 @@ def run_finetune(
     *,
     run_config: "_runconfig.RunConfig | None" = None,
     root: str | Path | None = None,
+    embodiment_configs: Sequence[str | Path] | None = None,
     dry_run: bool = False,
 ) -> int:
     """Launch fine-tuning. Returns the launcher's exit code.
@@ -491,6 +621,11 @@ def run_finetune(
     The run config and the training YAML are written to `output_dir` before the
     first step, not after the last. A crashed run still leaves a record of what
     it was trying to do.
+
+    `embodiment_configs` must name the profile's own embodiment.yaml, for the
+    same reason `prepare_dataset` takes it: the entry point registers
+    `configs/embodiment.yaml` when given nothing, so a `--config-dir` run would
+    otherwise train the default embodiment while reporting the profile's.
     """
     # Resolved only to fail early with a useful message if GR00T-H is not
     # installed; the entry point itself runs from this repository's root.
@@ -501,7 +636,11 @@ def run_finetune(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     config_path = write_train_config(config, output_dir / "train_config.yaml")
-    argv = build_launch_argv(config_path.resolve(), int(train_cfg.get("num_gpus", 1)))
+    argv = build_launch_argv(
+        config_path.resolve(),
+        int(train_cfg.get("num_gpus", 1)),
+        embodiment_configs=embodiment_configs,
+    )
 
     if dry_run:
         print(f"# training config written to {config_path}")
@@ -521,7 +660,18 @@ def run_finetune(
         "train_config": config,
         "embodiment": embodiment_cfg.to_dict(),
     }
-    return _run_streaming(argv, cwd=cwd, context=context, check=False)
+    # Ultrasound augmentation travels as an environment variable, not as a key
+    # in the generated GR00T config: `Config.load_dict` raises on fields it does
+    # not define, and there is no supported config surface for adding an image
+    # transform (see sonata_groot.us_augment.install). The entry point reads it
+    # back and installs the patch before `run()`.
+    env: dict[str, str] = {}
+    us_aug = train_cfg.get("us_augmentation")
+    if us_aug and us_aug.get("enabled"):
+        from . import us_augment as _usa
+        _usa.config_from_dict(us_aug)          # validate here, before the GPU
+        env["SONATA_US_AUGMENT"] = json.dumps(us_aug)
+    return _run_streaming(argv, cwd=cwd, context=context, check=False, env=env)
 
 
 # --------------------------------------------------------------------------
@@ -603,12 +753,19 @@ def _run_streaming(
     context: dict[str, Any],
     *,
     check: bool = True,
+    env: dict[str, str] | None = None,
 ) -> int:
-    """Run a subprocess, echoing output, watching for OOM."""
+    """Run a subprocess, echoing output, watching for OOM.
+
+    `env` adds variables to the child's environment without mutating this
+    process's -- a run that sets a knob must not leak it into whatever the
+    caller does next.
+    """
     logger.info("(cd %s && %s)", cwd, shlex.join(list(argv)))
+    child_env = {**os.environ, **(env or {})}
     proc = subprocess.Popen(
         list(argv), cwd=str(cwd), stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, text=True, bufsize=1,
+        stderr=subprocess.STDOUT, text=True, bufsize=1, env=child_env,
     )
     tail: list[str] = []
     saw_oom = False

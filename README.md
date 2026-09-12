@@ -1,17 +1,82 @@
 # sonata-groot
 
-Vision-only offline evaluation of NVIDIA's GR00T-H on the TUM SonATA robotic
-ultrasound dataset.
+Offline evaluation and fine-tuning of NVIDIA's GR00T-H on robotic-ultrasound
+data, across three embodiments.
 
-Given only what the cameras saw, how closely does the model reproduce what the
-human operator did? No robot, no simulator. Predicted action chunks are
-compared against the dataset's recorded actions, against three baselines, on
-the same frames, through the same conversion.
+How closely does the model reproduce what the operator did, given only what the
+probe saw? No closed loop, no simulator. Predicted action chunks are compared
+against recorded actions, against three baselines, on the same frames, through
+the same conversion.
 
-Read [NOTES.md](NOTES.md) before interpreting any result. Section -1 records
-what was measured against the downloaded dataset — including a train/eval
-contamination bug in how GR00T-H reads SonATA's split ranges, and several
-figures that differ from what this project assumed.
+| dataset | what it is | episodes | role |
+|---|---|---|---|
+| **TUM SonATA** | real teleoperation, 3 cameras + ultrasound, 30 Hz | 2,397 | training / eval |
+| **HKBU Ultravision** | physics-simulated liver ultrasound, 20 Hz | 6,732 | training / eval |
+| **our UR rig** | real robot, ultrasound + pose + force, ~18 Hz | 6 | transfer / validation |
+
+The current direction is **ultrasound-only**: one ultrasound frame plus a task
+string (and, in the state arm, the arm's own proprioception) → a chunk of future
+probe actions. No external cameras, because the deployment rig has none.
+
+### Where to start
+
+`README.md` and `HANDOFF.md` are at the root; every other document lives in
+`docs/` (indexed in [docs/README.md](docs/README.md)). They are **not** all
+current — this table says which is which, so nothing has to be read to find
+that out. Code and scripts that referenced them by path were updated with the
+move; `pytest` and the profile dry-runs were re-run afterwards.
+
+**Current — read these:**
+
+| document | for |
+|---|---|
+| **[HANDOFF.md](HANDOFF.md)** | **state of play. Read first.** |
+| **[docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md)** | **what to run next, and how to compare it** |
+| **[docs/TRAINING.md](docs/TRAINING.md)** | **the runbook — read this to train anything** |
+| [docs/DATA_COLLECTION.md](docs/DATA_COLLECTION.md) | collecting a better rig dataset: the protocol, the action envelope, and the GR00T-H-only scope decision |
+| [docs/OVERNIGHT_REPORT.md](docs/OVERNIGHT_REPORT.md) | 2026-09-12 results: per-episode, the z-axis blow-ups, what was changed |
+| [docs/PROJECT_REVIEW.md](docs/PROJECT_REVIEW.md) | the full measured record |
+| [docs/NOTES.md](docs/NOTES.md) | what was measured against the real data; read before trusting a number |
+
+**Historical — accurate for when they were written, superseded since:**
+
+| document | for | superseded by |
+|---|---|---|
+| [docs/ERROR_REDUCTION_REPORT.md](docs/ERROR_REDUCTION_REPORT.md) | where the model fails and why | its §3 experiment table — those plans were never run and are archived in `experiments/registry-archive-project1.json` |
+| [docs/REPORT_USONLY.md](docs/REPORT_USONLY.md) | the ultrasound-only arm write-up | docs/PROJECT_REVIEW.md |
+| [docs/PAPER_NOTES.md](docs/PAPER_NOTES.md) | what is publishable, what is missing | `paper/` itself |
+| [docs/PROJECT1_REPORT.md](docs/PROJECT1_REPORT.md) | the frozen observation/action contract for Project 2 | still authoritative for the contract |
+| [docs/AUDIT.md](docs/AUDIT.md) | judging a finished run from its text artifacts | — |
+
+### Where things live
+
+    docs/                       all documentation except README/HANDOFF; see docs/README.md
+    configs/profiles/<name>/    one directory per experiment variant
+    data/openh/Ultrasound/      datasets (rig_force_18hz, _v2, hkbu_all, sonata_all)
+    runs/<name>/                training runs; never reused, one run one directory
+    runs/eval/<name>/           THE PERMANENT RECORD. Do not delete.
+    runs/logs/                  console logs from every run
+    runs/archive/               inert run artifacts, kept for provenance
+    runs/data_quality*/         dataset-quality analysis output
+    experiments/                run registry + selection rule
+    paper/                      LaTeX; `make figures` regenerates from runs/eval/
+
+Two findings worth knowing before you interpret anything: SonATA contains **100
+groups of byte-identical episodes**, 51 of them spanning train/val/test (fixed by
+`verify_dataset.py --dedup`), and its split ranges are written with an exclusive
+end while GR00T-H's parser reads them as inclusive (`--fix-splits`).
+
+### Config profiles
+
+Variants live in `configs/profiles/<name>/`; every script takes `--config-dir`,
+so a variant runs without overwriting the defaults:
+
+```bash
+export SONATA_ROOT=<your data root>
+./scripts/train_profile.sh hkbu_state          # preflight -> dedup -> stats -> train
+```
+
+`hkbu` · `hkbu_state` · `tum_usonly` · `tum_usonly_state` · `rig18`
 
 ---
 
@@ -61,10 +126,11 @@ need it most.
 
 ## Workstation bring-up
 
-Follow these in order. Nothing in this repository was executed on the machine
-it was written on -- no GPU, no dataset, no conda environment there -- so
-`scripts/check_env.py` in step 1 is the first real check that anything works,
-and `pytest` in step 7 is the first check that anything is *correct*.
+Follow these in order. Tiers 1 and 2 have been exercised on a laptop (284 tests
+pass, all three datasets load, baselines and the full error analysis run there);
+**tier 3 -- GR00T-H, the GPU, training -- has never been run and is what this
+bring-up is for.** `scripts/check_env.py` is the first check that the GPU stack
+works, and the first training step is the first check that it is *configured*.
 
 ### 0. Clone, and make provenance work
 
@@ -211,7 +277,7 @@ python -c "import torch; print(torch._C._GLIBCXX_USE_CXX11_ABI)"
 — the pure-logic tests, dataset verification and the full baseline results table
 need none of this. Get those done, then come back. GR00T-H sets
 `use_flash_attention: True` by default; whether it will run without the package
-is a `TODO(workstation)` in NOTES.md, and the honest fallback is a prebuilt
+is a `TODO(workstation)` in docs/NOTES.md, and the honest fallback is a prebuilt
 wheel rather than silently disabling attention you assumed you had.
 
 ---
@@ -300,7 +366,7 @@ never trained (it is absent from the released training mix; the script prints
 (step 9). Do **not** substitute another robot's tag (e.g. `TUD_TUNDRA_UR5E`) —
 that loads a head trained for a different kinematic chain and produces
 confidently wrong output. Go straight to fine-tuning, which is where
-`NEW_EMBODIMENT` becomes valid. See NOTES.md §0.2.
+`NEW_EMBODIMENT` becomes valid. See docs/NOTES.md §0.2.
 
 ### `/usr/bin/ld: cannot find -lcuda`
 
@@ -340,7 +406,7 @@ python scripts/verify_dataset.py --fix-splits
 ```
 
 It rewrites the notation (episode sets unchanged) and backs up the original.
-Details in NOTES.md §-1.1.
+Details in docs/NOTES.md §-1.1.
 
 ### CUDA out of memory
 
@@ -410,7 +476,7 @@ episode 1677 lands in both train and val and episode 1915 in both val and test �
 two episodes of train/eval contamination. Our reader detects the convention, but
 training goes through GR00T-H's loader, which does not. `--fix-splits` rewrites
 the notation (episode sets unchanged) and backs up the original. Details in
-NOTES.md §-1.1.
+docs/NOTES.md §-1.1.
 
 Everything here either passes or raises. It reports the filter results, the
 post-filter split proportions, the Euler wraparound rate, probe motion and
@@ -458,7 +524,7 @@ python scripts/run_zeroshot.py
 ```
 
 Expected to be noise, and worth running once anyway — see the script's
-docstring and NOTES.md §1.1. It also catches wiring errors cheaply, before a
+docstring and docs/NOTES.md §1.1. It also catches wiring errors cheaply, before a
 20,000-step run.
 
 ### 11. Fine-tune
@@ -475,7 +541,7 @@ first step, and launches training.
 Statistics and training both run through `scripts/groot_entrypoint.py`, which
 registers our modality config *in the same process* before calling GR00T-H.
 A plain subprocess call to their launchers would silently re-register NVIDIA's
-config instead — see NOTES.md §2.9.
+config instead — see docs/NOTES.md §2.9.
 
 ### 12. Evaluate
 
@@ -484,6 +550,26 @@ python scripts/run_eval.py --model runs/sonata-vision-only/checkpoint-20000
 ```
 
 Same baselines, same samples, same conversion, one table.
+
+### 13. Figures
+
+Add `--figures` to any eval to render the standard set, or produce them after
+the fact from a finished run -- no dataset, no GPU, no GR00T-H, just the saved
+result tree:
+
+```bash
+python scripts/run_viz.py --run runs/eval/checkpoint-17000-all --split test
+```
+
+Five views, each tied to a question worth asking: error against horizon step
+(does the model beat `copy_last` *late* in the chunk, not only at step 1);
+error by contact phase (where the error lives, and whether directional sign
+agreement survives); per-episode scatter (is the win broad or a few easy
+episodes); a per-episode action timeline (predicted vs ground-truth motion over
+time, shaded by phase); and a probe-path trajectory. The per-episode figures
+default to the best/median/worst episodes so the spread is shown, not a
+flattering pick. Plotted errors are computed with the same `metrics` functions
+the tables use, and `tests/test_visualization.py` pins that they agree.
 
 ---
 
@@ -590,7 +676,7 @@ here is internal, and there are exactly three worth making:
    test split against zero_delta's 20.9 mm -- and a model that does not clearly
    beat it has learned nothing.
 2. **Against the untrained zero-shot floor.** Shows the fine-tune moved
-   something. SonATA's action head starts untrained (see NOTES.md), so this
+   something. SonATA's action head starts untrained (see docs/NOTES.md), so this
    floor is genuinely a floor.
 3. **Between ablations on the identical split.** Where the findings actually
    live: streams, horizon, language conditioning. These share the conversion,
@@ -643,7 +729,7 @@ column, so the model's notion of where the probe is now and the target it is
 asked to predict are the same numbers at the same timestep. Joint angles are a
 weaker version of the same thing — seven joint angles determine end-effector
 pose through forward kinematics. Irrelevant at 100% dropout; central to any
-future study that turns state back on. Details in NOTES.md.
+future study that turns state back on. Details in docs/NOTES.md.
 
 ---
 
@@ -670,6 +756,13 @@ src/sonata_groot/
   train.py            wrapper around GR00T-H's launcher, with an OOM guard
   writer.py           LeRobot v2.1 writer for our own rig
   results.py          per-episode predictions, targets and metrics on disk
+  visualization.py    offline figures from a saved run -- no dataset or GPU
+  error_analysis.py   where/why the model errs: horizon, buckets, correlations
+  experiments.py      experiment registry + validation-only model selection
+  data_quality.py     dataset defects: duplicates, leakage, discontinuities
+  dedup.py            drop byte-identical duplicate episodes, re-split, reversibly
+  contract.py         frozen observation/action spec for Project 2
+  policy.py           standalone checkpoint loader -- raw arrays in, actions out
   runconfig.py        the frozen artifact beside every run
 scripts/
   check_env.py        preflight: versions, ffmpeg, configs, GPU, checkpoint
@@ -678,7 +771,15 @@ scripts/
   verify_dataset.py   integrity assertions -- run first
   run_zeroshot.py     the untrained floor
   run_train.py        fine-tuning
-  run_eval.py         baselines, model, tables
+  run_eval.py         baselines, model, tables (add --figures to plot)
+  run_viz.py          render figures from a finished run, after the fact
+  analyze_errors.py   Phase 3/4 error analysis from a finished run
+  analyze_data_quality.py  Phase 5 dataset defects + train/test leakage
+  compare_experiments.py   registry table + validation-only selection
+  package_checkpoint.py    freeze a val-selected checkpoint for Project 2
+  policy_contract.py       print what a checkpoint expects + time it
+  convert_rig_bags.py      ROS 2 bags -> LeRobot (rig)
+  verify_dataset.py --dedup  drop duplicate episodes + re-split (before training)
 tests/
   test_actions.py     conversion and chunk alignment      pure logic
   test_baselines.py   baselines, metrics, evaluation wiring pure logic
