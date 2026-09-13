@@ -1,0 +1,283 @@
+## 0. State as of 2026-09-13 (overnight)
+
+**E7 scored and pruned.** `runs/tum-usonly-state` (TUM-only, state arm, 20k
+steps) had all ten checkpoints evaluated on full TUM val (44 episodes / 4,309
+chunks, `--seed 0`). **Best is `checkpoint-20000`, 14.624 mm, 0.974x
+`copy_last`** — and it is the LAST checkpoint, with the curve still descending
+at 1.13 passes over the train split. It is undertrained, not converged; resume
+rather than relaunch (optimizer state retained).
+
+Per-episode on that checkpoint: beats `zero_delta` on 84.1% of episodes (37/44)
+and `copy_last` on 72.7% (32/44); median 19.79 mm against a mean of 22.91 mm;
+worst episode 1779 at 71.01 mm. Chunk audit: oversized commands 23/4309 = 0.5%.
+
+**This is 40% worse than the vision-only co-train on identical data** (10.419 mm,
+0.694x). Confounded by two changes at once (state input added, HKBU dropped).
+See `paper/main.tex` chapter "Experiment log", section E7, for the three
+candidate causes in testing order.
+
+**Disk: 236 GB recovered** (286 -> 522 GB free). Nine losing E7 checkpoints
+deleted after scoring; optimizer state stripped from the two co-train
+checkpoints; two byte-identical duplicate weight copies removed (sha256-verified
+before deletion). **Every model that ever posted a good number is intact:**
+
+| kept | why |
+|---|---|
+| `runs/cotrain-tum-hkbu-usonly/checkpoint-40000` | 0.694x TUM, 0.763x HKBU — project best |
+| `runs/rig18v2-usonly-finetune/checkpoint-2000` | 0.797 mm rig val; `checkpoints/best/` references it |
+| `runs/tum-usonly-state/checkpoint-20000` | E7 winner, resumable |
+| `runs/cotrain-tum-hkbu-usonly-state/checkpoint-6000` | only TUM-trained-with-force slot 7 |
+
+**Gone before tonight, and not recoverable:** `cotrain-...-usonly/checkpoint-38000`
+(recorded as the best co-train checkpoint) and the v1 rig 1.364 mm model — both
+rotated out by `save_total_limit`. Marked as such in the paper.
+
+**Scope changed 2026-09-13:** the rig dataset is no longer the training target.
+Training and evaluation run on TUM and HKBU; a new dataset will be collected
+with a camera mounted on the probe. The rig fine-tune from E7 was NOT launched.
+
+**Code freeze in effect.** `src/` and `scripts/` are unchanged. Branch
+`ultrasound-first` (`ab5e4cd`, `d651669`) holds new modules, tests, three
+profiles, the docs move and the paper chapters; it is UNMERGED. `master` is
+untouched.
+
+**Known defect, not fixed under the freeze:** `score_checkpoints.sh` writes
+`runs/eval/<profile>-checkpoint-N-val/<model>/val.json`, but
+`prune_checkpoints.py` reads `runs/eval/checkpoint-N-val/val.json`. It finds no
+scores, warns, and keeps every checkpoint. Tonight's prune passed
+`--scores-json` explicitly instead. Fix the path mismatch before relying on
+`--eval-root` again.
+
+---
+
+# Handoff — where things stand, 2026-09-12
+
+For whoever picks this up next (including a fresh Claude session on another
+account). Read this, then [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md) for what to
+run next, then [docs/PROJECT_REVIEW.md](docs/PROJECT_REVIEW.md) for the full record.
+Verify what is running with §5 before acting.
+
+## 1. What the project is
+
+Imitation learning with NVIDIA GR00T-H (a foundation VLA) on public robotic
+ultrasound data (TUM SonATA, real; HKBU, simulated), transferred and fine-tuned
+to **our UR7e + vascular phantom**, for real-time scanning. The end goal is a
+checkpoint that runs on the arm — and, nearer term, a rig that can **collect its
+own dataset** (see [docs/DATA_COLLECTION.md](docs/DATA_COLLECTION.md)).
+
+Repo: `/home/user/workspace/shiv/fine_Gr00t/sonata-groot`. Data:
+`/home/user/workspace/shiv/fine_Gr00t/data/openh`. Env: conda `sonata-groot`
+(Python 3.10, torch 2.7.1+cu128, GR00T-H editable at `GR00T-H/`, commit d8369db7).
+
+## 2. What exists now
+
+**Two trained models on disk**, both pruned to best + latest:
+
+| run | what | size | best |
+|---|---|---|---|
+| `runs/cotrain-tum-hkbu-usonly` | TUM+HKBU co-train, **vision-only** (`state_dropout_prob 1.0`), 40k steps | 44 GB | ckpt-38000 |
+| `runs/rig18v2-usonly-finetune` | rig fine-tune from the above, vision-only, 10k steps | 44 GB | **ckpt-2000** |
+
+**Scope changed 2026-09-12: HKBU is dropped, TUM only.** The TUM+HKBU
+state co-train was stopped at ~7,400/40,000; `checkpoint-6000` is kept because
+slot 7 in it is TUM-trained with force. HKBU has no force column at all and is
+millimetric, so the rig's inherited head (slot 10) had never seen a wrench —
+which is precisely the signal its worst failure needs. Next base is
+`configs/profiles/tum_usonly_state` -> `runs/tum-usonly-state`, and the rig
+fine-tune descends from it on slot 7 via `configs/profiles/rig18v2-tum`.
+See docs/EXPERIMENT_PLAN.md §0a.
+
+## 3. Key numbers
+
+**Vision-only co-train** — the best result in the project:
+
+| eval | trans | rot | endpoint | n |
+|---|---|---|---|---|
+| HKBU full val | **0.763×** `copy_last` | 0.709× | 0.577× | 6,942 chunks / 1,056 eps |
+| TUM val | 0.694× | 0.750× | 0.564× | 4,309 chunks / 44 eps |
+| HKBU 60-ep sanity | 8.571 mm, 0.841× | 0.606× | 0.657× | 424 chunks |
+
+The §4a unit regression check is **discharged** (single-digit mm, no 1000× fault).
+
+**Rig, `rig_force_18hz_v2` val (clp-2, clp-2a; 363 chunks), vision-only:**
+
+| method | trans | vs `copy_last` |
+|---|---|---|
+| `constant_velocity` | 0.412 mm | 0.91× |
+| `copy_last` | 0.452 mm | 1.00× |
+| **ckpt-2000** | **0.797 mm** | **1.77×** |
+| `zero_delta` | 1.222 mm | 2.70× |
+
+The policy **clears its equal-footing baseline** (`zero_delta`) by 34.7%, and
+loses to the two privileged baselines that read pose history it never sees.
+Per-phase vs `zero_delta` it wins in sweeping, contact onset and approach, and
+loses in holding (0.455 vs 0.236) — it cannot tell that the probe should be
+still.
+
+**Do not compare these to the older rig numbers** (1.364 mm / 3.43×). Different
+held-out episodes. See docs/EXPERIMENT_PLAN.md §0.
+
+## 4. What was learned this round
+
+- **`DATA-US-POS` is three imaging domains, not one** (sector-mask IoU 0.99–1.00
+  within group, 0.58–0.77 across). `rig.BAG_GROUPS` encodes it. The 4 `reboa`
+  bags are force-instrumented and long but image a different target.
+- **Mixture training hurt.** v2's train split is 87.4% reboa / 12.6% clp, and the
+  rig fine-tune peaked at ~1 pass (2,000 steps) then degraded non-monotonically.
+  Pass-matching on *total* frames was the wrong calculation. docs/EXPERIMENT_PLAN.md
+  §4 proposes staged training instead, which has not been run.
+- **Dense checkpointing paid for itself.** `save_steps 1000` + `save_total_limit
+  10` found the 2,000-step optimum; the original `2500`/`4` would have bracketed
+  it and reported a model ~2× worse.
+- **Zero-shot vision-only transfer to the rig fails completely** (670 mm) and it
+  is *not* a unit fault — the magnitude ratio varies by phase and the per-axis
+  slopes differ. No proprioceptive anchor, out-of-domain image.
+
+## 4a. Built 2026-09-12, ready to run
+
+- **`./scripts/run_loeo.sh loeo-usonly`** (then `loeo-state`) — the whole LOEO
+  round: six folds, fixed 3,500 steps, held-out scoring with arrays, chunk
+  audit, aggregation. `DRY=1` prints the plan first. Needs stage 1.
+- **`./scripts/train_profile.sh rig-stage1`** — stage-1 domain adaptation
+  (~2.3 h). Point `configs/profiles/loeo-*/embodiment.yaml:base_model` at its
+  checkpoint afterwards.
+- **`python scripts/aggregate_loeo.py --arm loeo-usonly --against loeo-state`**
+  — the paired §5a comparison. It will say "no difference detected" unless both
+  clauses are met; that is the intended behaviour.
+- **`python scripts/audit_chunks.py --run <eval> --split test`** — run after
+  every eval. `rig_finetune.sh` and `run_loeo.sh` do it automatically.
+- **`sonata_groot.safety`** — the action envelope. 38/38 measured blow-ups
+  bounded; on the 48 other chunks it touched it moved z closer to the truth in
+  48/48. Required before any policy drives the arm, under any method.
+
+Six fold datasets are already built: `Ultrasound/rig_loeo_fold0..5`.
+
+## 4b. The TUM-only run, ready to launch
+
+```bash
+./scripts/train_profile.sh tum_usonly_state            # baseline, 20k steps
+./scripts/score_checkpoints.sh tum_usonly_state runs/tum-usonly-state
+python scripts/compare_checkpoints.py --profile tum_usonly_state
+```
+
+Then the one-variable comparison:
+
+```bash
+./scripts/train_profile.sh tum_usonly_state_tunevisual
+./scripts/score_checkpoints.sh tum_usonly_state_tunevisual runs/tum-usonly-state-tunevisual
+python scripts/compare_checkpoints.py --profile tum_usonly_state \
+    --against tum_usonly_state_tunevisual
+```
+
+`tune_visual` is the ONLY field differing between the two profiles (verified).
+Change nothing else, or the comparison is uninterpretable.
+
+**Checkpoint budget.** `save_steps 2000`, `save_total_limit 10` — all ten kept,
+~220 GB. The limit was 2, which would have rotated eight away and left only
+steps 18000 and 20000; the rig v2 optimum was step 2,000 of 10,000, so a coarse
+schedule is a measured failure mode, not a hypothetical.
+
+**Where the optimum is likely.** TUM's train split after the `arm_phantom`
+filter is 287 episodes / 141,738 frames, so 20,000 steps is only **1.13
+passes**. If the curve is still descending at 20k, **resume from
+`checkpoint-20000`** rather than relaunching at 40k — the latest checkpoint
+keeps optimizer state, so extending costs nothing.
+`compare_checkpoints.py` says so explicitly when the last checkpoint wins.
+
+## 4c. Deployment path — what exists now
+
+Built 2026-09-12. The ROS 2 node is still the only missing piece.
+
+- **`GrootHPolicy.predict_guarded(obs, limits=..., allow_retract=...)`** returns
+  `(poses, envelope_result)` with the action envelope applied. **Use this to
+  drive an arm, not `predict`.** `predict` is left unguarded deliberately:
+  clamping it would change the meaning of every offline number measured so far.
+  8 tests, CPU-only, no checkpoint needed.
+- **`checkpoints/best/rig18v2-usonly-2000/`** — the first packaged artifact this
+  project has produced. MANIFEST + OBSERVATION_SPEC + ACTION_SPEC + stats,
+  weights hashed (not copied), carrying `val trans MAE 0.797 mm` as the
+  justification. **Weights are referenced, not copied**: do not delete
+  `runs/rig18v2-usonly-finetune/checkpoint-2000` or the package breaks. Pass
+  `--copy-weights` next time if that matters.
+- **`scripts/policy_contract.py` has been run** on that checkpoint (see below).
+
+### Measured latency, and what it means for the loop
+
+    n=12   mean 163.5 ms   median 94.1 ms   p95 484.2 ms   max 783.0 ms
+
+The median is the ~93 ms quoted elsewhere, but **the p95 is 484 ms and the max
+is 783 ms** -- the tail is five times the median. An 18 Hz per-step loop needs
+55 ms and is impossible. Chunked execution at 0.89 s per chunk is feasible on
+the median and NOT on the tail: a 783 ms forward consumes most of the chunk it
+was meant to replace. A watchdog that holds the last pose when inference
+overruns is required, not optional.
+
+### `eef_pose` is required even for a vision-only policy
+
+Not as a model input -- as the REL_XYZ_ROT6D reference frame. The policy
+predicts displacement; converting that to an absolute command needs the probe's
+current pose. The ROS node must read `tcp_pose` regardless of state masking.
+
+## 5. Verify before acting
+
+```bash
+cd /home/user/workspace/shiv/fine_Gr00t/sonata-groot
+conda activate sonata-groot
+export SONATA_ROOT=/home/user/workspace/shiv/fine_Gr00t/data/openh
+export GROOT_H_ROOT=$PWD/GR00T-H
+
+nvidia-smi --query-gpu=memory.used --format=csv,noheader   # ~6.5 GB = an eval is running; ~36 GB = training
+pgrep -af "run_eval|groot_entrypoint" | grep -v pgrep       # what exactly
+ls -d runs/cotrain-* 2>/dev/null                              # which cotrains exist yet
+python scripts/check_env.py                                  # must say "ready through tier 3"
+python -m pytest -m ""                                       # 342 pass
+df -h /home/user | tail -1
+```
+
+Read a finished eval (substitute the run and model name):
+```bash
+python -c "import json;j=json.load(open('runs/eval/<run>/<model>/val.json'));o=j['methods']['<model>']['overall'];b=j['methods']['copy_last']['overall'];print(o['trans_mae_mm'], o['trans_mae_mm']/b['trans_mae_mm'],o['rot_mae_deg']/b['rot_mae_deg'],o['endpoint_drift_mm']/b['endpoint_drift_mm'])"
+```
+
+## 6. Rules learned the hard way (don't relearn them)
+
+- **Never reuse a training output directory.** `save_total_limit` rotates
+  checkpoints out; the best rig model was deleted this way once. Scripts now
+  refuse, but don't bypass them.
+- **Units.** HKBU is native millimetres, TUM and the rig are metres. A checkpoint
+  emits its *training* unit. `--model-unit-scale 0.001` for an HKBU-trained head
+  on the rig; `GrootHPolicy.from_configs(..., dataset_config=...)` for live
+  inference. Getting it wrong is a silent 1000× that looks like a diverged model.
+  It happened three times (the third in the evaluator's state-input path, 2026-09-11).
+- **Seed the sampler** (`--seed 0`) for any A/B; unseeded runs of the same
+  weights differ by ~0.5%, enough to hide real effects.
+- **Read per-phase, not overall.** On the rig, `copy_last` is 0.66 mm while
+  sweeping and 5.8 mm at contact onset. The overall number hides where a policy
+  can win.
+- **Small samples lie.** A 75-chunk eval reported 6% when the truth was 23%.
+  Full val or nothing.
+- **Aggregate MAE is not enough to accept a model.** Run
+  `scripts/audit_chunks.py` after every eval. A 0.797 mm validation aggregate
+  hid a failed episode, a 4.6% rate of 20-30 mm commanded motions on the contact
+  axis, and the fact that they recur across seeds. Never pass `--no-arrays` /
+  `--no-per-episode` to `run_eval.py`: 3.6 MB is not worth being unable to
+  diagnose the model.
+- **Selection on val, never on test** (rig test is one episode).
+- `runs/<name>` root and `checkpoint-N` hold the same weights, but only the
+  checkpoint dir works as `base_model` for training (processor layout).
+
+## 7. Open items (see docs/PROJECT_REVIEW.md §3.2 for detail)
+
+- Step-1 systematic bias on HKBU (model worse than `zero_delta` at the first
+  chunk step; not sampler noise). Unexplained.
+- ~~Rig raw transfer number predates the input-unit fix~~ — rerun 2026-09-12
+  for the vision-only arm: 670 mm, and see §4 on why that is not a unit fault.
+- Held-out-instruction split is empty on HKBU and rig — language conditioning
+  has never been tested.
+- Stage-1 modelling changes not yet made, deliberately: `state_dropout` 0.3–0.5,
+  `mix_ratio` rebalance, image history T=4, `tune_visual`, rotation masking.
+- Rig data: 10 force-instrumented bags now, but only **6 are the target
+  phantom** (`clp-*`, 6,053 frames). Still below the floor. 30–50 varied
+  episodes are the real lever — and the literature says that is only ~1 hour of
+  robot time (docs/DATA_COLLECTION.md §3); the month is the collection pipeline.
+- The state-arm co-train (§2) is the blocking dependency for the A/B.
