@@ -11,3 +11,9 @@ runs/
 # Never commit data.
 *.parquet
 *.mp4
+
+# GR00T-H is cloned in-tree per README step 1; never commit it.
+GR00T-H/
+presentation/*.pdf
+presentation/slide-*.jpg
+presentation/_probe.pptx
