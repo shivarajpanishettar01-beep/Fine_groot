@@ -1733,6 +1733,112 @@ lateral upper arm. That information is on the skin, not in the tissue slice.
 single rig dataset separate at sector-mask IoU $0.58$--$0.77$ (E5), and
 zero-shot transfer to the rig fails outright (E3).
 
+
+\section{The measured flaw: the policy cannot be still}
+\label{sec:lowmotion}
+
+The failures listed in \S\ref{sec:uslimits} were inferred from phase
+segmentation on the rig, where the holding phase is $53$ chunks. They can be
+measured directly, without any phase labels, from the per-episode record on
+TUM --- and they are not a rig artefact.
+
+Partition validation by how far the probe actually travelled. The
+\texttt{zero\_delta} baseline predicts no motion, so \emph{its} error on an
+episode is precisely that episode's mean displacement over the horizon: it is a
+label for how much the probe moved, not a competitor.
+
+\begin{table}[h]\centering\small
+\caption{E7's winning checkpoint, partitioned by whether it beat
+\texttt{zero\_delta}. The losses are not the long episodes or the hard tasks ---
+they are the episodes where the probe moved least.}
+\label{tab:lowmotion}
+\begin{tabular}{lrrrr}
+\toprule
+ & episodes & median displacement & median chunks & median sign agreement \\
+\midrule
+lost to \texttt{zero\_delta} & 7 & \textbf{18.05 mm} & 125 & 0.726 \\
+beat \texttt{zero\_delta}    & 37 & \textbf{32.13 mm} & 44 & 0.829 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The seven losses occur on episodes with $44\%$ \emph{less} probe motion than the
+thirty-seven wins, and they occur despite those episodes being nearly three
+times longer. Across all episodes the ratio to \texttt{zero\_delta} correlates
+$-0.351$ with displacement magnitude: \textbf{the less the probe moves, the
+worse the policy does relative to doing nothing.} Sign agreement falls with it,
+$0.829 \rightarrow 0.726$, so on those episodes the policy is also choosing the
+direction wrong more often --- the signature of a predictor with no information,
+falling back on the marginal distribution of its training set.
+
+\paragraph{It is not a property of this configuration.} The ultrasound-only
+co-train of \S\ref{sec:e2} carries the same signature: correlation $-0.381$,
+and its three losses to \texttt{zero\_delta} are all in the low-motion half of
+validation, none in the high-motion half. The better model fails less often, in
+exactly the same place. This is a property of predicting probe motion from a
+single B-mode frame, not of E7's state input or its data mixture.
+
+\paragraph{Why this is the same failure as the rig's.} On the rig the policy
+loses the holding phase to \texttt{zero\_delta} ($0.455$ vs $0.236$~mm) while
+winning at sweeping, approach and contact onset. Two independent datasets, two
+different embodiments, one mechanism: a single ultrasound frame does not encode
+velocity, so the loss-minimising output is the training set's average motion,
+and that average is catastrophically wrong exactly when the truth is zero.
+
+\section{Removing it: three layers, and what each costs}
+\label{sec:lowmotionfix}
+
+The failure is an observability failure at the input, a threshold failure at the
+output, and a sampling failure in the loss. It is worth attacking at all three
+levels, in that order, because only the first is a real fix.
+
+\paragraph{1. Make velocity observable (the fix).} Two frames make probe motion
+recoverable from the image itself: speckle decorrelates with out-of-plane
+displacement, and tissue translates in plane. In the codebase this is
+\texttt{EmbodimentConfig.image\_history}, which builds
+\texttt{delta\_indices} $= [-(T{-}1), \dots, 0]$, together with
+\texttt{allow\_padding: true} --- without which step $0$ of an episode requests
+frame $-(T{-}1)$, which wraps to the \emph{end} of the episode and trains on
+frames from the wrong part of the trajectory, silently. The entry point refuses
+to launch on that combination. The configuration cost is memory: halving the
+batch and doubling gradient accumulation holds the effective batch at $32$.
+
+An equivalent signal is available without touching the image: \texttt{pose\_delta},
+the backward difference of past poses. It is \emph{not} the state leak this study
+was built to avoid --- that leak is SonATA's \texttt{state.eef\_pose} being read
+from the \texttt{action} column --- and on a real arm it is published at
+$500$~Hz. The rig embodiment already declares it; the TUM base from which the
+rig head descends does not, so the projector that the rig inherits has never
+seen a velocity channel.
+
+\paragraph{2. Refuse to command small motions (the mitigation).} At the output,
+an accumulator deadband converts ``nearly still'' into ``exactly still''. The
+subtlety is that it must compare each step against the last \emph{emitted}
+position rather than its immediate predecessor: a per-step filter would delete
+any sweep slower than the threshold, which at $18$~Hz and $0.15$~mm is
+$2.7$~mm\,s$^{-1}$ --- well inside the range a sonographer uses. Comparing
+against the last emitted position removes non-accumulating jitter while letting
+sustained slow motion through, quantised. This does not make the policy know it
+should be still; it makes the consequence of not knowing bounded, which for a
+probe under supervision is the property that matters.
+
+\paragraph{3. Stop training on a motion distribution that excludes stillness.}
+The loss is dominated by sweeping chunks, and stillness is rare in the data:
+$53$ holding chunks against $3{,}171$ sweeping chunks on the rig. Two cheap
+adjustments follow --- stratify sampling by displacement magnitude so low-motion
+chunks are not swamped, and report validation partitioned by displacement, as in
+Table~\ref{tab:lowmotion}, so the failure cannot hide inside an aggregate. We
+regard the second as mandatory regardless of whether the first is adopted: the
+flaw above is invisible in every headline number in Chapter~\ref{ch:results}
+and took a per-episode partition to see.
+
+\caveat{Layers 2 and 3 are mitigations, not fixes: they bound and expose the
+error without giving the policy the missing information. If
+\texttt{image\_history} and \texttt{pose\_delta} both fail to close the
+low-motion gap, then velocity is not the missing variable and the argument in
+this chapter is wrong --- which is a result worth having, and costs one training
+run per arm.}
+
 \section{The case for a probe-mounted camera}
 \label{sec:wristcam}
 
