@@ -1,0 +1,43 @@
+# UR rig (DATA-US-POS) — ultrasound-only dataset config.
+#
+# Built by scripts/convert_rig_bags.py from the ROS 2 bags. This points at the
+# FORCE-COMPLETE conversion (6 bags that actually record tcp_wrench). Use
+# Ultrasound/rig_all instead only for pose-and-image work: its three legacy
+# episodes have zero-filled force, which the contact-phase classifier reads as
+# "not touching".
+#
+# Role: transfer / validation set, NOT a training corpus. Six long episodes of
+# one phantom is enough to answer "does the ultrasound policy transfer to my
+# hardware", not enough to train a policy on.
+
+# NOTE: $SONATA_ROOT overrides this at load time -- set it on the
+# workstation rather than editing this line.
+root: ../data/openh
+subset: Ultrasound/rig_force_18hz
+
+streams:
+  - ultrasound
+
+phantom_values: []
+min_centre_freq_mhz: 0.0
+
+# Genuine current pose (action[t] == state[t+1]); no state leak.
+pose_source_column: observation.state
+# Already metres (base_link), unlike HKBU's millimetres.
+pose_unit_scale: 1.0
+
+# 16 @ 20 Hz = 0.8 s, matching HKBU so a horizon means the same span on both.
+horizon: 16
+chunk_end_policy: drop
+eval_stride: 5
+
+splits:
+  train: train
+  val: val
+  test: test
+
+held_out_instructions:
+  enabled: false          # one task string; a held-out-language split is empty
+  key: text
+
+verify_frame_counts: false

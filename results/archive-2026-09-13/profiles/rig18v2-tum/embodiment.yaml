@@ -1,0 +1,54 @@
+# Rig fine-tune descending from the TUM-only base, on TUM's embodiment slot.
+#
+# WHY SLOT 7 AND NOT NEW_EMBODIMENT. Every earlier rig run inherited
+# `new_embodiment` (slot 10), whose head this study trained on HKBU. That choice
+# cost us three things, and switching to `TUM_SONATA_FRANKA` (slot 7) reverses
+# all three:
+#
+#   * HKBU is native MILLIMETRES, so every transfer needed
+#     `--model-unit-scale 0.001` and got it wrong three times. TUM and the rig
+#     are both METRES. **Use MODEL_UNIT_SCALE=1.0 here**; the 1000x bug class
+#     disappears rather than being guarded against.
+#   * HKBU has no force column at all (its modality.json carries only
+#     `eef_pose` and `pose_delta`), so slot 10's state encoder has never seen a
+#     wrench. TUM trains slot 7 on `force_torque`. Force is the signal that
+#     distinguishes "in contact, hold still" from "about to lift off", which is
+#     exactly where the vision-only policy fails (1.93x worse than zero_delta
+#     in the holding phase, and the source of every z blow-up).
+#   * HKBU is simulated; TUM is real ultrasound. TUM also scores better
+#     (0.694x copy_last against HKBU's 0.763x).
+#
+# WHAT THIS SHARES, AND THE COST. Slot 7 is TUM's. Sharing it means one action
+# head for two control rates: TUM at 30 Hz with a 50-step horizon (1.67 s), the
+# rig at 18 Hz with 16 steps (0.89 s). That is a real semantic difference and it
+# is the same class of compromise as the old HKBU sharing -- acceptable for
+# TRANSFER plus a separate fine-tune (the head emits normalised actions and the
+# rig carries its own temporal_stats), but NOT for co-training TUM and the rig
+# in one run. If joint training is ever wanted, move the rig to a free slot
+# (8, 13, 20, 28-31) or to `tud_tundra_ur5e` (25) and train its head from
+# scratch. See docs/DATA_COLLECTION.md and the paper's embodiment chapter.
+#
+# State is fed: on this rig pose and force are real onboard sensors.
+
+tag: TUM_SONATA_FRANKA
+base_model: runs/tum-usonly-state/checkpoint-20000
+
+state_dropout_prob: 0.0
+state_keys_when_not_masked:
+  - force_torque
+  - pose_delta
+proprioceptive_state_keys:
+  - force_torque
+  - pose_delta
+
+streams:
+  - ultrasound
+
+# The rig stores xyz + quaternion. TUM's own embodiment declares `euler`; the
+# rig reader is quaternion-native and `actions.py` converts, but VERIFY the
+# first fine-tune's rotation error against the baselines before trusting it --
+# a silent convention mismatch would show up as rotation-only degradation.
+rotation_format: quat
+
+action_horizon: 16
+language_key: task

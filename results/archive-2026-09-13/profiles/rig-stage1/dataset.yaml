@@ -1,0 +1,48 @@
+# Stage-1 rig-domain adaptation dataset: reboa + legacy_planar, ALL training.
+#
+# Built by:
+#   python scripts/convert_rig_bags.py --src ../data/DATA-US-POS --fps 18 \
+#     --only-groups reboa,legacy_planar \
+#     --split "train:reboa-1m,reboa-2e,reboa-3d,reboa-5c,poses_images_bag_planar_vess2_v0,us_pose_bag_1,us_pose_bag_2,us_pose_bag_v1,us_pose_bag_v2" \
+#     --out ../data/openh/Ultrasound/rig_stage1
+#
+# 9 episodes / 19,109 frames @18 Hz. NO val or test split: this stage is
+# domain adaptation, never a scored target. The target (`clp-*`) is held out
+# entirely and scored by the LOEO folds -- see docs/EXPERIMENT_PLAN.md sections 2 and 4.
+#
+# **Force must NOT be fed as state in this stage.** Five of these nine bags
+# record no tcp_wrench at all, so their force column is zero-filled, and a
+# zero reads to a contact-phase consumer as "not touching". The stage-1
+# embodiment therefore masks state entirely.
+#
+# Motion here is unlike the target: reboa is near-stationary (step p50
+# 0.05 mm) and the legacy bags are 1-D (X spans under 1.2 mm per episode).
+# The point of the stage is probe optics, contact dynamics and force ranges --
+# not the scanning trajectory.
+
+root: ../data/openh
+subset: Ultrasound/rig_stage1
+
+streams:
+  - ultrasound
+
+phantom_values: []
+min_centre_freq_mhz: 0.0
+
+pose_source_column: observation.state
+pose_unit_scale: 1.0
+
+horizon: 16
+chunk_end_policy: drop
+eval_stride: 5
+
+splits:
+  train: train
+  val: train      # no held-out data in this stage, and none is scored
+  test: train
+
+held_out_instructions:
+  enabled: false
+  key: text
+
+verify_frame_counts: false

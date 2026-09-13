@@ -1,0 +1,40 @@
+# HKBU embodiment WITH proprioception (probe velocity) as state.
+#
+# The experiment variant of configs/embodiment_hkbu.yaml. Keep that one as the
+# vision-only control; this is the treatment. Only one variable changes: the
+# model additionally sees `pose_delta` (per-step probe motion).
+#
+# Why this is legitimate, not a leak:
+#   - pose_delta[t] uses frames t-1 and t. The action target is pose at t+1
+#     onward. It is strictly past motion.
+#   - HKBU has no state leak: observation.state[t] is the genuine current pose
+#     and action[t] == state[t+1] (verified against the parquet).
+#   - eef_pose stays a PASS-THROUGH key (the REL_XYZ_ROT6D reference), never
+#     embedded, so nothing needs per-key dropout to stay out of the model.
+#
+# What it changes about the comparison: pose_delta is exactly the momentum
+# signal `copy_last` uses. With it enabled, copy_last and constant_velocity stop
+# being "privileged" baselines and become equal-footing competitors -- beating
+# them is then the meaningful bar. Always state which regime a number came from.
+#
+# HKBU has NO force/torque channel (it is a synthetic simulation), so force is
+# absent here by necessity. TUM and the rig do have it.
+
+tag: NEW_EMBODIMENT
+base_model: nvidia/GR00T-H-N1.7
+
+# State is NOT masked here -- that is the whole point of this variant.
+state_dropout_prob: 0.0
+# Embedded into the model. pose_delta only: HKBU has nothing else, and
+# joint_angles would reintroduce the pose leak through forward kinematics.
+state_keys_when_not_masked:
+  - pose_delta
+proprioceptive_state_keys:
+  - pose_delta
+
+streams:
+  - ultrasound
+
+rotation_format: quat
+action_horizon: 16
+language_key: task
