@@ -1,0 +1,25 @@
+{
+  "headline": "0.623\u00d7",
+  "win_zd": "95.5%",
+  "lowmotion": "2 of 44",
+  "corr": "-0.367",
+  "verdict": "Best checkpoint 20000: 9.361 mm, 0.623x copy_last (control 14.624 mm, 0.974x).\nEpisodes lost to zero_delta 2 of 44 vs 7; within the low-motion half 2 of 22 vs 5; corr(ratio, motion) -0.367 vs -0.351; win rate vs zero_delta 95.5% vs 84.1%.\nAggregate moved +36.0%, low-motion failures moved +71.4%.",
+  "p1": "HELD",
+  "p2": "FAILED",
+  "p3": "HELD",
+  "best_step": 20000,
+  "scored": 10,
+  "detail": {
+    "agg": 9.360614485966407,
+    "median": 13.001261502031305,
+    "win_zd": 0.9545454545454546,
+    "win_cl": 0.9545454545454546,
+    "losses": 2,
+    "lowmotion_losses": 2,
+    "highmotion_losses": 0,
+    "corr": -0.36728597441497407,
+    "worst_ep": 1779,
+    "worst": 35.723522633874595,
+    "cl": 26.04118698671883
+  }
+}

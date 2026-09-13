@@ -1,52 +1,49 @@
-## 0. State as of 2026-09-13 (overnight)
+## 0. State as of 2026-09-14 (overnight)
 
-**E7 scored and pruned.** `runs/tum-usonly-state` (TUM-only, state arm, 20k
-steps) had all ten checkpoints evaluated on full TUM val (44 episodes / 4,309
-chunks, `--seed 0`). **Best is `checkpoint-20000`, 14.624 mm, 0.974x
-`copy_last`** — and it is the LAST checkpoint, with the curve still descending
-at 1.13 passes over the train split. It is undertrained, not converged; resume
-rather than relaunch (optimizer state retained).
+**E8 is the best result this project has produced.** `tum_wrist_us` — TUM only,
+`wrist_camera` added to the streams, one variable against the scored E7 control.
+All ten checkpoints scored on the same 44 episodes / 4,309 chunks.
 
-Per-episode on that checkpoint: beats `zero_delta` on 84.1% of episodes (37/44)
-and `copy_last` on 72.7% (32/44); median 19.79 mm against a mean of 22.91 mm;
-worst episode 1779 at 71.01 mm. Chunk audit: oversized commands 23/4309 = 0.5%.
+| model | trans | vs `copy_last` | median | win vs `zero_delta` | win vs `copy_last` | episodes lost |
+|---|---|---|---|---|---|---|
+| E2 co-train (US only) | 10.419 mm | 0.694x | 16.40 | 93.2% | 88.6% | 3 |
+| E7 TUM-only (US only) | 14.624 mm | 0.974x | 19.79 | 84.1% | 72.7% | 7 |
+| **E8 TUM-only (wrist+US)** | **9.361 mm** | **0.623x** | **13.00** | **95.5%** | **95.5%** | **2** |
 
-**This is 40% worse than the vision-only co-train on identical data** (10.419 mm,
-0.694x). Confounded by two changes at once (state input added, HKBU dropped).
-See `paper/main.tex` chapter "Experiment log", section E7, for the three
-candidate causes in testing order.
+Obtained with LESS data than the co-train it displaces (TUM alone, no HKBU).
+Worst episode 71.0 -> 35.7 mm; oversized commands 0.5% -> 0.4% of chunks.
 
-**Disk: 236 GB recovered** (286 -> 522 GB free). Nine losing E7 checkpoints
-deleted after scoring; optimizer state stripped from the two co-train
-checkpoints; two byte-identical duplicate weight copies removed (sha256-verified
-before deletion). **Every model that ever posted a good number is intact:**
+**Pre-registered predictions** (written into the profile before the run):
+1 HELD (7 -> 2 of 44 lost; low-motion half 5 -> 2). 2 **FAILED** — the
+correlation moved to -0.367, away from zero; on inspection it measured a
+gradient of relative advantage, not the failure mode. 3 HELD (aggregate +36.0%,
+failures +71.4%).
 
-| kept | why |
-|---|---|
-| `runs/cotrain-tum-hkbu-usonly/checkpoint-40000` | 0.694x TUM, 0.763x HKBU — project best |
-| `runs/rig18v2-usonly-finetune/checkpoint-2000` | 0.797 mm rig val; `checkpoints/best/` references it |
-| `runs/tum-usonly-state/checkpoint-20000` | E7 winner, resumable |
-| `runs/cotrain-tum-hkbu-usonly-state/checkpoint-6000` | only TUM-trained-with-force slot 7 |
+**The curve has NOT converged**: 9.582 -> 9.413 -> 9.361 at 16k/18k/20k, at 1.13
+passes over TUM's train split. Resuming from `checkpoint-20000` is the cheapest
+remaining gain — same config, optimizer state retained.
 
-**Gone before tonight, and not recoverable:** `cotrain-...-usonly/checkpoint-38000`
-(recorded as the best co-train checkpoint) and the v1 rig 1.364 mm model — both
-rotated out by `save_total_limit`. Marked as such in the paper.
+**E8 is not deployable.** The rig records `us_image`, `tcp_pose`, `tcp_wrench`
+and no camera, so the best model here cannot run on its own target hardware.
+Mounting a camera is now the binding constraint, ahead of any further training.
 
-**Scope changed 2026-09-13:** the rig dataset is no longer the training target.
-Training and evaluation run on TUM and HKBU; a new dataset will be collected
-with a camera mounted on the probe. The rig fine-tune from E7 was NOT launched.
+**Pruned to the top 3** (approved): kept `checkpoint-20000` (best, resumable),
+`18000`, `16000`; deleted the other seven, removed a sha256-verified duplicate
+of the final weights from the run root, and stripped optimizer state from the
+two non-latest survivors. Disk 295 GB -> 478 GB free.
 
-**Code freeze in effect.** `src/` and `scripts/` are unchanged. Branch
-`ultrasound-first` (`ab5e4cd`, `d651669`) holds new modules, tests, three
-profiles, the docs move and the paper chapters; it is UNMERGED. `master` is
-untouched.
+**Protected and untouched:** `cotrain-tum-hkbu-usonly/checkpoint-40000`,
+`rig18v2-usonly-finetune/checkpoint-2000`, `tum-usonly-state/checkpoint-20000`
+(the E7 control), `cotrain-tum-hkbu-usonly-state/checkpoint-6000`.
 
-**Known defect, not fixed under the freeze:** `score_checkpoints.sh` writes
-`runs/eval/<profile>-checkpoint-N-val/<model>/val.json`, but
-`prune_checkpoints.py` reads `runs/eval/checkpoint-N-val/val.json`. It finds no
-scores, warns, and keeps every checkpoint. Tonight's prune passed
-`--scores-json` explicitly instead. Fix the path mismatch before relying on
-`--eval-root` again.
+**Recommended next, in order:** (1) score the TEST split once — every number to
+date is validation, and selection is now complete; (2) mount a wrist camera on
+the UR7e and record it; (3) resume E8 while its curve is still descending;
+(4) `pose_delta`, now a fallback rather than the main line, since the wrist
+camera appears to have closed the gap it was queued to fix.
+
+Deliverables: `paper/main.pdf` (54 pp, rebuilt), `presentation/sonata-groot-review.pptx`
+(30 slides, native tables, speaker notes), `results/archive-2026-09-14/`.
 
 ---
 
@@ -74,17 +71,41 @@ conda activate sonata-groot
 export SONATA_ROOT=/home/user/workspace/shiv/fine_Gr00t/data/openh
 export GROOT_H_ROOT=$PWD/GR00T-H
 
-# 1. train (~5-6 h: 20k steps at half batch). Stats MUST be regenerated --
-#    adding a stream changes the normalisation inputs, and stale stats
-#    miscalibrate every action.
-FORCE_STATS=1 ./scripts/train_profile.sh tum_wrist_us
+# 1. train (~5-6 h: 20k steps at half batch).
+#    Pass the output dir EXPLICITLY: without it the script defaults to
+#    runs/<profile> = runs/tum_wrist_us (underscores) and overrides the
+#    output_dir in train.yaml, so the run lands somewhere the runbook below
+#    does not look.
+./scripts/train_profile.sh tum_wrist_us runs/tum-wrist-us
 
 # 2. score every checkpoint on full val (~2 h)
 ./scripts/score_checkpoints.sh tum_wrist_us runs/tum-wrist-us
-python scripts/compare_checkpoints.py --profile tum_usonly_state     --against tum_wrist_us
+python scripts/compare_checkpoints.py --profile tum_usonly_state \
+    --against tum_wrist_us
 
 # 3. per-episode, partitioned by displacement -- the step that found the flaw
 python scripts/audit_chunks.py --run runs/eval/tum_wrist_us-checkpoint-<best>-val --split val
+```
+
+**No stats regeneration is needed for this run, and there is no `FORCE_STATS`
+variable** (an earlier version of this section said otherwise; it was wrong).
+`train_profile.sh` reads no such variable, and the flag it alludes to,
+`--force-stats`, belongs to `run_train.py`. More importantly it is not needed:
+`stats.json` holds `action`, `observation.state`, `force_torque`, the
+calibration matrices and `timestamp` -- **no image or video entries** --
+`temporal_stats.json` holds `state` and `action` and depends on the horizon
+(unchanged at 50), and `modality.json` already lists all three cameras
+including `wrist_camera`. Adding a camera stream changes nothing either stats
+file covers. Expect the script to print "temporal_stats.json present, skipping
+prepare"; that is correct here.
+
+`SONATA_ROOT` is **mandatory** -- `train_profile.sh` line 19 aborts without it.
+Forcing stats, when a future run genuinely needs it (a horizon change, or
+`pose_delta`, which changes the state vector), has no path through the shell
+script:
+
+```bash
+python scripts/run_train.py --config-dir configs/profiles/<profile> --force-stats
 ```
 
 Data verified present: 2,397 wrist videos (AV1, 640x480) against 2,395

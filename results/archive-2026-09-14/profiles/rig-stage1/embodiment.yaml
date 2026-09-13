@@ -1,0 +1,26 @@
+# Stage-1 rig-domain adaptation embodiment.
+#
+# State is MASKED, and that is not the usual experimental choice -- it is
+# forced. Five of the nine stage-1 bags record no tcp_wrench, so their force
+# column is zero-filled; feeding it would teach the model that "no contact" is
+# normal. Masking everything is the only honest option for this mixture.
+#
+# `tune_visual` is enabled for this stage ONLY (see train.yaml). The backbone
+# has never seen ultrasound, and these 19,109 frames are off-target ultrasound
+# -- ideal for adapting it at zero cost in `clp` data. Freeze it again in
+# stage 2, where five episodes cannot tune a backbone without memorising them.
+
+tag: NEW_EMBODIMENT
+base_model: runs/cotrain-tum-hkbu-usonly/checkpoint-40000
+
+state_dropout_prob: 1.0
+state_keys_when_not_masked: []
+proprioceptive_state_keys:
+  - pose_delta
+
+streams:
+  - ultrasound
+
+rotation_format: quat
+action_horizon: 16
+language_key: task

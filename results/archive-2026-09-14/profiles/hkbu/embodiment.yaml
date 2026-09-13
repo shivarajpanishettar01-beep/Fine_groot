@@ -1,0 +1,42 @@
+# HKBU (OpenH Ultravision) embodiment registration for GR00T-H.
+#
+# A SEPARATE embodiment from TUM/SonATA. Use with configs/dataset_hkbu.yaml.
+# To train HKBU, copy this over configs/embodiment.yaml (and dataset_hkbu.yaml
+# over dataset.yaml) on the workstation, then run scripts/run_train.py.
+#
+# NOTE on co-training TUM + HKBU in ONE run: they must use DIFFERENT tags so
+# GR00T-H gives them separate action heads. Assign TUM -> TUM_SONATA_FRANKA
+# (projector index 7) and HKBU -> NEW_EMBODIMENT (index 10). A single run over
+# both also needs the multi-dataset train config (build_train_config currently
+# emits one dataset entry) -- see ERROR_REDUCTION_REPORT / NOTES. Training HKBU
+# on its own (this config) needs neither and is the recommended first step.
+
+tag: NEW_EMBODIMENT
+base_model: nvidia/GR00T-H-N1.7
+
+# Vision-only: HKBU has no proprioceptive state to feed anyway, and the plan is
+# ultrasound-only. state.eef_pose is still needed as the REL_XYZ_ROT6D reference
+# (it is a pass-through, never embedded).
+state_dropout_prob: 1.0
+state_keys_when_not_masked: []
+# MUST match configs/embodiment_hkbu.yaml -- this profile is what evaluation
+# loads, and a checkpoint has to be scored under the embodiment it was trained
+# with. pose_delta is embedded but zeroed by state_dropout_prob 1.0, so the run
+# stays vision-only; an empty list reaches torch.cat([]) in the processor.
+proprioceptive_state_keys:
+  - pose_delta
+
+# Single ultrasound view -- the whole point of the ultrasound-only study.
+streams:
+  - ultrasound
+
+# HKBU stores rotation as a quaternion (xyz+quat), not Euler. This drives the
+# ActionConfig's input/reference rotation format.
+rotation_format: quat
+
+# 16 steps at 20 Hz = 0.8 s. HKBU episodes are short (median 46 frames); the
+# TUM default of 50 would drop 54% of them. Keep equal to
+# configs/dataset_hkbu.yaml:horizon and regenerate temporal_stats.json on change.
+action_horizon: 16
+
+language_key: task

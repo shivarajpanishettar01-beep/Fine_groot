@@ -1,0 +1,104 @@
+val  |  15 episodes, 75 chunks, horizon 16 (0.53 s), chunk-end=drop
+======================================================================================================
+method                      n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+------------------------------------------------------------------------------------------------------
+zero_delta                 75      19.3969       22.5005     12.0420      18.3541      32.4656   0.000
+copy_last *                75      11.0880       15.3298     13.3881      20.7503      22.9689   0.769
+constant_velocity *        75      10.0356       14.4470     12.9984      19.6193      21.1944   0.780
+oracle                     75       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+groot_h                    75      10.3899       12.6676     10.8199      16.3113      18.4171   0.966
+
+* uses proprioceptive pose history, which the vision-only model does not receive. Not an equal-footing comparison; zero_delta is.
+
+phase: sweeping
+======================================================================================================
+method                      n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+------------------------------------------------------------------------------------------------------
+zero_delta                 75      19.3969       22.5005     12.0420      18.3541      32.4656   0.000
+copy_last *                75      11.0880       15.3298     13.3881      20.7503      22.9689   0.769
+constant_velocity *        75      10.0356       14.4470     12.9984      19.6193      21.1944   0.780
+oracle                     75       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+groot_h                    75      10.3899       12.6676     10.8199      16.3113      18.4171   0.966
+
+per horizon step -- zero_delta
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        2.7680        2.7757      1.3188       1.6772
+   8     0.267       19.4898       19.9898     10.6414      15.2412
+  16     0.533       32.4656       34.7865     25.1475      30.2412
+
+per horizon step -- copy_last
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        1.2143        1.5916      0.8747       1.2888
+   8     0.267        9.7023       12.0376     12.3258      17.0674
+  16     0.533       22.9689       26.2950     27.5610      34.9914
+
+per horizon step -- constant_velocity
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        1.1275        1.4971      1.1735       1.8106
+   8     0.267        8.6405       11.2698     12.1710      16.3371
+  16     0.533       21.1944       24.8836     26.2849      32.7098
+
+per horizon step -- oracle
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.0000        0.0000      0.0000       0.0000
+   8     0.267        0.0000        0.0000      0.0000       0.0000
+  16     0.533        0.0000        0.0000      0.0000       0.0000
+
+per horizon step -- groot_h
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        3.2703        3.3140      2.2290       2.5110
+   8     0.267        9.4855       10.6009     10.8890      15.9669
+  16     0.533       18.4171       20.2100     18.8385      23.4060
+
+action diagnostics -- copy_last
+----------------------------------------------------
+per-axis magnitude fit (pred vs GT displacement)
+axis       slope   pearson_r           n
+x          0.803       0.377        1200
+y          0.895       0.714        1200
+z          0.860       0.778        1200
+
+per-phase magnitude ratio and direction cosine
+phase             mag_ratio   dir_cos         n
+sweeping              0.966     0.954        75
+overall               0.966     0.954        75
+
+action diagnostics -- constant_velocity
+----------------------------------------------------
+per-axis magnitude fit (pred vs GT displacement)
+axis       slope   pearson_r           n
+x          0.785       0.368        1200
+y          0.816       0.715        1200
+z          0.903       0.822        1200
+
+per-phase magnitude ratio and direction cosine
+phase             mag_ratio   dir_cos         n
+sweeping              0.943     0.975        75
+overall               0.943     0.975        75
+
+action diagnostics -- groot_h
+----------------------------------------------------
+per-axis magnitude fit (pred vs GT displacement)
+axis       slope   pearson_r           n
+x          1.165       0.815        1200
+y          1.195       0.721        1200
+z          0.716       0.824        1200
+
+per-phase magnitude ratio and direction cosine
+phase             mag_ratio   dir_cos         n
+sweeping              1.200     0.921        75
+overall               1.200     0.921        75
+
+val  (relative to copy_last)
+method                      transMAE      rotMAE    endpoint
+------------------------------------------------------------
+zero_delta                     1.749       0.899       1.413
+copy_last                      1.000       1.000       1.000
+constant_velocity              0.905       0.971       0.923
+oracle                         0.000       0.000       0.000
+groot_h                        0.937       0.808       0.802

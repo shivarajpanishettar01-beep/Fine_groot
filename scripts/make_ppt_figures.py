@@ -81,6 +81,23 @@ ax.axhline(o.median(),color=MINT,ls='-',lw=1.8,label=f'median {o.median():.1f} m
 ax.axhline(14.624,color=TEAL,ls=':',lw=2,label='chunk-weighted aggregate 14.6 mm')
 ax.set_xlabel('episodes, sorted'); ax.set_ylabel('trans MAE (mm)')
 ax.legend(frameon=False,fontsize=9); plt.savefig(OUT+'distribution.png'); plt.close()
+
+# 8 ---- E8 vs control: the headline comparison ----
+import json
+try:
+    e8=json.load(open('presentation/e8_summary.json'))
+    fig,axes=plt.subplots(1,2,figsize=(8.8,3.4))
+    labs=['E7\nultrasound only','E8\nwrist + ultrasound']
+    axes[0].bar(labs,[14.624,9.361],color=[SOFT,TEAL],width=.55)
+    axes[0].set_ylabel('trans MAE (mm)'); axes[0].set_title('Aggregate error',loc='left',fontweight='bold',color=INK)
+    for i,v in enumerate([14.624,9.361]): axes[0].text(i,v,f'{v:.2f}',ha='center',va='bottom',fontweight='bold',color=INK)
+    axes[1].bar(labs,[7,2],color=[SOFT,TEAL],width=.55)
+    axes[1].set_ylabel('episodes lost to zero_delta (of 44)')
+    axes[1].set_title('Episode-level failures',loc='left',fontweight='bold',color=INK)
+    for i,v in enumerate([7,2]): axes[1].text(i,v,str(v),ha='center',va='bottom',fontweight='bold',color=INK)
+    plt.tight_layout(); plt.savefig(OUT+'e8_vs_control.png'); plt.close()
+except FileNotFoundError:
+    pass
 print("figures rebuilt in deck palette")
 
 # 6 ---- pipeline diagram (deck palette, no internal title) ----

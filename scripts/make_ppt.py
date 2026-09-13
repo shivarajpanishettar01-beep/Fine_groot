@@ -563,12 +563,16 @@ def build():
         "Scored on the same 44 episodes / 4,309 chunks as the control")
     if R["e8_ready"]:
         e = R
-        stat_row(s, y, [(e["headline"], "best checkpoint\nvs copy_last"),
-                        (e["win_zd"], "episodes beating\nzero_delta"),
-                        (e["lowmotion"], "low-motion episodes\nlost (was 7/44)"),
-                        (e["corr"], "corr(ratio, motion)\n(was −0.351)")])
-        _rect(s, 0.75, y+1.7, 11.9, 2.1, PAPER)
-        _tb(s, 1.1, y+1.95, 11.3, 1.8, e["verdict"], 15, INK, line=1.42)
+        stat_row(s, y, [(e["headline"], "best checkpoint\nvs copy_last  (was 0.974x)"),
+                        (e["win_zd"], "episodes beating\nzero_delta  (was 84.1%)"),
+                        (e["lowmotion"], "episodes lost to\nzero_delta  (was 7/44)"),
+                        ("9.361 mm", "trans MAE\n(was 14.624 mm)")])
+        pic(s, FIG+"e8_vs_control.png", 0.75, y+1.6, h=2.6)
+        _tb(s, 8.9, y+1.8, 3.7, 2.4,
+            "Best result in the project — and with LESS data than the co-train it "
+            "displaces: TUM alone, no HKBU.\n\n"
+            "Worst episode 71.0 -> 35.7 mm.\n"
+            "Still descending at 20k steps.", 13, INK, line=1.4)
     else:
         _rect(s, 0.75, y+0.3, 11.9, 2.6, PAPER)
         _tb(s, 1.1, y+0.6, 11.3, 2.2,
@@ -583,20 +587,28 @@ def build():
     # ---------------- 27. predictions -------------------------------------
     s, y = content(prs, "Pre-registered predictions",
         "Written into the profile banner before the run, so the result cannot be rationalised afterwards")
-    preds = [("1", "low-motion losses fall from 7/44 toward 0", R.get("p1", "pending")),
-             ("2", "corr(ratio, displacement) moves from −0.351 toward 0", R.get("p2", "pending")),
-             ("3", "aggregate MAE improves by LESS than the low-motion effect", R.get("p3", "pending"))]
-    for i, (n, txt, status) in enumerate(preds):
-        yy = y + i*1.3
-        _rect(s, 0.75, yy, 11.9, 1.1, PAPER)
-        c = _rect(s, 1.0, yy+0.22, 0.66, 0.66, TEAL, MSO_SHAPE.OVAL)
-        _tb(s, 1.0, yy+0.34, 0.66, 0.4, n, 17, WHITE, True, HEAD, PP_ALIGN.CENTER)
-        _tb(s, 1.9, yy+0.34, 7.6, 0.5, txt, 14.5, INK)
-        _tb(s, 9.7, yy+0.34, 2.7, 0.5, status, 14.5,
+    preds = [("1", "episodes lost to zero_delta fall from 7/44 toward 0",
+              "7 → 2 of 44   (low-motion half 5 → 2)", R.get("p1", "pending")),
+             ("2", "corr(ratio, displacement) moves from −0.351 toward 0",
+              "−0.351 → −0.367   (moved away)", R.get("p2", "pending")),
+             ("3", "aggregate improves by LESS than the low-motion effect",
+              "aggregate +36.0%,  failures +71.4%", R.get("p3", "pending"))]
+    for i, (n, txt, got, status) in enumerate(preds):
+        yy = y + i*1.22
+        _rect(s, 0.75, yy, 11.9, 1.05, PAPER)
+        _rect(s, 1.0, yy+0.2, 0.64, 0.64, TEAL, MSO_SHAPE.OVAL)
+        _tb(s, 1.0, yy+0.31, 0.64, 0.4, n, 17, WHITE, True, HEAD, PP_ALIGN.CENTER)
+        _tb(s, 1.9, yy+0.16, 7.2, 0.4, txt, 14, INK)
+        _tb(s, 1.9, yy+0.58, 7.2, 0.4, got, 12, MUTED, italic=True)
+        _tb(s, 9.6, yy+0.32, 2.8, 0.5, status, 15,
             TEAL if status.startswith("HELD") else (WARN if status.startswith("FAIL") else MUTED), True)
-    _tb(s, 0.75, y+4.1, 11.9, 1.0,
-        "Why this matters: a 45% training-loss drop is exactly the kind of number that "
-        "tempts you to declare victory off the aggregate alone.", 14, TEAL, italic=True)
+    _rect(s, 0.75, y+3.85, 11.9, 1.5, C(0xFF,0xF4,0xF2))
+    _tb(s, 1.05, y+4.05, 11.3, 1.25,
+        "Prediction 2 failed, and we report it as failed. On inspection it was the wrong "
+        "test: the correlation measures a GRADIENT OF RELATIVE ADVANTAGE across all 44 "
+        "episodes, not the failure mode. A policy winning 95.5% of episodes can still win "
+        "by more on high-motion ones — which preserves the correlation while the actual "
+        "failures disappear. Prediction 1 was the direct test.", 13, INK, line=1.35)
     note(s, "Pre-registration is cheap and it is the difference between a result and a story.")
 
     # ---------------- 28. limitations -------------------------------------

@@ -10,8 +10,13 @@ import glob, json, re, sys
 import pandas as pd
 
 BASE = ("zero_delta", "copy_last", "constant_velocity", "oracle")
-# Control, measured 2026-09-13 on the same 44 episodes / 4,309 chunks.
-CTRL = {"agg": 14.624, "win_zd": 0.841, "lowmotion_losses": 7, "corr": -0.351}
+# Control (E7 checkpoint-20000), measured on the same 44 episodes / 4,309 chunks.
+# `losses` is TOTAL episodes lost to zero_delta (7 of 44); `lowmotion_losses` is
+# losses within the low-motion HALF (5 of 22). An earlier version of this file
+# compared E8's low-motion count against the control's TOTAL, which is not a
+# like-for-like test. Both are reported now.
+CTRL = {"agg": 14.624, "win_zd": 0.841, "losses": 7, "lowmotion_losses": 5,
+        "corr": -0.351}
 
 
 def load(d):
@@ -61,17 +66,19 @@ def main():
     print(f"\nbest: checkpoint-{best_step}  ({len(rows)}/10 scored)")
 
     # --- the three pre-registered predictions ---------------------------
-    p1 = b["lowmotion_losses"] < CTRL["lowmotion_losses"]
+    p1 = (b["losses"] < CTRL["losses"]
+          and b["lowmotion_losses"] < CTRL["lowmotion_losses"])
     p2 = abs(b["corr"]) < abs(CTRL["corr"])
     agg_gain = (CTRL["agg"] - b["agg"]) / CTRL["agg"]
-    lm_gain = ((CTRL["lowmotion_losses"] - b["lowmotion_losses"])
-               / max(CTRL["lowmotion_losses"], 1))
+    lm_gain = (CTRL["losses"] - b["losses"]) / max(CTRL["losses"], 1)
     p3 = agg_gain < lm_gain
 
     verdict = (
         f"Best checkpoint {best_step}: {b['agg']:.3f} mm, {b['agg']/15.021:.3f}x copy_last "
         f"(control 14.624 mm, 0.974x).\n"
-        f"Low-motion losses {b['lowmotion_losses']} vs {CTRL['lowmotion_losses']}; "
+        f"Episodes lost to zero_delta {b['losses']} of 44 vs {CTRL['losses']}; "
+        f"within the low-motion half {b['lowmotion_losses']} of 22 vs "
+        f"{CTRL['lowmotion_losses']}; "
         f"corr(ratio, motion) {b['corr']:+.3f} vs {CTRL['corr']:+.3f}; "
         f"win rate vs zero_delta {b['win_zd']:.1%} vs {CTRL['win_zd']:.1%}.\n"
         f"Aggregate moved {agg_gain:+.1%}, low-motion failures moved {lm_gain:+.1%}."
@@ -79,7 +86,7 @@ def main():
     out = {
         "headline": f"{b['agg']/15.021:.3f}×",
         "win_zd": f"{b['win_zd']:.1%}",
-        "lowmotion": f"{b['lowmotion_losses']} of 22",
+        "lowmotion": f"{b['losses']} of 44",
         "corr": f"{b['corr']:+.3f}",
         "verdict": verdict,
         "p1": "HELD" if p1 else "FAILED",

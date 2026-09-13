@@ -1430,6 +1430,84 @@ the state encoder rather than masking it --- is the first modelling change we
 would make, and it is an embodiment-level decision, not a training
 hyperparameter.
 
+
+\section{E8. TUM with a probe-mounted camera (2026-09-13)}
+\label{sec:e8}
+
+\paragraph{Plan.} Test the claim of Chapter~\ref{ch:uslimits} rather than argue
+it. Add \texttt{wrist\_camera} to the streams and change nothing else: same
+state keys, horizon, learning rate, schedule, seed and step count as E7, whose
+scored control already existed. TUM only --- HKBU carries exactly one video key
+and cannot express this variable, so co-training it would repeat E7's mistake of
+moving two things at once. The batch split (4$\times$8 rather than 8$\times$4)
+is forced by memory and holds the effective batch at 32; it is the one
+unavoidable second difference.
+
+\paragraph{Pre-registration.} Three predictions were written into the profile
+before the run: that episodes lost to \texttt{zero\_delta} would fall from 7 of
+44 toward zero; that the correlation between ratio-to-\texttt{zero\_delta} and
+displacement would move from $-0.351$ toward zero; and that the aggregate would
+improve by \emph{less} than the low-motion failures did.
+
+\paragraph{Outcome.} Twenty thousand steps in 6~h~20~m; all ten checkpoints
+scored on the same 44 episodes / 4{,}309 chunks as the control.
+
+\begin{table}[h]\centering\small
+\caption{E8 against every prior model on identical evaluation data.
+\texttt{copy\_last} $=15.021$~mm. ``lost'' counts episodes where the policy is
+beaten by predicting no motion at all.}
+\label{tab:e8}
+\begin{tabular}{lrrrrrr}
+\toprule
+model & trans & $\times$\texttt{copy\_last} & median & win vs \texttt{zd} & win vs \texttt{cl} & lost \\
+\midrule
+E2 co-train (ultrasound only) & 10.419 & 0.694 & 16.40 & 93.2\% & 88.6\% & 3 \\
+E7 TUM-only (ultrasound only) & 14.624 & 0.974 & 19.79 & 84.1\% & 72.7\% & 7 \\
+\textbf{E8 TUM-only (wrist + ultrasound)} & \textbf{9.361} & \textbf{0.623} & \textbf{13.00} & \textbf{95.5\%} & \textbf{95.5\%} & \textbf{2} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{This is the best result in the project}, and it is obtained with
+\emph{less} training data than the co-train it displaces: TUM alone, no HKBU.
+Against its own control the aggregate improves $36\%$; the worst episode falls
+from $71.0$ to $35.7$~mm; oversized commands fall from $0.5\%$ to $0.4\%$ of
+chunks; and the policy now beats \texttt{copy\_last} --- a baseline reading pose
+history it still cannot see --- on $95.5\%$ of episodes.
+
+\paragraph{Scoring the predictions.}
+\begin{enumerate}
+  \item \textbf{Held.} Episodes lost to \texttt{zero\_delta}: $7 \rightarrow 2$
+    of 44, and within the low-motion half $5 \rightarrow 2$ of 22.
+  \item \textbf{Failed.} The correlation moved to $-0.367$, not toward zero.
+  \item \textbf{Held.} The aggregate improved $36.0\%$ while the failures fell
+    $71.4\%$ --- the low-motion effect is the larger one, as predicted.
+\end{enumerate}
+
+\caveat{Prediction 2 failed, and we report it as failed rather than
+reinterpreting it. On inspection it was the wrong operationalisation: the
+correlation measures a \emph{gradient of relative advantage} across all 44
+episodes, not the failure mode. A policy that wins 95.5\% of episodes can still
+win by more on high-motion ones, which preserves the correlation while the
+actual failures disappear. Prediction 1 was the direct test and it is the one
+that carries the claim. We would not have noticed this had the prediction not
+been registered in advance.}
+
+\paragraph{What this does and does not establish.} It establishes that a
+probe-mounted view carries information the B-mode frame does not, on real
+ultrasound data, with one variable changed. It does \textbf{not} establish that
+the policy is deployable: our UR7e records \texttt{us\_image},
+\texttt{tcp\_pose} and \texttt{tcp\_wrench} and no camera at all, so the best
+model this project has produced cannot presently run on its own target
+hardware. Mounting a camera is now the binding constraint, ahead of any further
+training.
+
+\paragraph{The curve has not converged.} The last three checkpoints read
+$9.582$, $9.413$, $9.361$~mm --- still descending at 20{,}000 steps, which is
+$1.13$ passes over TUM's training split. Resuming from
+\texttt{checkpoint-20000} costs nothing beyond GPU time and is the cheapest
+remaining gain.
+
 %=====================================================================
 \chapter{What the ultrasound image can and cannot support}
 \label{ch:uslimits}
@@ -1682,11 +1760,16 @@ the wrist view introduces its own domain gap --- a different mount, probe and
 phantom --- though of a kind that a backbone pretrained on natural images is
 equipped for, which is not true of B-mode.
 
-\paragraph{What this does not claim.} We have not measured the wrist camera's
-contribution. The argument above is an inference from four observability
-failures, not a result, and the experiment that would settle it ---
-ultrasound${+}$wrist against ultrasound-only on TUM, with everything else held
-fixed --- is the next run we intend and has not been performed.
+\paragraph{This has now been measured.} When this chapter was first written the
+argument above was an inference from four observability failures rather than a
+result. The experiment it called for --- ultrasound${+}$wrist against
+ultrasound-only on TUM, everything else held fixed --- has since been run
+(\S\ref{sec:e8}). Adding the probe-mounted view takes the policy from
+$0.974\times$ to $0.623\times$ \texttt{copy\_last} and removes five of its
+seven episode-level failures, which is consistent with the argument here and
+inconsistent with the view that ultrasound alone was sufficient. What remains
+untested is whether the same holds on our own hardware, which has no camera to
+test it with.
 
 %=====================================================================
 \chapter{Experiment log: what was planned, what happened, and why}
@@ -2052,6 +2135,17 @@ in its observation for \emph{when}. Separating in-plane scanning, which the
 image supports, from out-of-plane intent, which it does not, is the modelling
 change we would make first, and Chapter~\ref{ch:embodiment} argues it belongs in
 the embodiment definition rather than in a training hyperparameter.
+
+One result arrived after the rest of this report was written and changes its
+emphasis. Adding a probe-mounted camera to the same policy, on the same data,
+with one variable changed, moves it from $0.974\times$ to $0.623\times$
+\texttt{copy\_last} and removes five of its seven episode-level failures
+(\S\ref{sec:e8}). The conclusion we draw is not that ultrasound-only perception
+failed --- it beat a privileged momentum baseline by $30\%$ --- but that it was
+under-observed at the contact interface, and that the cheapest repair is a
+sensor rather than a method. The policy that results is also, awkwardly, one our
+own rig cannot run: it has no camera. The binding constraint has moved from the
+model to the hardware, which is a better place for it to be.
 
 Underneath all of it is a fact about the data that no method choice can repair.
 Every demonstration we hold is a single straight traverse of a phantom at
