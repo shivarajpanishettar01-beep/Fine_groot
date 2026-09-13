@@ -6,9 +6,10 @@
 Policies for Robotic Ultrasound\\[16pt]
 \normalsize A technical report on the \texttt{sonata-groot} study:\\
 co-training GR00T-H on real and simulated robotic ultrasound,\\
-and transferring it to a UR7e vascular-phantom rig}
+what transferring it to a UR7e vascular-phantom rig taught us,\\
+and what the ultrasound image can and cannot support}
 \author{\texttt{sonata-groot}}
-\date{12 September 2026}
+\date{13 September 2026}
 
 \begin{document}
 \maketitle
@@ -95,10 +96,18 @@ proof.
 \section{The system}
 
 Our target is a UR7e arm with an ultrasound probe scanning a vascular phantom,
-operating in real time. The route to it is transfer: begin from GR00T-H
+operating in real time. The route we took to it was transfer: begin from GR00T-H
 N1.7~\cite{groot_n1,groot_h_checkpoint}, a pretrained VLA with a frozen
 vision--language backbone and a diffusion transformer action expert; co-train it
 on public robotic ultrasound; then adapt the result to our rig.
+
+That last step is the one we abandoned, and the report is in part an account of
+why. Adaptation \emph{worked} --- $12.6\times$ error reduction from six episodes
+--- and still did not clear the trivial baseline, for reasons that turned out to
+be about what the probe can observe rather than about how the policy was
+trained. Chapter~\ref{ch:embodiment} reports what the attempt taught us;
+Chapter~\ref{ch:uslimits} states the observability limit it exposed, which is
+the finding we would carry to any hardware.
 
 The data situation is lopsided, and it matters for everything that follows.
 Training draws on 4{,}752 episodes of simulated liver scanning (HKBU) and
@@ -186,10 +195,17 @@ above, every held-out episode is a single straight traverse
 such data, which bounds what perception can contribute and explains the strength
 of the momentum baselines throughout (Chapter~\ref{ch:geometry}).
 
-\item We set out what defining a first-class embodiment for the rig would
-require, having established that all results here were obtained with the rig
-sharing an embodiment slot with the simulated dataset
-(Chapter~\ref{ch:embodiment}).
+\item We report what attempting transfer to real hardware taught us --- that
+zero-shot transfer fails outright and not for the reason it first appears to,
+that adaptation from six episodes works and still does not suffice, and what it
+cost to run every result with the rig sharing an embodiment slot belonging to
+the simulated dataset (Chapter~\ref{ch:embodiment}).
+
+\item We identify the limit those attempts exposed: ultrasound alone is
+sufficient to model the scan and not the contact. We measure it two independent
+ways --- by phase label across three datasets, and by displacement partition
+with no phase labels at all --- and argue from it for a probe-mounted camera
+(Chapter~\ref{ch:uslimits}).
 \end{enumerate}
 
 %=====================================================================
@@ -845,6 +861,14 @@ velocity observable, and averaging over execution suppresses what remains. Both
 follow directly from the diagnosis.
 
 \section{Why the rig looks so much worse, and what it does not mean}
+\label{sec:rigworse}
+
+\caveat{The four sections that follow report an attempt to transfer to the
+UR7e rig, which is no longer the training target (Chapter~\ref{ch:embodiment}).
+They are retained as \emph{transfer findings}, not as a status report on a live
+deployment: what breaks when a policy trained on public data meets real
+hardware, and which of those breakages are properties of the method rather than
+of that particular arm.}
 \label{sec:rig}
 
 Fine-tuning on the six rig episodes reproduces none of the TUM per-phase result.
@@ -1084,6 +1108,7 @@ cap --- of the kind specified in our data-collection design. Aggregate MAE would
 never have surfaced this; the per-episode and per-chunk views did.
 
 \section{Why the failures are confined to one axis}
+\label{sec:rigaxis}
 \label{sec:zaxis}
 
 Every blow-up in \S\ref{sec:rigepisodes} is along $z$. That is not an artefact of
@@ -1244,13 +1269,34 @@ averaging, and it is a quantitative preference rather than an aesthetic one. The
 $812$~ms tail is a separate concern and requires a watchdog regardless.
 
 %=====================================================================
-\chapter{Defining an embodiment for our rig}
+\chapter{What attempting transfer taught us}
 \label{ch:embodiment}
 
-Every result in this report was produced with the rig borrowing an embodiment
-slot that belongs to something else. This chapter sets out what an embodiment
-is inside GR00T-H, what that borrowing costs, and what defining a proper one for
-the UR7e would require.
+\paragraph{Why this chapter survives a change of target.} The work in this
+chapter and in \S\S\ref{sec:rigworse}--\ref{sec:rigaxis} was done while the
+UR7e rig was the destination: the plan was to co-train on public data and adapt
+the result to our own arm. \textbf{We no longer train towards that rig.} Its dataset
+is six episodes of the target phantom, its recordings carry a timing defect
+(\S\ref{sec:e4}), and the wrist-camera question of Chapter~\ref{ch:uslimits}
+cannot be asked on hardware that records no camera at all. Training and
+evaluation now run on TUM, and a new dataset will be collected on instrumented
+hardware.
+
+We keep the chapter, unchanged in substance, because the attempt produced
+results that outlive the target it was aimed at. Attempting transfer is what
+taught us: that a policy trained on simulation and one machine's presets fails
+outright on another's ($670$~mm, \S\ref{sec:e3}); that the failure is not a
+unit fault, and how to tell the difference cheaply; that adaptation nonetheless
+works, at $12.6\times$, from six episodes; that an aggregate can conceal a
+failed episode and a $4.6\%$ rate of oversized commands; and that the holding
+failure which \S\ref{sec:holding} and \S\ref{sec:lowmotion} pursue across
+three datasets was first visible here. None of that depended on the rig being
+the final target, and all of it applies to whatever hardware replaces it.
+
+What follows is the mechanism: what an embodiment is inside GR00T-H, what it
+cost us to borrow a slot belonging to something else --- which is how every
+number in this report was obtained --- and what defining a proper one would
+require. That question returns the moment the replacement hardware exists.
 
 \section{The structure of an embodiment}
 
@@ -1385,254 +1431,6 @@ would make, and it is an embodiment-level decision, not a training
 hyperparameter.
 
 %=====================================================================
-\chapter{Experiment log: what was planned, what happened, and why}
-\label{ch:explog}
-
-This chapter is the honest record. Each experiment is stated as it was
-\emph{planned}, then as it \emph{turned out}, then with the cause where we
-found one. We include the runs that failed and the ones that were abandoned,
-because several of the most useful facts in this report came from them, and
-because a reader deciding whether to repeat this work needs the failures more
-than the successes.
-
-\section{E1. HKBU-only fine-tune, state-enabled}
-
-\paragraph{Plan.} Fine-tune the released checkpoint on the simulated HKBU
-subset with full proprioception, to establish that the pipeline trains at all
-and to fix a reference number.
-
-\paragraph{Outcome.} It trained, and the first evaluation reported an error
-$13{,}517\times$ worse than \texttt{copy\_last} --- a number so large it was
-initially read as a diverged model.
-
-\paragraph{Cause.} Not the model. The evaluator differenced millimetre
-predictions against metre references: HKBU is natively millimetric, TUM and the
-rig are metric, and the conversion was applied from the \emph{evaluated}
-dataset rather than from the checkpoint's \emph{training} dataset. The fix
-(\texttt{-{}-model-unit-scale}) is one flag; finding it took a day. This class
-of error recurred three times in this project, the last as recently as the
-evaluator's state-input path.
-
-\section{E2. TUM${+}$HKBU co-train, ultrasound-only}
-\label{sec:e2}
-
-\paragraph{Plan.} Co-train both embodiments for 40k steps with
-\texttt{state\_dropout\_prob} $=1.0$, so that the policy provably cannot see
-proprioception, and ask whether the ultrasound image alone carries enough
-signal to beat a momentum baseline.
-
-\paragraph{Outcome.} \textbf{The best result in this project.} On HKBU full
-validation, $0.763\times$ \texttt{copy\_last} over 6{,}942 chunks; on TUM
-validation, $0.694\times$ over 4{,}309 chunks. A policy with no proprioception
-outperformed a baseline with privileged pose history by roughly $30\%$.
-
-\paragraph{What went wrong anyway.} Two things, both administrative rather than
-scientific. The co-train first crashed at step 2{,}368 on a data defect (TUM
-ships split ranges with an exclusive end that GR00T-H reads as inclusive, and
-carries 100 groups of byte-identical episodes, 51 of them spanning
-train/val/test). And the best checkpoint of the successful rerun,
-\texttt{checkpoint-38000}, was rotated off disk by \texttt{save\_total\_limit}
-before it could be packaged; only \texttt{checkpoint-40000} survives. The
-headline number of this report is therefore reproducible only by retraining.
-
-\section{E3. Zero-shot transfer to the UR rig}
-
-\paragraph{Plan.} Take the co-train checkpoint and evaluate it directly on real
-rig recordings, with no rig training, to measure how far the simulation-plus-TUM
-policy is from the deployment domain.
-
-\paragraph{Outcome.} Catastrophic: $20$--$22$~mm translation MAE against a
-\texttt{copy\_last} bar of $0.50$~mm, i.e.\ $30$--$50\times$ worse. A later
-rerun of the ultrasound-only arm, after the input-unit fix, measured
-$670$~mm.
-
-\paragraph{Cause, and a correction we had to make to ourselves.} The first
-instinct was a unit fault, and the first version of this analysis said so. It
-was wrong: the magnitude ratio varies by phase and the per-axis slopes differ,
-which a scalar unit error cannot produce. The real causes are that the policy
-has no proprioceptive anchor in the new workspace and that the rig's B-mode
-images are out of domain for a head trained on simulation and on a different
-machine's presets. We record the initial misdiagnosis because the
-distinguishing test --- check whether the ratio is constant across phases and
-axes before blaming units --- is cheap and we did not run it first.
-
-\section{E4. Rig fine-tune, first build (\texttt{rig\_force\_18hz})}
-
-\paragraph{Plan.} Adapt the co-train checkpoint on the six real rig episodes and
-show that a small amount of target-domain data closes the transfer gap.
-
-\paragraph{Outcome.} Adaptation worked --- $22.2 \rightarrow 1.76$~mm, a
-$12.6\times$ improvement, with sign agreement rising from $0.37$ to $0.89$ ---
-but \textbf{no checkpoint cleared the floor}: the best was still $1.3\times$
-worse than \texttt{zero\_delta} and $3.6\times$ worse than \texttt{copy\_last}.
-
-\paragraph{Causes, three of them.}
-\begin{enumerate}
-  \item \textbf{The optimum is early and we nearly missed it.} The sweet spot
-    was $\sim$2{,}000 steps ($\approx$ six passes over three episodes); the
-    10k run overfitted to a $\sim$2.0~mm plateau. A coarse checkpoint schedule
-    would have bracketed the optimum and reported a model twice as bad.
-  \item \textbf{We then deleted it.} The 2{,}000-step weights were rotated out
-    when a second run reused the same output directory. This is the second time
-    in this project that \texttt{save\_total\_limit} destroyed the best model.
-  \item \textbf{The rig timeline is not uniform.} The converter builds an 18~Hz
-    grid and drops grid points with no real ultrasound frame within half an
-    interval. $6.8\%$ of steps therefore carry a gap, and a 16-step chunk spans
-    $0.889$--$1.222$~s rather than a fixed $0.889$~s. Because GR00T-H chunks by
-    index and not by time, the action targets and the per-step
-    \texttt{pose\_delta} are time-inconsistent by up to $37\%$ --- corrupting
-    precisely the momentum signal the policy needs, and, at deployment, running
-    the arm $7\%$ fast on average and $37\%$ fast on gappy chunks. Found during
-    cleanup, not yet repaired, and a plausible contributor to every rig number
-    in this report.
-\end{enumerate}
-
-\section{E5. Rig fine-tune, second build (\texttt{rig\_force\_18hz\_v2})}
-
-\paragraph{Plan.} Rebuild the rig dataset with the newly available recordings
---- 10 force-instrumented episodes instead of 6 --- on the theory that the
-binding constraint was data volume.
-
-\paragraph{Outcome.} $0.797$~mm on validation, clearing \texttt{zero\_delta} by
-$34.7\%$ and losing to \texttt{copy\_last} by $1.77\times$. Better than E4, and
-still short of the privileged baselines.
-
-\paragraph{Cause of the shortfall: we mixed three imaging domains.} The new
-recordings are not more of the same phantom. Sector-mask IoU is $0.99$--$1.00$
-within group and $0.58$--$0.77$ across, which identifies three distinct imaging
-domains: six \texttt{clp} episodes of the vascular phantom (the actual target),
-four \texttt{reboa} episodes of a different target with a different preset, and
-five without force at all. The v2 training split is $87.4\%$ \texttt{reboa} and
-$12.6\%$ \texttt{clp}, and the fine-tune peaked after roughly one pass
-(2{,}000 steps) and then degraded non-monotonically. \textbf{We had
-pass-matched on total frames, which was the wrong calculation:} the quantity
-that mattered was passes over the \emph{target} domain, and by that measure the
-run was starved while appearing well-fed.
-
-\section{E6. The proprioception control, and why it was never clean}
-
-\paragraph{Plan.} Run a matched state-enabled co-train against E2 and settle
-whether proprioception contributes anything.
-
-\paragraph{Outcome.} Never completed as designed. The TUM${+}$HKBU state
-co-train was stopped deliberately at $\sim$7{,}600 of 40{,}000 steps when the
-scope changed; its \texttt{checkpoint-6000} is retained only because slot~7 in
-it is TUM-trained with force. The comparison reported in
-\S\ref{sec:arms} therefore pairs a 40k-step TUM${+}$HKBU co-train against an
-archived 20k-step HKBU-only run --- \textbf{not a matched pair}, differing in
-data mixture and schedule as well as in the variable of interest.
-
-\paragraph{Why it kept slipping.} Each time the control was due, a defect or a
-scope change took priority: the unit bugs (E1, E3), the dataset rebuild (E5),
-and then the decision to drop HKBU on the grounds that it has no force channel
-and is millimetric. That last decision was correct for rig transfer and is now
-moot, since the rig is no longer the target. The control remains the single
-cheapest unanswered question in this report.
-
-\section{E0. The ablation plan that was never run}
-\label{sec:e0}
-
-Before any of the above, sixteen experiments were registered as candidates and
-none was executed. They were archived on 2026-09-11 to
-\texttt{experiments/registry-archive-project1.json} once it was clear they had
-been overtaken. We record them because their composition is instructive:
-
-\begin{itemize}
-  \item a \textbf{modality ablation} --- \texttt{modality\_tpv},
-    \texttt{modality\_wrist}, \texttt{modality\_us},
-    \texttt{modality\_tpv\_wrist}, \texttt{modality\_tpv\_us},
-    \textbf{\texttt{modality\_wrist\_us}};
-  \item \texttt{temporal\_context} (image history);
-  \item three training-length variants, a learning-rate variant, a shorter data
-    horizon, a horizon-weighted loss, two seed repeats, and
-    \texttt{state\_forcetorque}.
-\end{itemize}
-
-\textbf{Two of those sixteen are now the critical path of this project}:
-\texttt{modality\_wrist\_us} is the experiment
-Chapter~\ref{ch:uslimits} argues for, and \texttt{temporal\_context} is the
-intervention the holding-phase failure calls for. Both were identified at the
-outset, both were deprioritised in favour of getting a single configuration to
-run end to end, and the sixteen days of work that followed (first commit
-2026-08-27) were spent discovering by measurement what the ablation would have
-shown by design.
-
-We do not think the sequencing was wrong --- the unit bugs, the split
-contamination and the never-executed \texttt{predict()} path in
-\S\ref{sec:e2} would have corrupted any ablation run before them. But the cost
-of deferring a modality ablation until after the deployment constraint had been
-fixed (ultrasound-only, because the rig has no camera) was that the constraint
-went unexamined for the whole of the project, and it is the constraint that
-explains most of the gap to the published Open-H results.
-
-\section{E7. TUM-only, state-enabled (2026-09-12)}
-\label{sec:e7}
-
-\paragraph{Plan.} With HKBU dropped and the rig the intended target, train a
-clean TUM-only base with force/torque as state, then descend the rig fine-tune
-from it so that the rig's inherited head has seen a wrench. Score every
-checkpoint on full validation rather than trusting the last one.
-
-\paragraph{Outcome.} Twenty thousand steps in $3$~h~$32$~m, training loss
-$0.470 \rightarrow 0.050$ by window, no divergence. Ten checkpoints, all scored
-on the full 44-episode / 4{,}309-chunk validation split at \texttt{-{}-seed 0}.
-
-\begin{table}[h]\centering\small
-\caption{E7 validation curve. \texttt{copy\_last} $=15.021$~mm on this split.
-The best checkpoint is the last one, and the curve has not flattened.}
-\label{tab:e7curve}
-\begin{tabular}{lrrrrrrrrrr}
-\toprule
-step (k) & 2 & 4 & 6 & 8 & 10 & 12 & 14 & 16 & 18 & \textbf{20} \\
-\midrule
-$\times$\texttt{copy\_last} & 1.372 & 1.149 & 1.020 & 1.030 & 1.029 & 0.995 & 0.989 & 0.994 & 0.983 & \textbf{0.974} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{What went wrong: it is markedly worse than the ultrasound-only
-co-train, on identical data.} On the same 44 episodes and the same baselines,
-E2 scores $10.419$~mm ($0.694\times$) and E7's best checkpoint scores
-$14.624$~mm ($0.974\times$) --- $40\%$ worse, by adding proprioception and
-removing HKBU.
-
-\paragraph{Cause: unresolved, and confounded two ways.} E7 differs from E2 in
-both the state input and the training mixture, so the regression cannot be
-attributed. Three candidates, in the order we would test them:
-\begin{enumerate}
-  \item \textbf{Data volume.} E7 saw TUM alone; E2 saw TUM${+}$HKBU. At 20{,}000
-    steps E7 completed only $1.13$ passes over its train split, and its curve is
-    still descending at the final checkpoint --- it is undertrained, not
-    converged, and the comparison is not at equal training.
-  \item \textbf{Force as an input.} \texttt{force\_torque} may be actively
-    unhelpful as a policy input, as \S\ref{sec:arms} already suspected of
-    proprioception generally, and as the impedance-control literature would
-    predict for a signal that belongs in an outer loop.
-  \item \textbf{The rotation augmentation.} The recipe applies
-    \texttt{A.Rotate(limit=5, p=1.0)} to every training sample without rotating
-    the action label. For a probe-mounted imaging plane this is label
-    corruption rather than nuisance augmentation (Chapter~\ref{ch:uslimits}),
-    and it would penalise an image-dependent policy more than a state-dependent
-    one.
-\end{enumerate}
-
-\paragraph{The per-episode picture is better than the aggregate.} On the winning
-checkpoint the policy beats \texttt{zero\_delta} on $84.1\%$ of episodes
-($37/44$) and \texttt{copy\_last} on $72.7\%$ ($32/44$), with median error
-$19.79$~mm against a mean of $22.91$~mm. So a headline of ``parity with
-\texttt{copy\_last}'' describes a policy that in fact wins most episodes and
-loses a few large ones --- \S\ref{sec:weighting}. A chunk audit over all
-4{,}309 chunks finds oversized commands (policy ${>}5$~mm while the probe moves
-${<}1$~mm) at $23/4309 = 0.5\%$, an order of magnitude below the $4.6\%$
-measured on the rig.
-
-\paragraph{Cost of the checkpoint policy, and what it bought.} Ten checkpoints
-at $22$~GB is $220$~GB, and scoring them took $\sim$6~h. It was worth it: the
-curve is non-monotone in the middle ($0.989$ at 14k, $0.994$ at 16k), so a
-coarse schedule could have reported 16k as the plateau and stopped. After
-scoring, nine checkpoints were deleted and $236$~GB recovered.
-
-%=====================================================================
 \chapter{What the ultrasound image can and cannot support}
 \label{ch:uslimits}
 
@@ -1688,7 +1486,11 @@ policy's behaviour on those episodes.}
 
 This is the episode-level form of the per-phase argument in
 \S\ref{sec:phases}, and it is stronger, because it needs no phase segmentation
-to see. It also explains an observation that would otherwise look like
+to see. It is also the TUM counterpart of \S\ref{sec:rigepisodes}, which found
+the same thing on the rig from four episodes: an aggregate that looked
+acceptable concealed a failed episode and a $4.6\%$ rate of oversized commands.
+Two datasets, two orders of magnitude apart in episode count, one conclusion
+about the summary statistic. It also explains an observation that would otherwise look like
 instability: per-episode errors of two different models correlate at $0.854$,
 and correlate at $0.782$ with \texttt{zero\_delta}'s error on the same episode.
 Most of the spread across episodes is task difficulty, not model quality. A mean
@@ -1737,10 +1539,12 @@ zero-shot transfer to the rig fails outright (E3).
 \section{The measured flaw: the policy cannot be still}
 \label{sec:lowmotion}
 
-The failures listed in \S\ref{sec:uslimits} were inferred from phase
-segmentation on the rig, where the holding phase is $53$ chunks. They can be
-measured directly, without any phase labels, from the per-episode record on
-TUM --- and they are not a rig artefact.
+\S\ref{sec:holding} diagnosed drift at rest from phase segmentation, and
+argued that the policy is under-observed rather than under-trained. That
+argument rested on $53$ holding chunks on TUM and $83$ on the rig, identified by
+a phase labeller. It can be made again \emph{without any phase labels at all},
+on every episode, which both removes the labeller from the chain of evidence and
+shows the effect is not confined to the moments a segmenter calls ``holding''.
 
 Partition validation by how far the probe actually travelled. The
 \texttt{zero\_delta} baseline predicts no motion, so \emph{its} error on an
@@ -1778,12 +1582,13 @@ validation, none in the high-motion half. The better model fails less often, in
 exactly the same place. This is a property of predicting probe motion from a
 single B-mode frame, not of E7's state input or its data mixture.
 
-\paragraph{Why this is the same failure as the rig's.} On the rig the policy
-loses the holding phase to \texttt{zero\_delta} ($0.455$ vs $0.236$~mm) while
-winning at sweeping, approach and contact onset. Two independent datasets, two
-different embodiments, one mechanism: a single ultrasound frame does not encode
-velocity, so the loss-minimising output is the training set's average motion,
-and that average is catastrophically wrong exactly when the truth is zero.
+\paragraph{One mechanism, now on three datasets.} This is the effect of
+Table~\ref{tab:holding} measured a second way: there by phase label on HKBU,
+TUM and the rig, here by displacement partition on TUM alone. The mechanism is
+the one \S\ref{sec:holding} named --- a single ultrasound frame does not encode
+velocity --- and the contribution here is that it can be seen in the
+\emph{episode} statistics of a model that looks, in aggregate, like it is at
+parity with \texttt{copy\_last}.
 
 \section{Removing it: three layers, and what each costs}
 \label{sec:lowmotionfix}
@@ -1882,6 +1687,256 @@ contribution. The argument above is an inference from four observability
 failures, not a result, and the experiment that would settle it ---
 ultrasound${+}$wrist against ultrasound-only on TUM, with everything else held
 fixed --- is the next run we intend and has not been performed.
+
+%=====================================================================
+\chapter{Experiment log: what was planned, what happened, and why}
+\label{ch:explog}
+
+This chapter is the honest record. Each experiment is stated as it was
+\emph{planned}, then as it \emph{turned out}, then with the cause where we
+found one. We include the runs that failed and the ones that were abandoned,
+because several of the most useful facts in this report came from them, and
+because a reader deciding whether to repeat this work needs the failures more
+than the successes.
+
+\section{E0. The ablation plan that was never run}
+\label{sec:e0}
+
+Before any of the above, sixteen experiments were registered as candidates and
+none was executed. They were archived on 2026-09-11 to
+\texttt{experiments/registry-archive-project1.json} once it was clear they had
+been overtaken. We record them because their composition is instructive:
+
+\begin{itemize}
+  \item a \textbf{modality ablation} --- \texttt{modality\_tpv},
+    \texttt{modality\_wrist}, \texttt{modality\_us},
+    \texttt{modality\_tpv\_wrist}, \texttt{modality\_tpv\_us},
+    \textbf{\texttt{modality\_wrist\_us}};
+  \item \texttt{temporal\_context} (image history);
+  \item three training-length variants, a learning-rate variant, a shorter data
+    horizon, a horizon-weighted loss, two seed repeats, and
+    \texttt{state\_forcetorque}.
+\end{itemize}
+
+\textbf{Two of those sixteen are now the critical path of this project}:
+\texttt{modality\_wrist\_us} is the experiment
+Chapter~\ref{ch:uslimits} argues for, and \texttt{temporal\_context} is the
+intervention the holding-phase failure calls for. Both were identified at the
+outset, both were deprioritised in favour of getting a single configuration to
+run end to end, and the sixteen days of work that followed (first commit
+2026-08-27) were spent discovering by measurement what the ablation would have
+shown by design.
+
+We do not think the sequencing was wrong --- the unit bugs, the split
+contamination and the never-executed \texttt{predict()} path in
+\S\ref{sec:e2} would have corrupted any ablation run before them. But the cost
+of deferring a modality ablation until after the deployment constraint had been
+fixed (ultrasound-only, because the rig has no camera) was that the constraint
+went unexamined for the whole of the project, and it is the constraint that
+explains most of the gap to the published Open-H results.
+
+\section{E1. HKBU-only fine-tune, state-enabled}
+
+\paragraph{Plan.} Fine-tune the released checkpoint on the simulated HKBU
+subset with full proprioception, to establish that the pipeline trains at all
+and to fix a reference number.
+
+\paragraph{Outcome.} It trained, and the first evaluation reported an error
+$13{,}517\times$ worse than \texttt{copy\_last} --- a number so large it was
+initially read as a diverged model.
+
+\paragraph{Cause.} Not the model. The evaluator differenced millimetre
+predictions against metre references: HKBU is natively millimetric, TUM and the
+rig are metric, and the conversion was applied from the \emph{evaluated}
+dataset rather than from the checkpoint's \emph{training} dataset. The fix
+(\texttt{-{}-model-unit-scale}) is one flag; finding it took a day. This class
+of error recurred three times in this project, the last as recently as the
+evaluator's state-input path.
+
+\section{E2. TUM${+}$HKBU co-train, ultrasound-only}
+\label{sec:e2}
+
+\paragraph{Plan.} Co-train both embodiments for 40k steps with
+\texttt{state\_dropout\_prob} $=1.0$, so that the policy provably cannot see
+proprioception, and ask whether the ultrasound image alone carries enough
+signal to beat a momentum baseline.
+
+\paragraph{Outcome.} \textbf{The best result in this project.} On HKBU full
+validation, $0.763\times$ \texttt{copy\_last} over 6{,}942 chunks; on TUM
+validation, $0.694\times$ over 4{,}309 chunks. A policy with no proprioception
+outperformed a baseline with privileged pose history by roughly $30\%$.
+
+\paragraph{What went wrong anyway.} Two things, both administrative rather than
+scientific. The co-train first crashed at step 2{,}368 on a data defect (TUM
+ships split ranges with an exclusive end that GR00T-H reads as inclusive, and
+carries 100 groups of byte-identical episodes, 51 of them spanning
+train/val/test). And the best checkpoint of the successful rerun,
+\texttt{checkpoint-38000}, was rotated off disk by \texttt{save\_total\_limit}
+before it could be packaged; only \texttt{checkpoint-40000} survives. The
+headline number of this report is therefore reproducible only by retraining.
+
+\section{E3. Zero-shot transfer to the UR rig}
+\label{sec:e3}
+
+\paragraph{Plan.} Take the co-train checkpoint and evaluate it directly on real
+rig recordings, with no rig training, to measure how far the simulation-plus-TUM
+policy is from the deployment domain.
+
+\paragraph{Outcome.} Catastrophic: $20$--$22$~mm translation MAE against a
+\texttt{copy\_last} bar of $0.50$~mm, i.e.\ $30$--$50\times$ worse. A later
+rerun of the ultrasound-only arm, after the input-unit fix, measured
+$670$~mm.
+
+\paragraph{Cause, and a correction we had to make to ourselves.} The first
+instinct was a unit fault, and the first version of this analysis said so. It
+was wrong: the magnitude ratio varies by phase and the per-axis slopes differ,
+which a scalar unit error cannot produce. The real causes are that the policy
+has no proprioceptive anchor in the new workspace and that the rig's B-mode
+images are out of domain for a head trained on simulation and on a different
+machine's presets. We record the initial misdiagnosis because the
+distinguishing test --- check whether the ratio is constant across phases and
+axes before blaming units --- is cheap and we did not run it first.
+
+\section{E4. Rig fine-tune, first build (\texttt{rig\_force\_18hz})}
+\label{sec:e4}
+
+\paragraph{Plan.} Adapt the co-train checkpoint on the six real rig episodes and
+show that a small amount of target-domain data closes the transfer gap.
+
+\paragraph{Outcome.} Adaptation worked --- $22.2 \rightarrow 1.76$~mm, a
+$12.6\times$ improvement, with sign agreement rising from $0.37$ to $0.89$ ---
+but \textbf{no checkpoint cleared the floor}: the best was still $1.3\times$
+worse than \texttt{zero\_delta} and $3.6\times$ worse than \texttt{copy\_last}.
+
+\paragraph{Causes, three of them.}
+\begin{enumerate}
+  \item \textbf{The optimum is early and we nearly missed it.} The sweet spot
+    was $\sim$2{,}000 steps ($\approx$ six passes over three episodes); the
+    10k run overfitted to a $\sim$2.0~mm plateau. A coarse checkpoint schedule
+    would have bracketed the optimum and reported a model twice as bad.
+  \item \textbf{We then deleted it.} The 2{,}000-step weights were rotated out
+    when a second run reused the same output directory. This is the second time
+    in this project that \texttt{save\_total\_limit} destroyed the best model.
+  \item \textbf{The rig timeline is not uniform.} The converter builds an 18~Hz
+    grid and drops grid points with no real ultrasound frame within half an
+    interval. $6.8\%$ of steps therefore carry a gap, and a 16-step chunk spans
+    $0.889$--$1.222$~s rather than a fixed $0.889$~s. Because GR00T-H chunks by
+    index and not by time, the action targets and the per-step
+    \texttt{pose\_delta} are time-inconsistent by up to $37\%$ --- corrupting
+    precisely the momentum signal the policy needs, and, at deployment, running
+    the arm $7\%$ fast on average and $37\%$ fast on gappy chunks. Found during
+    cleanup, not yet repaired, and a plausible contributor to every rig number
+    in this report.
+\end{enumerate}
+
+\section{E5. Rig fine-tune, second build (\texttt{rig\_force\_18hz\_v2})}
+
+\paragraph{Plan.} Rebuild the rig dataset with the newly available recordings
+--- 10 force-instrumented episodes instead of 6 --- on the theory that the
+binding constraint was data volume.
+
+\paragraph{Outcome.} $0.797$~mm on validation, clearing \texttt{zero\_delta} by
+$34.7\%$ and losing to \texttt{copy\_last} by $1.77\times$. Better than E4, and
+still short of the privileged baselines.
+
+\paragraph{Cause of the shortfall: we mixed three imaging domains.} The new
+recordings are not more of the same phantom. Sector-mask IoU is $0.99$--$1.00$
+within group and $0.58$--$0.77$ across, which identifies three distinct imaging
+domains: six \texttt{clp} episodes of the vascular phantom (the actual target),
+four \texttt{reboa} episodes of a different target with a different preset, and
+five without force at all. The v2 training split is $87.4\%$ \texttt{reboa} and
+$12.6\%$ \texttt{clp}, and the fine-tune peaked after roughly one pass
+(2{,}000 steps) and then degraded non-monotonically. \textbf{We had
+pass-matched on total frames, which was the wrong calculation:} the quantity
+that mattered was passes over the \emph{target} domain, and by that measure the
+run was starved while appearing well-fed.
+
+\section{E6. The proprioception control, and why it was never clean}
+
+\paragraph{Plan.} Run a matched state-enabled co-train against E2 and settle
+whether proprioception contributes anything.
+
+\paragraph{Outcome.} Never completed as designed. The TUM${+}$HKBU state
+co-train was stopped deliberately at $\sim$7{,}600 of 40{,}000 steps when the
+scope changed; its \texttt{checkpoint-6000} is retained only because slot~7 in
+it is TUM-trained with force. The comparison reported in
+\S\ref{sec:arms} therefore pairs a 40k-step TUM${+}$HKBU co-train against an
+archived 20k-step HKBU-only run --- \textbf{not a matched pair}, differing in
+data mixture and schedule as well as in the variable of interest.
+
+\paragraph{Why it kept slipping.} Each time the control was due, a defect or a
+scope change took priority: the unit bugs (E1, E3), the dataset rebuild (E5),
+and then the decision to drop HKBU on the grounds that it has no force channel
+and is millimetric. That last decision was correct for rig transfer and is now
+moot, since the rig is no longer the target. The control remains the single
+cheapest unanswered question in this report.
+
+\section{E7. TUM-only, state-enabled (2026-09-12)}
+\label{sec:e7}
+
+\paragraph{Plan.} With HKBU dropped and the rig the intended target, train a
+clean TUM-only base with force/torque as state, then descend the rig fine-tune
+from it so that the rig's inherited head has seen a wrench. Score every
+checkpoint on full validation rather than trusting the last one.
+
+\paragraph{Outcome.} Twenty thousand steps in $3$~h~$32$~m, training loss
+$0.470 \rightarrow 0.050$ by window, no divergence. Ten checkpoints, all scored
+on the full 44-episode / 4{,}309-chunk validation split at \texttt{-{}-seed 0}.
+
+\begin{table}[h]\centering\small
+\caption{E7 validation curve. \texttt{copy\_last} $=15.021$~mm on this split.
+The best checkpoint is the last one, and the curve has not flattened.}
+\label{tab:e7curve}
+\begin{tabular}{lrrrrrrrrrr}
+\toprule
+step (k) & 2 & 4 & 6 & 8 & 10 & 12 & 14 & 16 & 18 & \textbf{20} \\
+\midrule
+$\times$\texttt{copy\_last} & 1.372 & 1.149 & 1.020 & 1.030 & 1.029 & 0.995 & 0.989 & 0.994 & 0.983 & \textbf{0.974} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What went wrong: it is markedly worse than the ultrasound-only
+co-train, on identical data.} On the same 44 episodes and the same baselines,
+E2 scores $10.419$~mm ($0.694\times$) and E7's best checkpoint scores
+$14.624$~mm ($0.974\times$) --- $40\%$ worse, by adding proprioception and
+removing HKBU.
+
+\paragraph{Cause: unresolved, and confounded two ways.} E7 differs from E2 in
+both the state input and the training mixture, so the regression cannot be
+attributed. Three candidates, in the order we would test them:
+\begin{enumerate}
+  \item \textbf{Data volume.} E7 saw TUM alone; E2 saw TUM${+}$HKBU. At 20{,}000
+    steps E7 completed only $1.13$ passes over its train split, and its curve is
+    still descending at the final checkpoint --- it is undertrained, not
+    converged, and the comparison is not at equal training.
+  \item \textbf{Force as an input.} \texttt{force\_torque} may be actively
+    unhelpful as a policy input, as \S\ref{sec:arms} already suspected of
+    proprioception generally, and as the impedance-control literature would
+    predict for a signal that belongs in an outer loop.
+  \item \textbf{The rotation augmentation.} The recipe applies
+    \texttt{A.Rotate(limit=5, p=1.0)} to every training sample without rotating
+    the action label. For a probe-mounted imaging plane this is label
+    corruption rather than nuisance augmentation (Chapter~\ref{ch:uslimits}),
+    and it would penalise an image-dependent policy more than a state-dependent
+    one.
+\end{enumerate}
+
+\paragraph{The per-episode picture is better than the aggregate.} On the winning
+checkpoint the policy beats \texttt{zero\_delta} on $84.1\%$ of episodes
+($37/44$) and \texttt{copy\_last} on $72.7\%$ ($32/44$), with median error
+$19.79$~mm against a mean of $22.91$~mm. So a headline of ``parity with
+\texttt{copy\_last}'' describes a policy that in fact wins most episodes and
+loses a few large ones --- \S\ref{sec:weighting}. A chunk audit over all
+4{,}309 chunks finds oversized commands (policy ${>}5$~mm while the probe moves
+${<}1$~mm) at $23/4309 = 0.5\%$, an order of magnitude below the $4.6\%$
+measured on the rig.
+
+\paragraph{Cost of the checkpoint policy, and what it bought.} Ten checkpoints
+at $22$~GB is $220$~GB, and scoring them took $\sim$6~h. It was worth it: the
+curve is non-monotone in the middle ($0.989$ at 14k, $0.994$ at 16k), so a
+coarse schedule could have reported 16k as the plateau and stopped. After
+scoring, nine checkpoints were deleted and $236$~GB recovered.
 
 %=====================================================================
 \chapter{Limitations}
