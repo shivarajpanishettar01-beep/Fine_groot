@@ -101,19 +101,35 @@ def stat_row(slide, y, items, w_each=None, h=1.35):
 
 
 def table(slide, x, y, w, rows, col_w, header=True, fs=12, rh=0.34):
-    for r, row in enumerate(rows):
-        yy = y + r*rh
-        if r == 0 and header:
-            _rect(slide, x, yy, w, rh, TEAL, MSO_SHAPE.RECTANGLE)
-        elif r % 2 == 0:
-            _rect(slide, x, yy, w, rh, PAPER, MSO_SHAPE.RECTANGLE)
-        cx = x
-        for ci, cell in enumerate(row):
-            col = WHITE if (r == 0 and header) else INK
-            _tb(slide, cx+0.1, yy+0.06, col_w[ci]-0.15, rh, str(cell), fs, col,
-                bold=(r == 0 and header), space_after=0)
-            cx += col_w[ci]
-    return y + len(rows)*rh
+    """A NATIVE PowerPoint table, so the user can edit rows in PowerPoint.
+
+    Drawn rectangles look identical and are miserable to edit — changing one row
+    means moving every shape below it. A real table takes an inserted row.
+    """
+    nr, nc = len(rows), len(rows[0])
+    shp = slide.shapes.add_table(nr, nc, I(x), I(y), I(w), I(rh*nr))
+    tbl = shp.table
+    tbl.first_row = header
+    tbl.horz_banding = True
+    for ci, cw in enumerate(col_w):
+        tbl.columns[ci].width = I(cw)
+    for ri, row in enumerate(rows):
+        tbl.rows[ri].height = I(rh)
+        for ci, val in enumerate(row):
+            cell = tbl.cell(ri, ci)
+            cell.margin_left = I(0.09); cell.margin_right = I(0.06)
+            cell.margin_top = I(0.03); cell.margin_bottom = I(0.03)
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            cell.fill.solid()
+            cell.fill.fore_color.rgb = TEAL if (ri == 0 and header) else (
+                PAPER if ri % 2 == 0 else WHITE)
+            tf = cell.text_frame; tf.word_wrap = True
+            para = tf.paragraphs[0]
+            r = para.add_run(); r.text = str(val)
+            r.font.size = Pt(fs); r.font.name = BODY
+            r.font.bold = (ri == 0 and header)
+            r.font.color.rgb = WHITE if (ri == 0 and header) else INK
+    return y + nr*rh
 
 
 def pic(slide, path, x, y, w=None, h=None):
