@@ -50,6 +50,60 @@ scores, warns, and keeps every checkpoint. Tonight's prune passed
 
 ---
 
+## 0a. READY TO LAUNCH, NOT LAUNCHED: `tum_wrist_us`
+
+The wrist-camera A/B is built and dry-runs clean. **Nothing has been started.**
+
+Control already exists and is scored: `tum_usonly_state` ->
+`runs/tum-usonly-state/checkpoint-20000`, 14.624 mm, 0.974x `copy_last`,
+44 episodes / 4,309 chunks. So this is ONE run, not two.
+
+The single variable is `wrist_camera` added to `streams` in BOTH
+`dataset.yaml` and `embodiment.yaml` (order: external context first, and the
+evaluator asserts the two files match). Batch is 4x8 instead of 8x4, forced by
+two 480x640 streams; effective batch stays 32. Everything else is byte-identical
+to the control. `tpv_camera` is excluded on purpose -- it encodes the room.
+
+TUM ONLY. HKBU has exactly one video key (`observation.images.ultrasound`) and
+cannot carry this variable; co-training it would add a second change for no
+gain on the question. Scale with HKBU after the answer is known.
+
+```bash
+cd /home/user/workspace/shiv/fine_Gr00t/sonata-groot
+conda activate sonata-groot
+export SONATA_ROOT=/home/user/workspace/shiv/fine_Gr00t/data/openh
+export GROOT_H_ROOT=$PWD/GR00T-H
+
+# 1. train (~5-6 h: 20k steps at half batch). Stats MUST be regenerated --
+#    adding a stream changes the normalisation inputs, and stale stats
+#    miscalibrate every action.
+FORCE_STATS=1 ./scripts/train_profile.sh tum_wrist_us
+
+# 2. score every checkpoint on full val (~2 h)
+./scripts/score_checkpoints.sh tum_wrist_us runs/tum-wrist-us
+python scripts/compare_checkpoints.py --profile tum_usonly_state     --against tum_wrist_us
+
+# 3. per-episode, partitioned by displacement -- the step that found the flaw
+python scripts/audit_chunks.py --run runs/eval/tum_wrist_us-checkpoint-<best>-val --split val
+```
+
+Data verified present: 2,397 wrist videos (AV1, 640x480) against 2,395
+ultrasound -- the wrist stream is more complete than the ultrasound one.
+
+Disk: 522 GB free; the run needs ~220 GB for ten checkpoints.
+
+**Pre-registered predictions** (in the profile banner; score before
+interpreting): low-motion losses fall from 7/44 toward 0; the -0.351
+correlation between ratio-to-`zero_delta` and displacement moves toward 0;
+aggregate MAE improves by LESS than the low-motion effect. If the aggregate
+improves while the low-motion losses do not, the hypothesis is wrong.
+
+**Not deployable on the UR7e** until a wrist camera is physically mounted --
+the rig records `us_image`, `tcp_pose`, `tcp_wrench` only. This run decides
+whether to mount one before the next collection.
+
+---
+
 # Handoff — where things stand, 2026-09-12
 
 For whoever picks this up next (including a fresh Claude session on another
