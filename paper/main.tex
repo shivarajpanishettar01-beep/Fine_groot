@@ -1475,6 +1475,15 @@ from $71.0$ to $35.7$~mm; oversized commands fall from $0.5\%$ to $0.4\%$ of
 chunks; and the policy now beats \texttt{copy\_last} --- a baseline reading pose
 history it still cannot see --- on $95.5\%$ of episodes.
 
+\paragraph{What ``win rate'' means, and what it does not.} A \emph{win} is one
+episode on which the policy's mean error is smaller than a baseline's on the
+same episode. It is a head-to-head count, \textbf{not} a match rate against
+ground truth: ``wins on $98.8\%$ of episodes'' does not mean $98.8\%$ of
+predictions are correct. It means the margin is consistent rather than carried
+by a handful of episodes. The quantity that says how close the policy is to the
+recorded action is the error itself, and \S\ref{sec:accuracy} states it
+plainly.
+
 \paragraph{The held-out number.} Selection was completed on validation, so the
 test split could be read --- once. Both the selected model and its control were
 scored on it, which is reporting rather than selection: neither is being chosen
@@ -1700,6 +1709,49 @@ the one \S\ref{sec:holding} named --- a single ultrasound frame does not encode
 velocity --- and the contribution here is that it can be seen in the
 \emph{episode} statistics of a model that looks, in aggregate, like it is at
 parity with \texttt{copy\_last}.
+
+\section{How accurate is it, against ground truth?}
+\label{sec:accuracy}
+
+Ratios to baselines and win rates both answer comparative questions. Neither
+answers the direct one, and the direct one has no single number, because the
+policy predicts a $1.67$~s trajectory and the error depends on how far ahead one
+asks. On the held-out split, for E8:
+
+\begin{table}[h]\centering\small
+\caption{Absolute error against the recorded action, by prediction lead time.
+``probe moved'' is the distance actually travelled by that lead time, which is
+the scale the error should be read against.}
+\label{tab:accuracy}
+\begin{tabular}{lrrr}
+\toprule
+lead time & policy error & probe moved & error as \% of motion \\
+\midrule
+0.03 s (1 step)   & 0.48 mm  & 0.76 mm  & 63\% \\
+0.17 s (5 steps)  & 2.26 mm  & 3.76 mm  & 60\% \\
+0.33 s (10 steps) & 4.34 mm  & 7.50 mm  & 58\% \\
+0.83 s (25 steps) & 10.00 mm & 18.63 mm & 54\% \\
+1.67 s (50 steps) & 17.25 mm & 35.10 mm & 49\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Rotation error is $2.16^\circ$ and direction agreement is $0.800$ --- the sign
+of the commanded motion is right on four axes in five.
+
+The proportion is the informative part. It sits between $49\%$ and $63\%$ at
+every lead time, which means the error is \emph{proportional} rather than
+compounding: the policy is not losing track of the probe over the horizon, it is
+systematically capturing about half the motion throughout. A model that drifted
+would show the percentage rising with lead time; this one does not.
+
+\paragraph{The consequence for deployment.} A $17$~mm endpoint error is not
+usable. A $0.48$~mm single-step error is. Nothing needs to change about the
+model to move between those two numbers --- only the replanning rate: executing
+five steps and re-predicting puts the acted-on error near $2.3$~mm rather than
+$17$~mm. This is what makes the measured latency tail (median $94$~ms, p95 $484$~ms) a first-order concern rather than an engineering
+detail: it decides which row of Table~\ref{tab:accuracy} the system actually
+operates on.
 
 \section{Removing it: three layers, and what each costs}
 \label{sec:lowmotionfix}

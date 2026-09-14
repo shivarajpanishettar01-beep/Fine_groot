@@ -597,14 +597,40 @@ def build():
                          ("p = 8.3e-14", "Wilcoxon signed-rank\non the paired episodes"),
                          ("39.6 mm", "worst episode\n(control: 75.5 mm)")])
     _rect(s, 0.75, y+3.5, 11.9, 1.5, C(0xFF,0xF4,0xF2))
-    _tb(s, 1.05, y+3.7, 11.3, 1.25,
-        "Two honest notes: E8 degrades slightly from val to test (0.623 -> 0.645x) while the "
-        "control IMPROVES (0.974 -> 0.901x), so the val gap overstates the held-out gap — "
-        "direction and significance hold, magnitude shrinks. And E8's oversized-command rate "
-        "rises from 0.4% to 0.7% of chunks, the one number moving the wrong way.",
-        13, INK, line=1.35)
+    _tb(s, 1.05, y+3.68, 11.3, 1.3,
+        "\"Win\" = the policy's error on an episode is lower than the baseline's. It is a "
+        "head-to-head count, NOT a match rate — 98.8% does not mean 98.8% correct. See the "
+        "next slide for accuracy against ground truth.\n"
+        "Two honest notes: E8 degrades val->test (0.623 -> 0.645x) while the control IMPROVES "
+        "(0.974 -> 0.901x), so the val gap overstates the held-out gap. And oversized commands "
+        "rise 0.4% -> 0.7% of chunks, the one number moving the wrong way.", 12.5, INK, line=1.3)
     note(s, "Selection was done on val; scoring both models on test is reporting, not "
             "selecting. The split is now spent for this pair.")
+
+    # ---------------- 26c. accuracy ---------------------------------------
+    s, y = content(prs, "How accurate is it, really?",
+        "There is no single number — the policy predicts 1.67 s, so the error depends on how far ahead you ask")
+    table(s, 0.75, y, 11.9, [
+        ["lead time", "policy error", "probe actually moved", "error as % of motion"],
+        ["0.03 s  (1 step)", "0.48 mm", "0.76 mm", "63%"],
+        ["0.17 s  (5 steps)", "2.26 mm", "3.76 mm", "60%"],
+        ["0.33 s  (10 steps)", "4.34 mm", "7.50 mm", "58%"],
+        ["0.83 s  (25 steps)", "10.00 mm", "18.63 mm", "54%"],
+        ["1.67 s  (50 steps)", "17.25 mm", "35.10 mm", "49%"],
+    ], [3.1, 2.9, 3.2, 2.7], fs=13, rh=0.44)
+    _tb(s, 0.75, y+2.85, 11.9, 0.5,
+        "Rotation error 2.16°   ·   direction agreement 0.800 (sign right on 4 axes in 5)",
+        14, MUTED)
+    _rect(s, 0.75, y+3.45, 11.9, 1.55, PAPER)
+    _tb(s, 1.05, y+3.65, 11.3, 1.3,
+        "The error stays at 49–63% of the distance travelled at EVERY lead time. It is "
+        "proportional, not compounding — the policy is not losing track over the horizon, it "
+        "captures about half the motion throughout.\n"
+        "17 mm at the end of a chunk is not usable. 0.48 mm at one step is. Nothing about the "
+        "model changes between those rows — only the replanning rate, which is why the "
+        "latency tail (p95 484 ms) is a first-order concern.", 12.5, INK, line=1.3)
+    note(s, "If asked 'so how accurate is it' — this slide, not the win rate. The win rate "
+            "says the margin is consistent; this says how close to ground truth we are.")
 
     # ---------------- 27. predictions -------------------------------------
     s, y = content(prs, "Pre-registered predictions",
