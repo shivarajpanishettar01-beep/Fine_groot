@@ -17,6 +17,7 @@ Everything else lives here.
 | file | what it is |
 |---|---|
 | [`ULTRASOUND_FIRST.md`](ULTRASOUND_FIRST.md) | how to make this policy ultrasound-first: diagnosis, ranked interventions, sources |
+| [`CAPTURE_PROJECT_SPEC.md`](CAPTURE_PROJECT_SPEC.md) | **build spec for `us-capture`: a standalone capture project + Open-H embodiment** |
 | [`CAPTURE_PIPELINE.md`](CAPTURE_PIPELINE.md) | **rosbag -> LeRobot -> a new embodiment: the wave-1 capture path** |
 | [`DATA_COLLECTION.md`](DATA_COLLECTION.md) | the rig, the bags, and what a real collection run needs |
 | [`ERROR_REDUCTION_REPORT.md`](ERROR_REDUCTION_REPORT.md) | where the error went and what moved it |
