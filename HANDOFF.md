@@ -36,6 +36,14 @@ two non-latest survivors. Disk 295 GB -> 478 GB free.
 `rig18v2-usonly-finetune/checkpoint-2000`, `tum-usonly-state/checkpoint-20000`
 (the E7 control), `cotrain-tum-hkbu-usonly-state/checkpoint-6000`.
 
+**Multi-camera ingest is BUILT (not run).** `rig.py` took one hardcoded image
+stream; it now takes N. `--camera TOPIC=NAME` on `convert_rig_bags.py`, PNG or
+JPEG payloads, every camera resampled onto the ultrasound's grid so a dropout
+repeats a frame instead of leaving a hole. `configs/profiles/rig_wave1` is the
+embodiment for the first camera capture, and `docs/CAPTURE_PIPELINE.md` is the
+record -> convert -> declare walkthrough. None of it can run until a bag with a
+camera exists.
+
 **Recommended next, in order:** (1) score the TEST split once — every number to
 date is validation, and selection is now complete; (2) mount a wrist camera on
 the UR7e and record it; (3) resume E8 while its curve is still descending;
