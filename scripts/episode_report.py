@@ -54,9 +54,14 @@ import pandas as pd
 BASELINES = ("zero_delta", "copy_last", "constant_velocity", "oracle")
 
 
-def _load(eval_dir: str) -> tuple[pd.DataFrame, str] | None:
-    """(pivot of trans_mae_mm by episode x method, model name) or None."""
-    hits = glob.glob(os.path.join(eval_dir, "*", "val", "episodes.csv"))
+def _load(eval_dir: str, split: str = "val") -> tuple[pd.DataFrame, str] | None:
+    """(pivot of trans_mae_mm by episode x method, model name) or None.
+
+    `split` selects which of the eval's split directories to read. Test evals
+    write `<model>/test/episodes.csv`; a hardcoded "val" silently reports
+    nothing rather than failing, which is worse than an error.
+    """
+    hits = glob.glob(os.path.join(eval_dir, "*", split, "episodes.csv"))
     if not hits:
         return None
     d = pd.read_csv(hits[0])
@@ -149,13 +154,14 @@ def main() -> int:
     ap.add_argument("--eval", help="a single runs/eval/<dir>")
     ap.add_argument("--profile", help="score every checkpoint of this profile")
     ap.add_argument("--against", help="a second profile, for an A/B")
+    ap.add_argument("--split", default="val", help="which split directory to read")
     ap.add_argument("--json-out", help="write the full summary here")
     args = ap.parse_args()
 
     payload: dict = {}
 
     if args.eval:
-        got = _load(args.eval)
+        got = _load(args.eval, args.split)
         if not got:
             print(f"no per-episode data under {args.eval}", file=sys.stderr)
             return 2

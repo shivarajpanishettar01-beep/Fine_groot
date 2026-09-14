@@ -47,6 +47,32 @@ Deliverables: `paper/main.pdf` (54 pp, rebuilt), `presentation/sonata-groot-revi
 
 ---
 
+**TEST SPLIT SCORED 2026-09-14 — and it is now spent for this pair.** Selection
+was completed on val, so test was read once, for the selected model AND its
+control (reporting, not selecting). 84 episodes / 9,383 chunks, `--seed 0`,
+`copy_last` = 15.045 mm.
+
+| model | trans | x `copy_last` | x `zero_delta` | median | win vs `zd` | win vs `cl` |
+|---|---|---|---|---|---|---|
+| E7 TUM-only (US only) | 13.556 mm | 0.901 | 0.728 | 17.28 | 95.2% | 75.0% |
+| **E8 TUM-only (wrist+US)** | **9.699 mm** | **0.645** | **0.521** | **12.83** | **98.8%** | **96.4%** |
+
+Paired over the same 84 episodes: **E8 better on 80, worse on 4**, median
+per-episode improvement 4.715 mm, Wilcoxon signed-rank p = 8.3e-14. Worst
+episode 75.5 -> 39.6 mm. Episodes lost to `zero_delta` 4 -> 1.
+
+Two honest notes: E8 degrades slightly val->test (0.623 -> 0.645x) while E7
+IMPROVES (0.974 -> 0.901x), so the val gap of 0.351 overstates the held-out gap
+of 0.256 — direction and significance hold, magnitude shrinks. And E8's
+oversized-command rate rises 0.4% -> 0.7% of chunks, the one number moving the
+wrong way; watch it on any deployment.
+
+Evals: `runs/eval/TEST-e8-wrist-us-ckpt20000`, `runs/eval/TEST-e7-usonly-ckpt20000`.
+**Do not score further checkpoints on test** — that turns it back into a
+selection set.
+
+---
+
 ## 0a. READY TO LAUNCH, NOT LAUNCHED: `tum_wrist_us`
 
 The wrist-camera A/B is built and dry-runs clean. **Nothing has been started.**

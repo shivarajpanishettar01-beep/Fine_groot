@@ -1475,6 +1475,39 @@ from $71.0$ to $35.7$~mm; oversized commands fall from $0.5\%$ to $0.4\%$ of
 chunks; and the policy now beats \texttt{copy\_last} --- a baseline reading pose
 history it still cannot see --- on $95.5\%$ of episodes.
 
+\paragraph{The held-out number.} Selection was completed on validation, so the
+test split could be read --- once. Both the selected model and its control were
+scored on it, which is reporting rather than selection: neither is being chosen
+on the basis of what test says.
+
+\begin{table}[h]\centering\small
+\caption{TUM test split, 84 episodes / 9{,}383 chunks, \texttt{-{}-seed 0}.
+\texttt{copy\_last} $=15.045$~mm. These are the held-out numbers.}
+\label{tab:test}
+\begin{tabular}{lrrrrrr}
+\toprule
+model & trans & $\times$\texttt{copy\_last} & $\times$\texttt{zero\_delta} & median & win vs \texttt{zd} & win vs \texttt{cl} \\
+\midrule
+E7 TUM-only (ultrasound only) & 13.556 & 0.901 & 0.728 & 17.28 & 95.2\% & 75.0\% \\
+\textbf{E8 TUM-only (wrist + ultrasound)} & \textbf{9.699} & \textbf{0.645} & \textbf{0.521} & \textbf{12.83} & \textbf{98.8\%} & \textbf{96.4\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The effect survives the move to held-out data. Paired across the same 84
+episodes, \textbf{E8 is better on 80 of them and worse on 4}, with a median
+per-episode improvement of $4.715$~mm (Wilcoxon signed-rank, $p = 8.3\times
+10^{-14}$). Episodes lost to \texttt{zero\_delta} fall from 4 to 1; the worst
+episode falls from $75.5$ to $39.6$~mm.
+
+\caveat{Two honest notes on the transfer from validation to test. First, E8
+degrades slightly ($0.623 \rightarrow 0.645\times$) while E7 \emph{improves}
+($0.974 \rightarrow 0.901\times$), so the validation gap of $0.351$ overstates
+the held-out gap of $0.256$ --- the direction and significance hold, the
+magnitude shrinks. Second, E8's oversized-command rate is higher on test than on
+validation ($0.7\%$ against $0.4\%$ of chunks), which is the one number in this
+comparison that moves the wrong way and is worth watching on any deployment.}
+
 \paragraph{Scoring the predictions.}
 \begin{enumerate}
   \item \textbf{Held.} Episodes lost to \texttt{zero\_delta}: $7 \rightarrow 2$

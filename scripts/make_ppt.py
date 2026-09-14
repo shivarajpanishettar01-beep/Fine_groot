@@ -584,6 +584,28 @@ def build():
     note(s, "If the aggregate improves but the low-motion losses do not, the hypothesis is "
             "wrong and the wrist view is helping for some other reason.")
 
+    # ---------------- 26b. held-out ---------------------------------------
+    s, y = content(prs, "The held-out number",
+        "TUM test split, 84 episodes / 9,383 chunks — read once, after selection was complete")
+    table(s, 0.75, y, 11.9, [
+        ["model", "trans", "x copy_last", "x zero_delta", "median", "win vs zd", "win vs cl"],
+        ["E7 TUM-only (ultrasound only)", "13.556 mm", "0.901", "0.728", "17.28", "95.2%", "75.0%"],
+        ["E8 TUM-only (wrist + ultrasound)", "9.699 mm", "0.645", "0.521", "12.83", "98.8%", "96.4%"],
+    ], [3.6, 1.5, 1.6, 1.7, 1.2, 1.2, 1.1], fs=12.5, rh=0.46)
+    stat_row(s, y+1.75, [("80 of 84", "episodes where E8 beats\nits control, paired"),
+                         ("4.715 mm", "median per-episode\nimprovement"),
+                         ("p = 8.3e-14", "Wilcoxon signed-rank\non the paired episodes"),
+                         ("39.6 mm", "worst episode\n(control: 75.5 mm)")])
+    _rect(s, 0.75, y+3.5, 11.9, 1.5, C(0xFF,0xF4,0xF2))
+    _tb(s, 1.05, y+3.7, 11.3, 1.25,
+        "Two honest notes: E8 degrades slightly from val to test (0.623 -> 0.645x) while the "
+        "control IMPROVES (0.974 -> 0.901x), so the val gap overstates the held-out gap — "
+        "direction and significance hold, magnitude shrinks. And E8's oversized-command rate "
+        "rises from 0.4% to 0.7% of chunks, the one number moving the wrong way.",
+        13, INK, line=1.35)
+    note(s, "Selection was done on val; scoring both models on test is reporting, not "
+            "selecting. The split is now spent for this pair.")
+
     # ---------------- 27. predictions -------------------------------------
     s, y = content(prs, "Pre-registered predictions",
         "Written into the profile banner before the run, so the result cannot be rationalised afterwards")
@@ -622,8 +644,9 @@ def build():
             ["any of this is closed-loop", "every number here is offline, against recorded actions"]]
     table(s, 0.75, y, 11.9, rows, [5.2, 6.7], fs=12.5, rh=0.44)
     _tb(s, 0.75, y+3.2, 11.9, 1.0,
-        "Test split: never scored. Every number in this deck is validation. The test split "
-        "is unlocked now that selection is complete — one eval, once.", 14.5, WARN, True, line=1.35)
+        "Test split: scored ONCE, for E8 and its control only. 9.699 mm / 0.645x copy_last, "
+        "E8 better on 80 of 84 episodes (p = 8.3e-14). It is now spent for this pair.",
+        14.5, TEAL, True, line=1.35)
     note(s, "Volunteering the limitations first is usually faster than being asked.")
 
     # ---------------- 29. roadmap -----------------------------------------
