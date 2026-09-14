@@ -148,3 +148,71 @@ def test_force_stop_halts_and_reports():
     out, rep = guarded_chunk(_cumulative(np.full(16, 0.3)), force_n=99.0,
                              envelope=apply_envelope)
     assert rep["held"] and np.allclose(out, 0.0)
+
+
+# --------------------------------------------------------------------------
+# replanning -- the executed-error table is the whole reason this exists
+# --------------------------------------------------------------------------
+
+def test_chunk_is_spent_at_replan_every_not_at_its_horizon():
+    """Steps past `replan_every` are the inaccurate ones; they must not run.
+
+    Measured on held-out data: mean error over steps 1-5 is 1.38 mm, over the
+    whole 50-step chunk it is 9.70 mm. Executing the tail is the single worst
+    thing this loop can do.
+    """
+    e = ChunkExecutor(dt_s=1 / 30, replan_every=5)
+    e.submit(_cumulative(np.full(50, 0.3)), now_s=0.0)
+    assert e.command(0.0).step == 0
+    assert e.command(4 / 30).step == 4, "all five steps are executable"
+    late = e.command(5 / 30)
+    assert late.holding and "replan overdue" in late.reason
+    assert e.stats["late_replans"] == 1
+
+
+def test_replan_none_plays_the_whole_chunk_as_before():
+    e = ChunkExecutor(dt_s=1 / 30)
+    e.submit(_cumulative(np.full(50, 0.3)), now_s=0.0)
+    assert e.command(40 / 30).step == 40
+
+
+def test_needs_replan_fires_early_enough_to_cover_inference():
+    """A forward pass is ~94 ms and a step is 33 ms.
+
+    Asking for the next chunk only once the current one is spent guarantees a
+    gap, so `lead_steps` starts inference early. With replan_every=5 and
+    lead_steps=3 the request goes out two steps in, leaving ~100 ms.
+    """
+    e = ChunkExecutor(dt_s=1 / 30, replan_every=5)
+    e.submit(_cumulative(np.full(50, 0.3)), now_s=0.0)
+    assert not e.needs_replan(0.0, lead_steps=3)
+    assert not e.needs_replan(1 / 30, lead_steps=3)
+    assert e.needs_replan(2 / 30, lead_steps=3), "must ask with ~100 ms to spare"
+
+
+def test_needs_replan_before_any_chunk():
+    assert ChunkExecutor(dt_s=1 / 30, replan_every=5).needs_replan(0.0)
+
+
+def test_a_fresh_chunk_resets_the_budget():
+    e = ChunkExecutor(dt_s=1 / 30, replan_every=5)
+    e.submit(_cumulative(np.full(50, 0.3)), now_s=0.0)
+    e.command(5 / 30)                              # spent
+    e.submit(_cumulative(np.full(50, 0.3)), now_s=5 / 30)
+    assert e.command(5 / 30).step == 0
+
+
+def test_replan_every_is_validated():
+    with pytest.raises(AssertionError, match="replan_every"):
+        ChunkExecutor(dt_s=1 / 30, replan_every=0)
+
+
+def test_step_index_is_exact_on_boundaries():
+    """int(age // dt) floors 5/30 to step 4 at 30 Hz. A control loop lives on
+    these boundaries, so the executor would lag a step at every one."""
+    from sonata_groot.runtime import _step_index
+    dt = 1 / 30
+    for k in range(0, 60):
+        assert _step_index(k * dt, dt) == k, f"step {k} misindexed"
+    assert _step_index(-1.0, dt) == 0
+    assert _step_index(2.4 * dt, dt) == 2, "mid-step still floors"

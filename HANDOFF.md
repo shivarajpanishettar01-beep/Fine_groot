@@ -73,6 +73,43 @@ selection set.
 
 ---
 
+**Held-out INSTRUCTIONS scored 2026-09-14** (read from evals already on disk;
+no GPU). 15 episodes / 2,556 chunks whose instruction strings are all absent
+from training — verified against the 535 distinct training instructions.
+
+| model | trans | x `copy_last` | x `zero_delta` |
+|---|---|---|---|
+| **E8 (wrist+US)** | **8.878 mm** | **0.706** | **0.579** |
+| E2 co-train (US only) | 9.217 mm | 0.733 | 0.601 |
+| E7 (US only) | 12.222 mm | 0.972 | 0.797 |
+
+E8 degrades only modestly on unseen phrasings (0.645x on the main test ->
+0.706x here). **But this does NOT show language generalisation.** The 15
+instructions are new *strings*; their underlying sub_tasks all appear elsewhere
+in the data. A policy that ignores language entirely would score exactly the
+same, because the image alone determines the action. The test cannot separate
+"generalises across phrasings" from "does not read the instruction". Settling
+that needs a split held out by TASK, not by sentence — which this dataset does
+not currently provide.
+
+**Replanning implemented (not yet used by anything).** `ChunkExecutor` takes
+`replan_every`; 5 is the recommended setting. Executed error by rate, measured
+on the held-out split:
+
+| replan every | executed error | vs full chunk | rate | budget |
+|---|---|---|---|---|
+| 1 step | 0.48 mm | 20.2x | 30 Hz | 33 ms |
+| 5 steps | **1.38 mm** | **7.0x** | 6 Hz | 167 ms |
+| 10 steps | 2.45 mm | 4.0x | 3 Hz | 333 ms |
+| 50 steps | 9.70 mm | 1.0x | 0.6 Hz | 1667 ms |
+
+167 ms covers the 94 ms median forward pass and NOT the 484 ms p95, so roughly
+one prediction in twenty arrives late and the watchdog holds — `stats` counts
+those as `late_replans`. Use `needs_replan(now, lead_steps=3)` to start
+inference early rather than once the chunk is already spent.
+
+---
+
 ## 0a. READY TO LAUNCH, NOT LAUNCHED: `tum_wrist_us`
 
 The wrist-camera A/B is built and dry-runs clean. **Nothing has been started.**

@@ -35,6 +35,23 @@ import numpy as np
 __all__ = ["hold_deadband", "Command", "ChunkExecutor", "guarded_chunk"]
 
 
+def _step_index(age_s: float, dt_s: float) -> int:
+    """Which step of a chunk is due at `age_s`. Clamped at 0.
+
+    The obvious `int(age // dt)` is wrong on exact step boundaries, and a
+    control loop hits those constantly: at 30 Hz, `int((5/30) // (1/30))` is 4,
+    not 5, because the division lands on 4.999999999999999. That makes the
+    executor lag one step at every boundary -- a third of a step of latency
+    added for free, and the reason a `replan_every` budget appeared to allow one
+    step more than it does. Round to the nearest representable step first.
+    """
+    if age_s <= 0.0:
+        return 0
+    scaled = age_s / dt_s
+    nearest = round(scaled)
+    return int(nearest if abs(scaled - nearest) < 1e-9 else scaled // 1)
+
+
 def hold_deadband(chunk_mm: np.ndarray, *, threshold_mm: float = 0.15) -> np.ndarray:
     """Freeze steps whose incremental motion is below `threshold_mm`.
 
@@ -127,10 +144,35 @@ class ChunkExecutor:
     behaviour is testable without sleeping.
     """
 
-    def __init__(self, *, dt_s: float, hold_on_exhaustion: bool = True) -> None:
+    def __init__(self, *, dt_s: float, replan_every: int | None = None,
+                 hold_on_exhaustion: bool = True) -> None:
+        """`replan_every` caps how many steps of a chunk are ever executed.
+
+        Executing a whole 50-step chunk open-loop is the worst way to use this
+        policy. Measured on the held-out split, the mean error over the steps
+        actually executed depends almost entirely on this number:
+
+            replan every   executed error   vs full chunk   rate     budget
+                 1 step         0.48 mm          20.2x     30 Hz      33 ms
+                 2 steps        0.71 mm          13.7x     15 Hz      67 ms
+                 5 steps        1.38 mm           7.0x      6 Hz     167 ms
+                10 steps        2.45 mm           4.0x      3 Hz     333 ms
+                50 steps        9.70 mm           1.0x     0.6 Hz   1667 ms
+
+        Five is the default because it is the fastest rate the measured latency
+        can actually sustain: it leaves 167 ms against a median forward pass of
+        94 ms. It does NOT cover the p95 of 484 ms, which is why the overrun
+        watchdog is not optional -- at 6 Hz roughly one prediction in twenty
+        arrives late, and those ticks must hold rather than extrapolate.
+
+        None means "play the whole chunk", the previous behaviour.
+        """
         assert dt_s > 0, "dt_s must be positive"
+        assert replan_every is None or replan_every >= 1, "replan_every must be >= 1"
         self.dt_s = float(dt_s)
+        self.replan_every = None if replan_every is None else int(replan_every)
         self.hold_on_exhaustion = bool(hold_on_exhaustion)
+        self._late_replans = 0
         self._chunk: np.ndarray | None = None
         self._t0: float = 0.0
         self._last_xyz = np.zeros(3, dtype=np.float64)
@@ -142,7 +184,9 @@ class ChunkExecutor:
     def stats(self) -> dict[str, Any]:
         frac = self._overrun_ticks / self._ticks if self._ticks else 0.0
         return {"ticks": self._ticks, "overrun_ticks": self._overrun_ticks,
-                "overrun_fraction": round(frac, 6), "chunks": self._chunks}
+                "overrun_fraction": round(frac, 6), "chunks": self._chunks,
+                "late_replans": self._late_replans,
+                "replan_every": self.replan_every}
 
     def submit(self, chunk_mm: np.ndarray, *, now_s: float) -> None:
         """Install a freshly predicted chunk, valid from `now_s`."""
@@ -164,19 +208,49 @@ class ChunkExecutor:
         # Negative age means the caller's clock went backwards between submit
         # and command. Clamp to step 0 rather than indexing with a negative,
         # which would silently play the END of the chunk.
-        idx = int(max(age, 0.0) // self.dt_s)
+        idx = _step_index(age, self.dt_s)
 
-        if idx >= self._chunk.shape[0]:
+        # A chunk is spent at `replan_every`, not at its full horizon: the steps
+        # beyond it are the inaccurate ones and exist only as a fallback.
+        usable = self._chunk.shape[0]
+        if self.replan_every is not None:
+            usable = min(usable, self.replan_every)
+
+        if idx >= usable:
             if self.hold_on_exhaustion:
                 self._overrun_ticks += 1
+                if self.replan_every is not None and usable < self._chunk.shape[0]:
+                    self._late_replans += 1
+                    return Command("hold", self._last_xyz.copy(), None, age,
+                                   f"replan overdue: {usable} steps executed by "
+                                   f"{age:.3f}s and no new chunk has arrived")
                 return Command("hold", self._last_xyz.copy(), None, age,
                                f"chunk exhausted at {age:.3f}s "
                                f"({self._chunk.shape[0]} steps x {self.dt_s:.3f}s); "
                                f"next prediction is late")
-            idx = self._chunk.shape[0] - 1       # explicit opt-in to clamping
+            idx = usable - 1                     # explicit opt-in to clamping
 
         self._last_xyz = self._chunk[idx].copy()
         return Command("move", self._last_xyz.copy(), idx, age, "")
+
+
+    def needs_replan(self, now_s: float, *, lead_steps: int = 1) -> bool:
+        """Should a new prediction be started now?
+
+        `lead_steps` starts inference that many steps early, which is the whole
+        point: a forward pass takes ~94 ms and a step is 33 ms, so asking only
+        once the chunk is spent guarantees a gap. With `replan_every=5` and
+        `lead_steps=3`, prediction begins two steps in and has ~100 ms to land.
+
+        Returns True when no chunk has been submitted at all.
+        """
+        if self._chunk is None:
+            return True
+        usable = self._chunk.shape[0]
+        if self.replan_every is not None:
+            usable = min(usable, self.replan_every)
+        idx = _step_index(float(now_s) - self._t0, self.dt_s)
+        return idx >= max(usable - int(lead_steps), 0)
 
     def hold(self, reason: str = "gate closed") -> Command:
         """Force a hold this tick -- coupling gate, operator override, exception."""
