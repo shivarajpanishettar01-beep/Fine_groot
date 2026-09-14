@@ -1985,16 +1985,25 @@ worse than \texttt{zero\_delta} and $3.6\times$ worse than \texttt{copy\_last}.
   \item \textbf{We then deleted it.} The 2{,}000-step weights were rotated out
     when a second run reused the same output directory. This is the second time
     in this project that \texttt{save\_total\_limit} destroyed the best model.
-  \item \textbf{The rig timeline is not uniform.} The converter builds an 18~Hz
-    grid and drops grid points with no real ultrasound frame within half an
-    interval. $6.8\%$ of steps therefore carry a gap, and a 16-step chunk spans
-    $0.889$--$1.222$~s rather than a fixed $0.889$~s. Because GR00T-H chunks by
-    index and not by time, the action targets and the per-step
-    \texttt{pose\_delta} are time-inconsistent by up to $37\%$ --- corrupting
-    precisely the momentum signal the policy needs, and, at deployment, running
-    the arm $7\%$ fast on average and $37\%$ fast on gappy chunks. Found during
-    cleanup, not yet repaired, and a plausible contributor to every rig number
-    in this report.
+  \item \textbf{The rig timeline was not uniform --- and this was repaired
+    without being noticed.} The converter builds an 18~Hz grid and, in its
+    original form, dropped any grid point with no real ultrasound frame within
+    half an interval, so that no image was ever fabricated. That left $6.8\%$ of
+    steps carrying a gap and a 16-step chunk spanning $0.889$--$1.222$~s rather
+    than a fixed $0.889$~s. Because GR00T-H chunks by index and not by time, the
+    action targets and per-step \texttt{pose\_delta} were time-inconsistent by up
+    to $37\%$ --- corrupting precisely the momentum signal the policy needs.
+
+    \textbf{Correction (2026-09-14).} We reported this as an open defect for
+    some time after it had in fact been fixed. \texttt{rig.py} gained a
+    \texttt{fill\_gaps} option that keeps every grid point and reuses the nearest
+    real frame, and \texttt{convert\_rig\_bags.py} defaults it to true; the
+    rebuild inherited that default. Measuring the \texttt{timestamp} column
+    directly across both builds gives \textbf{0 of 6{,}047 gapped steps in v1 and
+    0 of 18{,}834 in v2} --- every interval exactly $1/18$~s. The defect is real
+    in the description above and absent from the data. We record the sequence
+    because the lesson generalises: a defect noted in prose and repaired in code
+    stays ``open'' until somebody re-measures, and nobody did for several weeks.
 \end{enumerate}
 
 \section{E5. Rig fine-tune, second build (\texttt{rig\_force\_18hz\_v2})}

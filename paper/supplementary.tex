@@ -1,0 +1,427 @@
+\documentclass[11pt,a4paper,oneside]{report}
+\input{preamble.tex}
+
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+
+\title{\textbf{Supplementary Material}\\[4pt]
+\large Vision-Only Imitation Learning for Robotic Ultrasound:\\
+Configurations, Full Tables, Defects, and Reproduction}
+\author{sonata-groot project report}
+\date{11 September 2026}
+
+\begin{document}
+\maketitle
+
+\noindent
+This document accompanies \emph{Does the Ultrasound Image Matter?} and exists to
+make that report checkable. It records the configurations under which each
+number was produced, the full tables from which the main document quotes
+selections, the defects we encountered and what they cost, and the commands
+needed to regenerate everything from raw evaluation output. Where the main
+document argues, this one documents.
+
+We have included the failures as prominently as the results. Two of them ---
+an empty state tensor that made the central experiment impossible to run, and a
+configuration drift that would have evaluated a checkpoint under the wrong
+embodiment --- are the kind of defect that produces plausible-looking numbers
+rather than errors, and we think recording them is more useful than presenting a
+clean narrative.
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\chapter{The empty state tensor: why the control had never run}
+\label{sup:emptystate}
+
+The control experiment at the centre of the main report had been specified in
+this project's configuration from the outset, and had never once been executed.
+That is worth dwelling on: the configuration existed, was version-controlled,
+and was referenced in planning documents as the experiment that would resolve
+the project's central ambiguity. It simply could not run, and nobody had
+discovered this because nobody had tried.
+
+The first attempt died after roughly two minutes, inside a dataloader worker:
+
+\begin{lstlisting}
+File ".../gr00t/model/gr00t_n1d7/processing_gr00t_n1d7.py", line 575
+    normalized_states = torch.cat(
+RuntimeError: torch.cat(): expected a non-empty list of Tensors
+\end{lstlisting}
+
+\section{Mechanism}
+
+Our embodiment builder selects which state keys are embedded:
+
+\begin{lstlisting}[language=Python]
+if cfg.vision_only:                  # state_dropout_prob >= 1.0
+    embedded_state = list(cfg.proprioceptive_state_keys)
+else:
+    embedded_state = list(cfg.state_keys_when_not_masked)
+state_keys = embedded_state + ["eef_pose"]
+\end{lstlisting}
+
+\texttt{eef\_pose} is a \emph{pass-through} key: required as the
+\texttt{REL\_XYZ\_ROT6D} reference frame, never embedded. The processor strips
+pass-through keys before concatenating:
+
+\begin{lstlisting}[language=Python]
+state_keys = state_config.modality_keys
+if pass_through_key_set:             # {"eef_pose"}
+    state_keys = [k for k in state_keys if k not in pass_through_key_set]
+normalized_states = torch.cat([... for key in state_keys], dim=-1)
+\end{lstlisting}
+
+HKBU's vision-only configuration declared
+\texttt{proprioceptive\_state\_keys: []} --- reasonably, since HKBU ships
+neither joint angles nor force/torque. The remainder after stripping is empty,
+and \texttt{torch.cat([])} raises. TUM's vision-only configuration was
+unaffected because it lists \texttt{joint\_angles} and \texttt{force\_torque}
+and merely masks them.
+
+\section{Fix}
+
+Embed \texttt{pose\_delta} for HKBU and let \texttt{state\_dropout\_prob}~$=1.0$
+zero it. The tensor exists; its contents never reach the model. This also makes
+the two arms structurally identical, differing \emph{only} in
+\texttt{state\_dropout\_prob} --- the cleanest available form of the control.
+The \texttt{exclude\_state} path is not an alternative: it concatenates over the
+same empty list.
+
+A guard now rejects an empty embedded-state group at configuration load, with
+the diagnosis in the message, plus a regression test.
+
+%=====================================================================
+\chapter{Configurations}
+
+The two datasets are treated as separate embodiments rather than being forced
+into a common format. The table below shows why that was necessary: they agree
+on almost nothing except that both are ultrasound. Units differ by a factor of a
+thousand, rotations use different parameterisations, control rates differ, and
+only TUM carries proprioception worth masking. Sharing only the backbone lets
+each keep its own conventions.
+
+\section{Embodiments}
+
+\begin{table}[h]\centering\small
+\caption{Embodiment configurations used in the co-training run.}
+\begin{tabular}{lll}
+\toprule
+& TUM & HKBU \\
+\midrule
+tag & \texttt{TUM\_SONATA\_FRANKA} & \texttt{NEW\_EMBODIMENT} \\
+streams & \texttt{[ultrasound]} & \texttt{[ultrasound]} \\
+action horizon & 50 & 16 \\
+rotation format & euler & quat \\
+native unit & metres & millimetres \\
+\texttt{pose\_unit\_scale} & 1.0 & 0.001 \\
+\texttt{state\_dropout\_prob} & \textbf{1.0} & \textbf{1.0} \\
+embedded state (masked) & \texttt{joint\_angles}, \texttt{force\_torque} & \texttt{pose\_delta} \\
+pass-through & \texttt{eef\_pose} & \texttt{eef\_pose} \\
+mixing ratio & 1.0 & 1.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Training hyperparameters}
+
+\begin{table}[h]\centering\small
+\caption{Training configuration. Effective batch is
+$\text{global batch}\times\text{accumulation}$.}
+\begin{tabular}{ll}
+\toprule
+\texttt{recipe\_initialization} & \texttt{nvidia/GR00T-N1.6-3B} \\
+\texttt{base\_model} & \texttt{nvidia/GR00T-H-N1.7} \\
+\texttt{tune\_llm} / \texttt{tune\_visual} & false / false \\
+\texttt{tune\_projector} / \texttt{tune\_diffusion\_model} & true / true \\
+\texttt{image\_size} $\rightarrow$ \texttt{image\_crop\_size} & $[236,414] \rightarrow [224,392]$ \\
+\texttt{global\_batch\_size} & 8 \\
+\texttt{gradient\_accumulation\_steps} & 4 (effective 32) \\
+\texttt{gradient\_checkpointing} & true \\
+\texttt{learning\_rate} & $3\times10^{-5}$, cosine, warmup ratio 0.05 \\
+\texttt{weight\_decay} & $1\times10^{-5}$ \\
+\texttt{max\_grad\_norm} & 1.0 \\
+\texttt{max\_steps} & 40{,}000 \\
+\texttt{save\_steps} / \texttt{save\_total\_limit} & 2{,}000 / 4 \\
+\texttt{seed} & 42 \\
+\midrule
+wall-clock & 25{,}450~s (7.07~h) \\
+throughput & 50.29 samples/s, 1.572 steps/s \\
+final epoch & 1.000 \\
+loss & $1.605 \rightarrow 0.035$ \\
+peak GPU & 36.0~GB of 48.9~GB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Recipe deviations, recorded by the run itself}
+
+\begin{table}[h]\centering\small
+\caption{Deviations from the published Open-H Table S2 recipe, stamped into
+every \texttt{runconfig.json}.}
+\begin{tabular}{lll}
+\toprule
+parameter & published & this run \\
+\midrule
+\texttt{action\_horizon} & 50 & 16 (HKBU) \\
+\texttt{coarse\_pixel\_dropout} & 0.5 & \textbf{not applied} --- no such parameter in GR00T-H \\
+\texttt{multi\_view\_dropout} & 0.25 & \textbf{not applied} --- no per-view dropout exists \\
+\texttt{initialization} & \texttt{GR00T-N1.6-3B} & \texttt{GR00T-H-N1.7} (fine-tune, not reproduce) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\caveat{Two augmentations in the published recipe are not expressible in GR00T-H
+at commit \texttt{d8369db7}: \texttt{extra\_augmentation\_config} accepts only
+\texttt{background\_noise\_transforms} and \texttt{masked\_region\_transforms},
+and silently ignores any other key. This work is therefore \emph{not} a
+reproduction of that recipe.}
+
+%=====================================================================
+\chapter{Full result tables}
+
+\section{Per horizon step}
+
+\begin{table}[h]\centering\small
+\begin{minipage}{0.48\linewidth}\centering
+\caption{HKBU, translation MAE (mm) by step.}
+\begin{tabular}{rrrr}
+\toprule
+step & \texttt{zero\_delta} & \texttt{copy\_last} & policy \\
+\midrule
+\inputtable{hkbu_per_step} \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}{0.48\linewidth}\centering
+\caption{TUM, translation MAE (mm) by step.}
+\begin{tabular}{rrrr}
+\toprule
+step & \texttt{zero\_delta} & \texttt{copy\_last} & policy \\
+\midrule
+\inputtable{tum_per_step} \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+\section{Calibration}
+
+\begin{table}[h]\centering\small
+\caption{Per-axis regression of predicted against true displacement, HKBU full
+validation. A slope of 1 is perfect scaling.}
+\begin{tabular}{lrrr}
+\toprule
+axis & $n$ & slope & Pearson $r$ \\
+\midrule
+$x$ & 111{,}072 & 1.064 & 0.945 \\
+$y$ & 111{,}072 & 1.005 & 0.946 \\
+$z$ & 111{,}072 & 0.929 & 0.842 \\
+\midrule
+\multicolumn{4}{l}{magnitude ratio 1.132, direction cosine 0.936} \\
+\multicolumn{4}{l}{(\texttt{copy\_last} slopes: 0.87 / 0.89 / 0.83)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Checkpoint convergence}
+
+\begin{table}[h]\centering\small
+\caption[Surviving checkpoints]{Surviving checkpoints, 60-episode subset, seed 0. Subset absolutes are
+not comparable to full validation; checkpoint-to-checkpoint differences are.
+Full range \inputtable{plateau_spread}\%.}
+\begin{tabular}{rrrr}
+\toprule
+checkpoint & trans MAE (mm) & vs \texttt{copy\_last} & rot vs \texttt{copy\_last} \\
+\midrule
+\inputtable{plateau} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Sample averaging}
+
+\begin{table}[h]\centering\small
+\caption{Averaging $K$ diffusion draws, HKBU 60-episode subset, seed 0.
+Improvement follows $\sqrt{K}$; latency is linear in $K$.}
+\begin{tabular}{rrrrrr}
+\toprule
+$K$ & trans & rot & endpoint & step-1 (mm) & median latency (ms) \\
+\midrule
+\inputtable{ksweep} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Archived rig results}
+
+\begin{table}[h]\centering\small
+\caption{Rig fine-tuning checkpoints, validation (2 episodes, 382 chunks).
+Baselines: \texttt{copy\_last} 0.398~mm, \texttt{zero\_delta} 1.274~mm. Best in
+bold. No checkpoint clears either baseline.}
+\begin{tabular}{rrrr}
+\toprule
+checkpoint & trans MAE (mm) & rot MAE ($^\circ$) & vs \texttt{copy\_last} \\
+\midrule
+\inputtable{rig_checkpoints} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\caveat{\texttt{PROJECT\_REVIEW.md} \S2.6 names checkpoint-2000 as the best rig
+model at 1.762~mm. The saved evaluation JSON says \textbf{checkpoint-1500 at
+1.364~mm}. The prose had drifted from the data, which is why every table in
+these documents is generated from \texttt{runs/eval/**/val.json} rather than
+maintained by hand.}
+
+%=====================================================================
+\chapter{Datasets}
+
+\begin{table}[h]\centering\small
+\caption{Datasets. All pass \texttt{verify\_dataset.py}.}
+\begin{tabular}{llrrll}
+\toprule
+dataset & role & train/val/test & fps & unit & repairs applied \\
+\midrule
+TUM \texttt{sonata\_all} & real, Franka & 1{,}629/222/444 & 30 & m &
+  dedup (100 groups, 51 cross-split); split fix; 2 episodes dropped \\
+HKBU \texttt{hkbu\_all} & \textbf{simulated} & 4{,}752/1{,}056/924 & 20 & mm &
+  split fix; no duplicates \\
+rig \texttt{rig\_force\_18hz} & \textbf{real UR7e} & 3/2/1 & 18 & m &
+  converted from 6 bags, 5{,}656 frames \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three further UR7e recordings (3{,}930 real ultrasound frames, $+66\%$) are
+excluded because they lack \texttt{tcp\_wrench} and force was chosen as a policy
+input. Revisiting that choice would recover them.
+
+\section{The unit contract}
+
+HKBU is natively millimetres; TUM and the rig are metres. A checkpoint emits its
+\emph{training} unit. Consequences:
+
+\begin{itemize}
+\item \texttt{-{}-model-unit-scale 0.001} for an HKBU-trained head on the rig.
+\item \texttt{GrootHPolicy.from\_configs(..., dataset\_config=...)} for live
+inference.
+\item Getting it wrong is a silent $1000\times$ that resembles a diverged model.
+It occurred three times in this project, most recently in the evaluator's
+state-input path.
+\end{itemize}
+
+%=====================================================================
+\chapter{Defects found and fixed}
+
+Three of the four defects below share a property that makes them worth
+recording: none of them would have produced an obviously wrong answer. The
+stream mismatch aborted loudly and was therefore harmless. The other three would
+have either prevented an experiment from ever running (and so kept a question
+open indefinitely), or silently evaluated a model under conditions different
+from those it was trained under. Defects that crash are cheap; defects that
+quietly produce a plausible number are not.
+
+\begin{enumerate}
+\item \textbf{Vision-only training was impossible} (\S\ref{sup:emptystate}).
+Empty embedded-state group $\rightarrow$ \texttt{torch.cat([])}. Fixed; guard
+and regression test added.
+
+\item \textbf{Evaluation profile had drifted from the training configuration.}
+\texttt{configs/profiles/hkbu/embodiment.yaml} is a separate copy and still
+carried the empty state group, so evaluation would have scored the checkpoint
+under a \emph{different embodiment} than it trained with. Caught by the new
+guard. All five profiles were then audited against their sources.
+
+\item \textbf{Both TUM profiles declared three camera streams} while their
+embodiments declare ultrasound only, aborting every \texttt{tum\_usonly}
+evaluation with a stream mismatch. Stale from earlier multi-view work. Fixed.
+
+\item \textbf{Stale documentation} (\S3.5 caveat above).
+\end{enumerate}
+
+\section{Prior defects, for the record}
+
+\begin{itemize}
+\item A training output directory was reused; \texttt{save\_total\_limit}
+rotated out the best rig checkpoint. Scripts now refuse reuse.
+\item Unseeded sampling was used for an A/B; identical weights differ by
+${\sim}0.5\%$ between runs. All comparisons are now seeded.
+\item A 75-chunk evaluation was reported as a result ($6\%$) when full
+validation gave $23\%$. Full validation or nothing.
+\item ``Undertrained'' was inferred from four monotone points; the run had
+overfit.
+\end{itemize}
+
+%=====================================================================
+\chapter{Reproduction}
+
+\section{Environment}
+
+\begin{lstlisting}
+conda env: sonata-groot (Python 3.10.21)
+torch 2.7.1+cu128   # Blackwell sm_120 requires cu128
+transformers 4.57.3, diffusers 0.35.1, flash-attn 2.7.4.post1
+GR00T-H at commit d8369db7, pip install -e .
+GPU: NVIDIA RTX PRO 5000 Blackwell, 48 GB
+\end{lstlisting}
+
+\section{Commands}
+
+\begin{lstlisting}[language=bash]
+export SONATA_ROOT=/path/to/data/openh
+export GROOT_H_ROOT=$PWD/GR00T-H
+
+# Train the vision-only co-train (~7 h)
+./scripts/cotrain.sh configs/cotrain_tum_hkbu.yaml
+
+# Validate: sanity gate first -- catches the unit bug before
+# anything expensive is trusted. Sane = single-digit millimetres.
+./scripts/validate_usonly.sh runs/cotrain-tum-hkbu-usonly
+
+# Regenerate every figure and table in these documents
+python scripts/make_paper_figures.py
+python scripts/make_paper_tables.py
+\end{lstlisting}
+
+\section{Reading a result}
+
+\begin{lstlisting}[language=bash]
+python -c "
+import json; j=json.load(open('runs/eval/<run>/<model>/val.json'))
+o=j['methods']['<model>']['overall']; b=j['methods']['copy_last']['overall']
+print(o['trans_mae_mm'], o['trans_mae_mm']/b['trans_mae_mm'])"
+\end{lstlisting}
+
+\section{Provenance}
+
+Checkpoints are stamped
+\texttt{189b4787...-dirty}: the working tree was deliberately left uncommitted,
+so the run is not reproducible from the commit record alone. Source snapshots
+(\texttt{runs/cotrain-usonly-*-src.tar.gz}, 820~KB) were archived at launch as a
+partial substitute --- they permit a diff, which a \texttt{-dirty} stamp does
+not.
+
+%=====================================================================
+\chapter{Operational rules learned}
+
+Each of the following was learned by violating it first, and each cost either a
+result or a wrong conclusion that had to be retracted. They are recorded here in
+the hope that the next person inherits them cheaply.
+
+\begin{enumerate}
+\item Never reuse a training output directory.
+\item Always seed the sampler for an A/B.
+\item Read per-phase, never only the aggregate --- \S3.3 of the main document
+exists only because of this.
+\item Full validation or nothing; small samples lie.
+\item Select on validation, never on test.
+\item Training loss says nothing about task error here.
+\item The run root and the highest \texttt{checkpoint-N} hold identical weights,
+but only the checkpoint directory works as \texttt{base\_model} for further
+training.
+\end{enumerate}
+
+\end{document}

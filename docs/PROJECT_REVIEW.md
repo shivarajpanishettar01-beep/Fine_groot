@@ -237,19 +237,15 @@ forward pass. **Open item.**
 
 ### 3.2 Still open
 
-- **Rig timeline is not uniform.** `rig.py` builds an 18 Hz grid, then drops any
-  grid point with no real ultrasound frame within half an interval ("no image is
-  ever fabricated"). Result: **6.8% of steps carry a gap** (dt 111–167 ms
-  instead of 55.6 ms), and a 16-step chunk spans **0.889–1.222 s, mean 0.953**,
-  not a fixed 0.889 s. GR00T-H chunks by index, not time, so the action targets
-  and per-step `pose_delta` are time-inconsistent by up to 37% — which corrupts
-  exactly the momentum signal, and at deployment would run the robot ~7% fast on
-  average and up to 37% fast on gappy chunks. `verify_dataset.py` now runs on
-  the rig and correctly fails on this. **Recommendation:** regenerate with
-  gap-filling (duplicate the nearest frame at a dropped grid point) into a new
-  directory; a duplicated frame is far less harmful than a time-inconsistent
-  target. Found 2026-09-10 during cleanup; not applied, because the 2k
-  retrain was running on the current dataset.
+- ~~**Rig timeline is not uniform.**~~ **RESOLVED, verified 2026-09-14.**
+  The original converter dropped grid points with no ultrasound frame within
+  half an interval, leaving 6.8% of steps gapped and 16-step chunks spanning
+  0.889-1.222 s. `rig.py` gained `fill_gaps` (keep every grid point, reuse the
+  nearest real frame) and `convert_rig_bags.py` defaults it to true, so the
+  rebuild inherited the fix. Measured directly on the `timestamp` column:
+  **0/6,047 gapped steps in `rig_force_18hz`, 0/18,834 in `rig_force_18hz_v2`** --
+  every interval exactly 1/18 s. This entry stayed open for weeks after the code
+  was fixed because nobody re-measured.
 
 - **Step-1 systematic bias** (§2.1). Not sampler noise. Unexplained.
 - ~~Raw-transfer input-unit mismatch~~ **fixed 2026-09-10**: `GrootPredictor`

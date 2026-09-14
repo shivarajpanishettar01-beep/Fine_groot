@@ -665,7 +665,7 @@ def build():
             ["the wrist camera helps", "inference from 4 observability failures — E8 is the first test"],
             ["proprioception adds nothing", "the matched control was never run (E6)"],
             ["our numbers compare to Open-H's", "they used 3 cameras + 7 joint angles; SonATA is not in the released mix"],
-            ["the rig results reflect the method", "6.8% of rig steps carry a timing gap; chunks span 0.889–1.222 s"],
+            ["the rig results reflect the method", "6 target-phantom episodes, and a mixture that was 87% off-target"],
             ["language conditioning works", "the held-out-instruction split is empty on HKBU and the rig"],
             ["any of this is closed-loop", "every number here is offline, against recorded actions"]]
     table(s, 0.75, y, 11.9, rows, [5.2, 6.7], fs=12.5, rh=0.44)
@@ -690,9 +690,10 @@ def build():
         _tb(s, 2.1, yy+0.38, 10.4, 0.42, why, 12.5, MUTED, line=1.25)
     _rect(s, 0.75, y+4.6, 11.9, 1.05, PAPER)
     _tb(s, 1.05, y+4.78, 11.3, 0.85,
-        "Before collection: fix the recorder. 6.8% of rig steps carry a timing gap, and "
-        "GR00T-H chunks by index not time — so targets are time-inconsistent by up to 37%. "
-        "Collecting onto that pipeline bakes the defect into the new dataset.", 13, WARN, line=1.3)
+        "Correction: the recorder timing gap we carried as an open defect is already FIXED — "
+        "convert_rig_bags.py defaults --fill-gaps on, and measuring the timestamp column "
+        "gives 0 gapped steps in both builds. It stayed 'open' for weeks because nobody "
+        "re-measured after the code changed.", 13, TEAL, line=1.3)
     note(s, "The recorder fix is the highest-value item that needs no GPU.")
 
     # ---------------- 30. asks --------------------------------------------
