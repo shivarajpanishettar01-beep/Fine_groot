@@ -44,6 +44,10 @@ def main() -> int:
     parser.add_argument("--model-name", default=None,
                         help="row label for the model, e.g. 'groot_h_zeroshot'")
     parser.add_argument("--root", default=None, help="override the dataset root")
+    parser.add_argument("--config-dir", default=None,
+                        help="directory holding dataset/embodiment/train/eval "
+                             "yaml (default: configs/). Use a profile dir to run "
+                             "a variant without overwriting the defaults.")
     parser.add_argument("--phantom", default=None,
                         choices=sorted(PHANTOM_PRESETS),
                         help="anatomy preset overriding configs/dataset.yaml:"
@@ -56,15 +60,45 @@ def main() -> int:
                         help="smoke tests only -- biases toward early episodes")
     parser.add_argument("--max-episodes", type=int, default=None)
     parser.add_argument("--device", default="cuda:0")
+    parser.add_argument("--denoising-steps", type=int, default=None,
+                        help="diffusion inference timesteps for the model. Fewer "
+                             "is faster and Project-2-relevant (closed-loop "
+                             "latency); sweep it against accuracy. Recorded with "
+                             "the measured latency.")
+    parser.add_argument("--action-samples", type=int, default=1,
+                        help="draw this many chunks per observation and average "
+                             "them (proper mean on SO(3) for rotation). The "
+                             "sampler's residual noise is what makes step 1 of "
+                             "the chunk worse than predicting no motion; it "
+                             "falls as sqrt(K) while the trajectory does not. "
+                             "Costs K forward passes -- the reported latency is "
+                             "for the whole prediction, not one draw.")
+    parser.add_argument("--model-unit-scale", type=float, default=None,
+                        help="factor converting THIS CHECKPOINT's action unit "
+                             "into metres. Defaults to the evaluated dataset's "
+                             "pose_unit_scale, which is right when the "
+                             "checkpoint was trained on that dataset and WRONG "
+                             "for transfer. An HKBU-trained head evaluated on "
+                             "the rig needs 0.001 (HKBU is native millimetres) "
+                             "even though the rig's own scale is 1.0.")
+    parser.add_argument("--seed", type=int, default=None,
+                        help="seed the diffusion sampler. Unseeded, two runs of "
+                             "the SAME weights differ by ~0.5%% on HKBU val, "
+                             "which is large enough to hide a real improvement. "
+                             "Set it whenever you are A/B-ing anything.")
     parser.add_argument("--output-dir", default=None)
     parser.add_argument("--no-per-episode", action="store_true",
                         help="skip the per-episode result tree (tables only)")
     parser.add_argument("--no-arrays", action="store_true",
                         help="keep the per-episode CSVs but skip arrays.npz, "
                              "which is the bulk of the output at small strides")
+    parser.add_argument("--figures", action="store_true",
+                        help="also render the standard figure set per split "
+                             "(per-step, per-phase, per-episode). Needs the "
+                             "per-episode tree; ignored with --no-per-episode.")
     args = parser.parse_args()
 
-    configs = R.load_all_configs()
+    configs = R.load_all_configs(args.config_dir)
     dataset_cfg = configs["dataset"]
     embodiment_cfg = configs["embodiment"]
     eval_cfg = configs["eval"]
@@ -119,6 +153,10 @@ def _run_eval(
             E.GrootPredictor(
                 dataset, model_path, embodiment_cfg,
                 device=args.device, name=args.model_name or "groot_h",
+                denoising_steps=args.denoising_steps,
+                action_samples=args.action_samples,
+                seed=args.seed,
+                model_unit_scale=args.model_unit_scale,
             )
         )
 
@@ -177,7 +215,48 @@ def _run_eval(
         _print_worst(results, output_dir, reference)
 
     _sanity_check(results)
+
+    # Model inference latency -- Project 2 runs this closed-loop, so record it.
+    for predictor in predictors:
+        summary = getattr(predictor, "latency_summary", lambda: {"n": 0})()
+        if summary.get("n"):
+            print(f"\nmodel inference latency -- {predictor.name} "
+                  f"(denoising_steps={summary.get('denoising_steps')}, "
+                  f"action_samples={summary.get('action_samples')})")
+            print(f"  mean {summary['mean_ms']:.1f} ms, median "
+                  f"{summary['median_ms']:.1f} ms, p95 {summary['p95_ms']:.1f} ms, "
+                  f"max {summary['max_ms']:.1f} ms")
+            (output_dir / f"latency_{predictor.name}.json").write_text(
+                json.dumps(summary, indent=2)
+            )
+
+    if args.figures and not args.no_per_episode:
+        _render_figures(results, output_dir, args.model_name or "groot_h", reference)
     return 0
+
+
+def _render_figures(results, output_dir: Path, method: str, reference: str) -> None:
+    """Render the standard figure set for each split that has a result tree.
+
+    Imported here, not at module scope, so a run without --figures never loads
+    matplotlib -- keeping the eval path free of a plotting dependency it does
+    not otherwise need.
+    """
+    from sonata_groot import visualization as V
+
+    for split in results:
+        if not (output_dir / split / "manifest.json").exists():
+            continue
+        try:
+            paths = V.render_run(
+                output_dir, split, method=method, reference=reference
+            )
+            print(f"\nfigures -- {split}  ({len(paths)} written to "
+                  f"{output_dir / 'figures' / split})")
+        except Exception as exc:  # figures are a convenience, never fatal
+            logging.getLogger(__name__).warning(
+                "figure rendering failed for %s: %s", split, exc
+            )
 
 
 def _print_worst(results, output_dir: Path, reference: str) -> None:

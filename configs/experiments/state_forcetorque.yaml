@@ -1,0 +1,12 @@
+_meta:
+  base: configs/embodiment.yaml
+  gpu: true
+  changes: state_dropout_prob 1.0 -> 0.0 feeding ONLY force_torque (eef_pose still
+    excluded)
+  rationale: Force/torque is genuine proprioception (not the leaked action column)
+    and errors peak where contact dynamics matter (approach/contact_onset). Physically
+    the strongest unused signal for a force-regulated probe.
+embodiment:
+  state_dropout_prob: 0.0
+  state_keys_when_not_masked:
+  - force_torque

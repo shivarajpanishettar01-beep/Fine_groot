@@ -68,6 +68,14 @@ CHUNK_COLUMNS = (
     "episode_index", "t", "method", "split", "phase", "sub_task",
     "force_n", "speed_mm_s",
     "trans_mae_mm", "trans_rmse_mm", "trans_step1_mm", "trans_final_mm",
+    # Per-axis decomposition. A single translation number on this rig is close
+    # to a z number by construction -- per-step state_delta std is
+    # 0.021 / 0.036 / 0.368 mm in x / y / z -- and the two axes mean different
+    # things: in-plane error costs image content, contact-axis error is a
+    # safety property. `contact_signed` is kept because pressing too hard and
+    # lifting off are not the same failure and a magnitude hides which one.
+    "inplane_mae_mm", "contact_mae_mm",
+    "inplane_final_mm", "contact_final_mm", "contact_signed_final_mm",
     "rot_mae_deg", "rot_rmse_deg", "rot_step1_deg", "rot_final_deg",
     "endpoint_drift_mm", "sign_agree", "sign_scored",
 )
@@ -76,6 +84,7 @@ EPISODE_COLUMNS = (
     "episode_index", "method", "split", "sub_task", "phantom",
     "n_chunks", "n_frames",
     "trans_mae_mm", "trans_rmse_mm", "rot_mae_deg", "rot_rmse_deg",
+    "inplane_mae_mm", "contact_mae_mm", "contact_over_inplane",
     "endpoint_drift_mm", "sign_agreement",
 )
 
@@ -197,6 +206,13 @@ class EpisodeRecorder:
     ) -> dict[str, Any]:
         trans = M.translation_error_mm(pred, target)
         rot = M.rotation_error_deg(pred, target)
+        # Per-axis, from the same arrays: in-plane is a 2-D norm and contact a
+        # signed z difference, so inplane^2 + contact^2 == trans^2 exactly.
+        d = np.asarray(pred, dtype=np.float64)[:, :3] - np.asarray(
+            target, dtype=np.float64)[:, :3]
+        d_mm = d * M.M_TO_MM
+        inplane = np.linalg.norm(d_mm[:, :2], axis=1)
+        contact = d_mm[:, 2]
         agree, scored = M.sign_agreement(
             pred, target, deadband_mm=self.deadband_mm
         )["all"]
@@ -213,6 +229,11 @@ class EpisodeRecorder:
             "trans_rmse_mm": float(np.sqrt(np.mean(trans**2))),
             "trans_step1_mm": float(trans[0]),
             "trans_final_mm": float(trans[-1]),
+            "inplane_mae_mm": float(np.mean(inplane)),
+            "contact_mae_mm": float(np.mean(np.abs(contact))),
+            "inplane_final_mm": float(inplane[-1]),
+            "contact_final_mm": float(abs(contact[-1])),
+            "contact_signed_final_mm": float(contact[-1]),
             "rot_mae_deg": float(np.mean(rot)),
             "rot_rmse_deg": float(np.sqrt(np.mean(rot**2))),
             "rot_step1_deg": float(rot[0]),
@@ -291,6 +312,17 @@ class EpisodeRecorder:
                     "trans_rmse_mm": _rms(chunk_rows, "trans_rmse_mm"),
                     "rot_mae_deg": _mean(chunk_rows, "rot_mae_deg"),
                     "rot_rmse_deg": _rms(chunk_rows, "rot_rmse_deg"),
+                    "inplane_mae_mm": _mean(chunk_rows, "inplane_mae_mm"),
+                    "contact_mae_mm": _mean(chunk_rows, "contact_mae_mm"),
+                    # The one number that says whether the contact axis is
+                    # where this policy's error actually lives. On E8 it came
+                    # out at 0.67 -- in-plane error is LARGER, across every
+                    # phase -- so the ratio is worth reporting rather than
+                    # assuming.
+                    "contact_over_inplane": (
+                        _mean(chunk_rows, "contact_mae_mm")
+                        / (_mean(chunk_rows, "inplane_mae_mm") + 1e-12)
+                    ),
                     "endpoint_drift_mm": _mean(chunk_rows, "endpoint_drift_mm"),
                     "sign_agreement": (agree / scored) if scored else float("nan"),
                 }

@@ -70,6 +70,32 @@ class EmbodimentConfig:
     )
     action_horizon: int = 16
     language_key: str = "task"
+    # Pose rotation encoding in the dataset. SonATA stores Euler; HKBU and our
+    # own writer store a quaternion. Threaded into the ActionConfig so the
+    # REL_XYZ_ROT6D conversion reads the right input/reference rotation format.
+    rotation_format: str = "euler"
+    # Proprioceptive state keys the dataset actually carries and that would be
+    # embedded when state is not masked. SonATA has joint angles + force/torque;
+    # HKBU has neither, so set this to [] for HKBU.
+    proprioceptive_state_keys: list[str] = field(
+        default_factory=lambda: ["joint_angles", "force_torque"]
+    )
+    # How many ultrasound frames the model sees, ending at the current one.
+    # 1 (the default, and what every run before 2026-09-11 used) means the
+    # policy decides from a single frame, which makes "stationary" and "about
+    # to move" the same input -- the `holding` failure measured on all three
+    # datasets in docs/REPORT_USONLY.md.
+    #
+    # T frames become video delta_indices [-(T-1) .. 0]. The processor stacks
+    # them to (T, C, H, W) and flattens views to (T*V, C, H, W), so cost in
+    # vision tokens, activations and video decoding scales LINEARLY with T.
+    #
+    # REQUIRES train.yaml `allow_padding: true` when > 1. Valid step indices
+    # are computed from the ACTION horizon only
+    # (sharded_single_step_dataset.py:396), so step 0 still requests index
+    # -(T-1); without padding that negative index wraps to the END of the
+    # episode and trains on silently wrong frames. `_validate` enforces this.
+    image_history: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -95,6 +121,9 @@ def load_embodiment_config(path: str | Path | None = None) -> EmbodimentConfig:
         f"Any other Open-H tag would apply another robot's column mapping to "
         f"SonATA parquet."
     )
+    assert int(cfg.image_history) >= 1, (
+        f"image_history must be >= 1, got {cfg.image_history}"
+    )
     assert 0.0 <= cfg.state_dropout_prob <= 1.0, (
         f"state_dropout_prob must be in [0, 1], got {cfg.state_dropout_prob}"
     )
@@ -104,6 +133,24 @@ def load_embodiment_config(path: str | Path | None = None) -> EmbodimentConfig:
             "kinematics, which reintroduces the state leak this study exists "
             "to avoid. Prefer zeros, or force_torque alone."
         )
+    # The state group must embed at least one key, masked or not. It feeds
+    # ModalityConfig.modality_keys; the processor then drops the `eef_pose`
+    # pass-through and concatenates what is left. An empty remainder reaches
+    # `torch.cat([])`, which raises "expected a non-empty list of Tensors"
+    # inside a DataLoader worker minutes into a run -- far from its cause.
+    # Vision-only is expressed by state_dropout_prob = 1.0 zeroing the tensor,
+    # never by removing it.
+    embedded = (
+        cfg.proprioceptive_state_keys if cfg.vision_only else cfg.state_keys_when_not_masked
+    )
+    assert embedded, (
+        f"embodiment {cfg.tag!r} embeds no state keys "
+        f"({'proprioceptive_state_keys' if cfg.vision_only else 'state_keys_when_not_masked'} "
+        f"is empty), so the state tensor would be empty and training dies in a "
+        f"DataLoader worker at processing_gr00t_n1d7.py torch.cat(). List at "
+        f"least one key; with state_dropout_prob = 1.0 it is zeroed anyway and "
+        f"the run stays vision-only."
+    )
     return cfg
 
 
@@ -173,9 +220,12 @@ def build_modality_config(cfg: EmbodimentConfig) -> dict:
 
     horizon = int(cfg.action_horizon)
     assert horizon >= 1, f"action_horizon must be >= 1, got {horizon}"
+    assert cfg.rotation_format in ("euler", "quat"), (
+        f"rotation_format must be 'euler' or 'quat', got {cfg.rotation_format!r}"
+    )
 
     if cfg.vision_only:
-        embedded_state = ["joint_angles", "force_torque"]
+        embedded_state = list(cfg.proprioceptive_state_keys)
     else:
         embedded_state = list(cfg.state_keys_when_not_masked)
 
@@ -183,7 +233,10 @@ def build_modality_config(cfg: EmbodimentConfig) -> dict:
 
     return {
         "video": ModalityConfig(
-            delta_indices=[0],
+            # [0] for the default T=1; [-3,-2,-1,0] for T=4. The dataset clamps
+            # negative indices to frame 0 at the start of an episode, but ONLY
+            # when allow_padding is on -- see EmbodimentConfig.image_history.
+            delta_indices=list(range(-(int(cfg.image_history) - 1), 1)),
             modality_keys=list(cfg.streams),
         ),
         "state": ModalityConfig(
@@ -203,8 +256,8 @@ def build_modality_config(cfg: EmbodimentConfig) -> dict:
                     format=ActionFormat.XYZ_ROT6D,
                     state_key="eef_pose",
                     normalization_type="temporal_meanstd",
-                    input_rotation_format="euler",
-                    reference_rotation_format="euler",
+                    input_rotation_format=cfg.rotation_format,
+                    reference_rotation_format=cfg.rotation_format,
                 )
             ],
         ),

@@ -548,6 +548,39 @@ def recipe_deviations(train_cfg: dict[str, Any], embodiment_cfg: Any) -> dict[st
             ),
         }
 
+    # A per-axis reweighting is a departure from the published objective, which
+    # is one unweighted L2 over the whole action vector. Reporting the
+    # decomposition is not -- `loss_axes.weighted_total` returns the original
+    # tensor untouched at the default weights -- so only a non-neutral config
+    # is recorded, and it is recorded whether or not anyone remembers to say so.
+    axes_cfg = train_cfg.get("loss_axes")
+    if axes_cfg and axes_cfg.get("enabled"):
+        from . import loss_axes as _axes
+        parsed = _axes.config_from_dict(axes_cfg)
+        if parsed is not None and not parsed.neutral:
+            out["loss_axes"] = {
+                "published": "single unweighted L2 over all action dimensions",
+                "this_run": parsed.to_dict(),
+                "note": (
+                    "flow-matching loss reweighted per axis group; the "
+                    "comparable control is the same config at weights 1/1/1, "
+                    "which is bit-identical to the published objective"
+                ),
+            }
+
+    # Table S2's action normalisation is one temporal z-score over all data.
+    # Splitting it by contact stage is a deviation and must be attributable.
+    sn = train_cfg.get("stage_normalization")
+    if sn and sn.get("enabled"):
+        out["action_normalization"] = {
+            "published": "temporal z-score, one set of statistics (marginal)",
+            "this_run": f"per contact stage, threshold {sn.get('contact_force_n', 3.0)} N",
+            "note": (
+                "the comparable control is the same config with "
+                "stage_normalization disabled"
+            ),
+        }
+
     recipe_init = train_cfg.get("recipe_initialization")
     if recipe_init and recipe_init != embodiment_cfg.base_model:
         out["initialization"] = {
@@ -671,6 +704,37 @@ def run_finetune(
         from . import us_augment as _usa
         _usa.config_from_dict(us_aug)          # validate here, before the GPU
         env["SONATA_US_AUGMENT"] = json.dumps(us_aug)
+    # Per-axis loss decomposition, same reasoning and the same channel: no
+    # GR00T-H config field exists for it (sonata_groot.loss_axes.install).
+    axes = train_cfg.get("loss_axes")
+    if axes and axes.get("enabled"):
+        from . import loss_axes as _axes
+        _axes.config_from_dict(axes)           # validate here, before the GPU
+        env["SONATA_LOSS_AXES"] = json.dumps(axes)
+    # Per-stage action normalisation. The statistics file is read here rather
+    # than in the entry point so a missing or malformed one fails at launch,
+    # not forty minutes into a run.
+    mirror = train_cfg.get("checkpoint_mirror")
+    if mirror and mirror.get("enabled"):
+        from . import checkpoint_mirror as _cm
+        _cm.config_from_dict(mirror)           # validate here, before the GPU
+        env["SONATA_CHECKPOINT_MIRROR"] = json.dumps(mirror)
+    audit = train_cfg.get("transform_audit")
+    if audit and audit.get("enabled"):
+        env["SONATA_TRANSFORM_AUDIT"] = json.dumps(audit)
+    stage_norm = train_cfg.get("stage_normalization")
+    if stage_norm and stage_norm.get("enabled"):
+        from . import normalize as _nz
+        stats_path = Path(stage_norm["stats"]).expanduser()
+        assert stats_path.exists(), (
+            f"stage_normalization.stats not found: {stats_path}. Fit it with "
+            f"scripts/fit_stage_stats.py on the TRAIN split first."
+        )
+        _nz.StagedTemporalStats.load(stats_path)       # validate
+        env["SONATA_STAGE_NORM"] = json.dumps(
+            {"stats": str(stats_path.resolve()),
+             "force_key": stage_norm.get("force_key", "force_torque")}
+        )
     return _run_streaming(argv, cwd=cwd, context=context, check=False, env=env)
 
 

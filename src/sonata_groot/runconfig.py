@@ -62,6 +62,10 @@ class RunConfig:
     sonata_groot_commit: str | None = None
     gr00t_h_commit: str | None = None
     dataset_revision: dict[str, Any] = field(default_factory=dict)
+    # sha256 over each split's sorted episode indices. Two runs that claim the
+    # same split and disagree here did not see the same data, whatever their
+    # configs say.
+    split_hashes: dict[str, Any] = field(default_factory=dict)
     environment: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -176,6 +180,108 @@ def git_commit(path: str | Path) -> str | None:
         return f"{head}-dirty" if dirty else head
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
         return None
+
+
+def ensure_committed(
+    path: str | Path,
+    *,
+    message: str | None = None,
+    allow_dirty: bool = False,
+) -> str | None:
+    """Commit the working tree if it is dirty, so the run gets a clean SHA.
+
+    A `-dirty` stamp names no recoverable state: the code that produced a
+    result is whatever happened to be in the tree at the time, and it is gone
+    the moment anyone edits a file. This project has already shipped a headline
+    number reproducible only by retraining. So the launch path commits rather
+    than records the dirt.
+
+    Returns the resulting HEAD (never with a `-dirty` suffix), or None when
+    `path` is not in a git repository -- which is itself recorded, because a run
+    outside version control cannot be reproduced at all.
+
+    `allow_dirty` restores the old behaviour for someone who genuinely wants it;
+    it returns the `-dirty` SHA and logs loudly rather than committing.
+    """
+    path = Path(path)
+    directory = path if path.is_dir() else path.parent
+
+    def _git(*args: str, check: bool = True) -> str:
+        return subprocess.run(
+            ["git", "-C", str(directory), *args],
+            capture_output=True, text=True, check=check, timeout=60,
+        ).stdout.strip()
+
+    try:
+        _git("rev-parse", "--git-dir")
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
+        logger.warning(
+            "%s is not in a git repository: this run cannot be reproduced from "
+            "source and `sonata_groot_commit` will be null", directory,
+        )
+        return None
+
+    try:
+        if not _git("status", "--porcelain"):
+            return _git("rev-parse", "HEAD")
+        if allow_dirty:
+            logger.warning(
+                "working tree is dirty and allow_dirty is set -- recording a "
+                "-dirty SHA that names no recoverable state"
+            )
+            return git_commit(path)
+        stamp = _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
+        _git("add", "-A")
+        _git("commit", "-m", message or f"Auto-commit at launch ({stamp})",
+             "--no-verify")
+        head = _git("rev-parse", "HEAD")
+        logger.info("committed the working tree before launch: %s", head[:10])
+        return head
+    except subprocess.CalledProcessError as exc:
+        logger.warning(
+            "could not commit before launch (%s); falling back to a -dirty SHA",
+            (exc.stderr or "").strip() or exc,
+        )
+        return git_commit(path)
+
+
+def split_hashes(dataset: Any) -> dict[str, Any]:
+    """sha256 over each split's sorted episode indices, plus the counts.
+
+    The config says which split a run trained on; this says which episodes that
+    actually resolved to. They come apart whenever a filter changes -- an
+    `arm_phantom` exclusion, a `require_wrench` drop, a re-conversion that
+    renumbers -- and when they do, a "same splits" comparison silently is not
+    one. Cheap to compute, and the only thing that can catch it.
+    """
+    import hashlib
+
+    out: dict[str, Any] = {}
+    try:
+        episodes = getattr(dataset, "episodes", None)
+        if episodes is None:
+            return {"error": "dataset exposes no `episodes`"}
+        by_split: dict[str, list[int]] = {}
+        for ep in episodes:
+            split = getattr(ep, "split", None) or (
+                ep.get("split") if isinstance(ep, dict) else None
+            )
+            index = getattr(ep, "episode_index", None)
+            if index is None and isinstance(ep, dict):
+                index = ep.get("episode_index")
+            if split is None or index is None:
+                continue
+            by_split.setdefault(str(split), []).append(int(index))
+        for split, indices in sorted(by_split.items()):
+            ordered = sorted(indices)
+            digest = hashlib.sha256(
+                ",".join(str(i) for i in ordered).encode()
+            ).hexdigest()
+            out[split] = {"n_episodes": len(ordered), "sha256": digest,
+                          "first": ordered[0], "last": ordered[-1]}
+    except Exception as exc:  # noqa: BLE001 -- provenance must never be fatal
+        return {"error": f"{type(exc).__name__}: {exc}"}
+    return out
 
 
 def _sha256(path: Path, *, chunk: int = 1 << 20) -> str:
@@ -453,6 +559,7 @@ def capture(
         sonata_groot_commit=git_commit(Path(__file__)),
         gr00t_h_commit=gr00t_h_commit(),
         dataset_revision=dataset_revision(dataset) if dataset is not None else {},
+        split_hashes=split_hashes(dataset) if dataset is not None else {},
         environment=environment_report(),
     )
     return cfg

@@ -78,6 +78,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=None, help="override the dataset root")
+    parser.add_argument("--config-dir", default=None,
+                        help="directory holding dataset/embodiment/train/eval "
+                             "yaml (default: configs/). Use a profile dir to run "
+                             "a variant without overwriting the defaults.")
     parser.add_argument("--groot-h-root", default=None,
                         help="the GR00T-H checkout; defaults to $GROOT_H_ROOT "
                              "or the installed package")
@@ -94,9 +98,15 @@ def main() -> int:
                              "directory (e.g. after a crash or power cut)")
     parser.add_argument("--resume-from", default=None,
                         help="resume from a specific checkpoint directory")
+    parser.add_argument("--allow-dirty", action="store_true",
+                        help="launch without committing the working tree. The "
+                             "run records a -dirty SHA, which names no "
+                             "recoverable state -- this project has already "
+                             "shipped a headline number reproducible only by "
+                             "retraining. Use only for throwaway runs.")
     args = parser.parse_args()
 
-    configs = R.load_all_configs()
+    configs = R.load_all_configs(args.config_dir)
     dataset_cfg = configs["dataset"]
     embodiment_cfg = configs["embodiment"]
     train_cfg = dict(configs["train"])
@@ -115,6 +125,16 @@ def main() -> int:
         logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
         if not args.dry_run:
             R.snapshot_environment(output_dir)
+            # Before anything is computed: make the tree recoverable. A run
+            # launched from a dirty tree cannot be reproduced, and the fix is
+            # cheaper here than at the point someone tries.
+            head = R.ensure_committed(
+                Path(__file__),
+                message=f"Auto-commit at launch of {output_dir.name}",
+                allow_dirty=args.allow_dirty,
+            )
+            if head:
+                logging.info("source commit for this run: %s", head)
         return _run_train(args, configs, dataset_cfg, embodiment_cfg, train_cfg)
 
 
@@ -126,6 +146,12 @@ def _run_train(args, configs, dataset_cfg, embodiment_cfg, train_cfg) -> int:
 
     dataset = SonataDataset(dataset_cfg)
     dataset_path = dataset.subset_root
+
+    # Name the embodiment config explicitly for both the stats stage and the
+    # launcher. groot_entrypoint.py falls back to configs/embodiment.yaml when
+    # it is passed none, so a --config-dir profile would otherwise be reported
+    # in the summary above but never actually registered.
+    embodiment_configs = [Path(configs["config_dir"]) / "embodiment.yaml"]
 
     run_config = R.capture(
         Path(train_cfg["output_dir"]).name,
@@ -159,6 +185,7 @@ def _run_train(args, configs, dataset_cfg, embodiment_cfg, train_cfg) -> int:
             base_model=embodiment_cfg.base_model,
             root=args.groot_h_root,
             include_splits=train_cfg.get("include_splits") or ("train",),
+            embodiment_configs=embodiment_configs,
             dry_run=args.dry_run,
         )
 
@@ -168,7 +195,8 @@ def _run_train(args, configs, dataset_cfg, embodiment_cfg, train_cfg) -> int:
 
     code = T.run_finetune(
         dataset_path, embodiment_cfg, train_cfg,
-        run_config=run_config, root=args.groot_h_root, dry_run=args.dry_run,
+        run_config=run_config, root=args.groot_h_root,
+        embodiment_configs=embodiment_configs, dry_run=args.dry_run,
     )
     T.log_peak_memory("training")
     return code

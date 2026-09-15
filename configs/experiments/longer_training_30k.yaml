@@ -1,0 +1,7 @@
+_meta:
+  base: configs/train.yaml
+  gpu: true
+  changes: train.max_steps 20000 -> 30000
+  rationale: Is the model under-trained? Select by VAL, never test.
+train:
+  max_steps: 30000

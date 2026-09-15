@@ -70,7 +70,7 @@ def classify_phases(
     - `holding`       in contact and not moving
 
     Force is used here as an *analysis* signal only. It is never a model input
-    in this study; see NOTES.md.
+    in this study; see docs/NOTES.md.
     """
     force_magnitude = np.asarray(force_magnitude, dtype=np.float64).ravel()
     speed_mm_s = np.asarray(speed_mm_s, dtype=np.float64).ravel()

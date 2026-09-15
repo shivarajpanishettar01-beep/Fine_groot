@@ -57,6 +57,18 @@ class EvaluationResult:
     accumulators: dict[str, M.ChunkMetrics]
     privileged: set[str]
     seconds: float
+    # From the dataset's info.json, not actions.FPS. The header and the
+    # `ahead/s` column were computed at 30 Hz for every dataset, so HKBU (20 Hz)
+    # printed "horizon 16 (0.53 s)" for a chunk that is 0.8 s, and the rig
+    # (18 Hz) was labelled the same way. The errors were never wrong; the time
+    # labels beside them were.
+    fps: float = A.FPS
+    # Whether the learned model(s) in this pass received proprioceptive state.
+    # Decides which baseline the footnote calls equal-footing: for a
+    # vision-only model it is zero_delta; for a `_state` arm the model has the
+    # same momentum signal copy_last uses, so copy_last IS the fair comparison
+    # and the old footnote -- written for the vision-only arm -- was wrong.
+    model_state_visible: bool | None = None
 
     def table(self, title: str | None = None) -> str:
         rows = [
@@ -65,7 +77,8 @@ class EvaluationResult:
         ]
         header = title or (
             f"{self.split}  |  {self.n_episodes} episodes, {self.n_samples} chunks, "
-            f"horizon {self.horizon} ({A.horizon_seconds(self.horizon):.2f} s), "
+            f"horizon {self.horizon} ({A.horizon_seconds(self.horizon, self.fps):.2f} s "
+            f"at {self.fps:g} Hz), "
             f"chunk-end={self.chunk_end_policy}"
         )
         return M.format_table(rows, header)
@@ -95,11 +108,18 @@ class EvaluationResult:
         parts = [self.table(), ""]
 
         if self.privileged:
-            parts.append(
-                "* uses proprioceptive pose history, which the vision-only "
-                "model does not receive. Not an equal-footing comparison; "
-                "zero_delta is."
-            )
+            if self.model_state_visible:
+                parts.append(
+                    "* uses proprioceptive pose history. The model in this pass "
+                    "ALSO receives proprioceptive state, so these ARE "
+                    "equal-footing comparisons: copy_last is the bar."
+                )
+            else:
+                parts.append(
+                    "* uses proprioceptive pose history, which the vision-only "
+                    "model does not receive. Not an equal-footing comparison; "
+                    "zero_delta is."
+                )
             parts.append("")
 
         for phase in self.phases_present():
@@ -112,7 +132,7 @@ class EvaluationResult:
             if acc is None or acc.overall.n == 0:
                 continue
             parts.append(f"per horizon step -- {name}")
-            parts.append(M.format_per_step(acc.per_step()))
+            parts.append(M.format_per_step(acc.per_step(), fps=self.fps))
             parts.append("")
 
         # Action diagnostics: the magnitude/direction story the scalar tables
@@ -134,7 +154,9 @@ class EvaluationResult:
             "n_samples": self.n_samples,
             "n_episodes": self.n_episodes,
             "horizon": self.horizon,
-            "horizon_seconds": A.horizon_seconds(self.horizon),
+            "horizon_seconds": A.horizon_seconds(self.horizon, self.fps),
+            "fps": self.fps,
+            "model_state_visible": self.model_state_visible,
             "chunk_end_policy": self.chunk_end_policy,
             "eval_stride": self.eval_stride,
             "seconds": self.seconds,
@@ -268,6 +290,15 @@ def run_evaluation(
         recorder.close()
 
     privileged = {n for n in accumulators if n in B.PRIVILEGED_BASELINES}
+    # getattr: the unit tests drive this with a stub that has no info.json.
+    fps = float((getattr(dataset, "info", None) or {}).get("fps", A.FPS))
+    # A learned predictor exposes its embodiment config; state is "visible"
+    # when it is not fully dropped out. None when there is no model in the pass.
+    visible = [
+        float(getattr(p.embodiment_cfg, "state_dropout_prob", 1.0)) < 1.0
+        for p in predictors if hasattr(p, "embodiment_cfg")
+    ]
+    model_state_visible = any(visible) if visible else None
     return EvaluationResult(
         split=split if episode_indices is None else "custom",
         n_samples=n_samples,
@@ -278,6 +309,8 @@ def run_evaluation(
         accumulators=accumulators,
         privileged=privileged,
         seconds=time.time() - started,
+        fps=fps,
+        model_state_visible=model_state_visible,
     )
 
 
@@ -386,6 +419,20 @@ def baselines_only(
 # --------------------------------------------------------------------------
 
 
+def state_unit_factor(dataset_pose_unit_scale: float, model_unit_scale: float) -> float:
+    """Multiplier taking RAW parquet translational state into the checkpoint's unit.
+
+    raw * dataset_scale = metres; metres / model_scale = the model's native unit.
+    Same-dataset evaluation is 1.0 (HKBU on HKBU: 0.001/0.001). Rig (metres,
+    1.0) into an HKBU-trained head (millimetres, 0.001) is 1000. The inverse of
+    this -- 1/model_scale alone -- was shipped once and multiplied HKBU's state
+    by 1000 on every HKBU evaluation (160,648 mm). Pure so it can be tested
+    without a GPU; the third unit bug in this file earned it a test.
+    """
+    assert dataset_pose_unit_scale > 0 and model_unit_scale > 0
+    return float(dataset_pose_unit_scale) / float(model_unit_scale)
+
+
 class GrootPredictor:
     """Wraps a GR00T-H policy so it scores in the same table as the baselines.
 
@@ -406,8 +453,10 @@ class GrootPredictor:
     `delta_indices=[0]` and is read from the `action` column, so the reference
     is `action[t]`, which is exactly `absolute_pose[t]`.
 
-    TODO(workstation): confirm the shape and key of the returned chunk on the
-    real checkpoint. `_extract_chunk` handles (H, 6), (1, H, 6) and (H, 9),
+    Confirmed on the real checkpoint: the `checkpoint-17000-all` run went through
+    this exact path and produced an oracle row of exactly 0.000 mm, so prediction
+    and target are aligned and the returned chunk is (H, 6) absolute xyz+Euler as
+    documented. `_extract_chunk` still handles (H, 6), (1, H, 6) and (H, 9),
     asserts on anything else, and never silently reshapes.
     """
 
@@ -422,6 +471,9 @@ class GrootPredictor:
         device: str = "cuda:0",
         name: str | None = None,
         denoising_steps: int | None = None,
+        action_samples: int = 1,
+        seed: int | None = None,
+        model_unit_scale: float | None = None,
     ):
         from gr00t.data.dataset.lerobot_episode_loader import LeRobotEpisodeLoader
         from gr00t.policy.gr00t_policy import Gr00tPolicy
@@ -441,6 +493,13 @@ class GrootPredictor:
         if denoising_steps is not None:
             self.policy.model.config.num_inference_timesteps = int(denoising_steps)
 
+        # Per-call model inference latency, in seconds. Project 2 runs this
+        # policy closed-loop on a UR7e, so the inference budget is a first-class
+        # number here, not an afterthought -- and it is the axis the
+        # denoising-steps knob below trades against.
+        self.denoising_steps = denoising_steps
+        self._latencies: list[float] = []
+
         self.modality_configs = self.policy.modality_configs
         self.loader = LeRobotEpisodeLoader(
             dataset_path=dataset.subset_root,
@@ -456,6 +515,24 @@ class GrootPredictor:
         }
         self._cached_episode: int | None = None
         self._cached_frame: Any = None
+        self.action_samples = int(action_samples)
+        assert self.action_samples >= 1, (
+            f"action_samples must be >= 1, got {action_samples}"
+        )
+        self.seed = seed
+        # The factor turning THIS CHECKPOINT's action unit into the reader's
+        # metres. It is a property of the dataset the checkpoint was TRAINED on,
+        # not of the one being evaluated -- those coincide for same-dataset
+        # evaluation (hence the default) and differ for transfer. Evaluating an
+        # HKBU-trained head (native millimetres) on the rig (native metres) with
+        # the rig's own 1.0 is a silent 1000x. See the note in __call__.
+        self.model_unit_scale = (
+            float(self.cfg.pose_unit_scale) if model_unit_scale is None
+            else float(model_unit_scale)
+        )
+        assert self.model_unit_scale > 0, (
+            f"model_unit_scale must be positive, got {model_unit_scale}"
+        )
 
         model_horizon = max(self.modality_configs["action"].delta_indices)
         assert model_horizon == self.cfg.horizon, (
@@ -488,10 +565,39 @@ class GrootPredictor:
             frame, sample.t, observation_configs, self.policy.embodiment_tag
         )
 
+        # The same unit factor that scales the OUTPUT (below) must scale the
+        # translational STATE on the way in, in the other direction. The
+        # checkpoint's processor normalises state with the statistics of the
+        # dataset it was trained on; feed it a rig eef_pose in metres
+        # (~0.5) against HKBU's millimetre mean (~100) and a rig pose_delta
+        # (std 2.7e-05 m) against HKBU's std (1.9 mm), and the head sees an
+        # out-of-range reference and NO motion. The first rig transfer was
+        # measured that way (22.2 mm, sign 0.37) -- closer to a vision-only
+        # zero-shot number than a fair transfer. Dividing by model_unit_scale
+        # (1/0.001 = 1000: metres -> millimetres) puts the state where the
+        # normaliser expects it. Translation components only; rotation and
+        # force are unitless here.
+        #
+        # The factor is dataset_scale / model_scale, NOT 1 / model_scale. The
+        # state here is RAW parquet (extract_step_data does not apply the
+        # reader's pose_unit_scale), so: raw * dataset_scale = metres, then
+        # metres / model_scale = the checkpoint's native unit. Same-dataset
+        # evaluation gives 0.001/0.001 = 1, a no-op; rig (1.0) -> HKBU head
+        # (0.001) gives 1000. The first version of this divided by model_scale
+        # alone, which multiplied HKBU's millimetre state by 1000 on every
+        # HKBU evaluation and produced 160,648 mm -- the third time a unit
+        # factor has been wrong in this file. Hence the assertion below, and
+        # the seed-0 60-episode regression check in the review.
+        state_factor = state_unit_factor(self.cfg.pose_unit_scale, self.model_unit_scale)
+        translational = {"eef_pose", "pose_delta"}
         observation: dict[str, Any] = {}
         for key, value in step.states.items():
+            arr = np.asarray(value, dtype=np.float32)
+            if state_factor != 1.0 and key in translational:
+                arr = arr.copy()
+                arr[..., 0:3] *= state_factor
             observation["state"] = observation.get("state", {})
-            observation["state"][key] = np.asarray(value)[None, :]
+            observation["state"][key] = arr[None, :]
         for key, value in step.images.items():
             observation["video"] = observation.get("video", {})
             observation["video"][key] = np.asarray(value)[None, :]
@@ -500,31 +606,94 @@ class GrootPredictor:
             for key in self.modality_configs["language"].modality_keys
         }
 
-        action_chunk, _ = self.policy.get_action(observation)
-        absolute = self._extract_chunk(action_chunk)
+        # Keyed on (episode, t), not a call counter, so a --max-episodes subset
+        # reproduces the full run's numbers on the chunks they share rather than
+        # merely being self-consistent. See policy.seed_sampler.
+        from .policy import seed_sampler
+
+        call_key = (int(sample.episode_index), int(sample.t))
+        start = time.perf_counter()
+        draws = []
+        for k in range(self.action_samples):
+            seed_sampler(self.seed, call_key=call_key, draw=k)
+            action_chunk, _ = self.policy.get_action(observation)
+            draws.append(self._extract_chunk(action_chunk))
+        self._latencies.append(time.perf_counter() - start)
+        absolute = A.average_pose_chunks(draws) if len(draws) > 1 else draws[0]
+
+        # Into the reader's units before differencing against its reference
+        # pose. GR00T-H trained on the raw parquet and `unapply_action` returns
+        # that same native unit, but `SonataDataset.absolute_pose` applies
+        # `pose_unit_scale` on read (hkbu.py: HKBU stays native millimetres on
+        # disk and is converted mm->m only in this repo's reader). Differencing
+        # a millimetre prediction against a metre reference silently produced a
+        # ~1000x error -- large enough to look like a diverged model rather than
+        # a unit bug, and invisible on TUM and the rig, whose scale is 1.0.
+        # Translation only; rotation is unitless (mirrors dataset.py).
+        #
+        # TRANSFER: the factor belongs to the checkpoint's TRAINING dataset, not
+        # this one. They match for same-dataset evaluation, so the default is
+        # this dataset's scale; for a cotrain head trained on HKBU and evaluated
+        # on the rig they differ.
+        #
+        # Only the DISPLACEMENT is converted, not the whole pose. `unapply_action`
+        # builds its output as (reference + delta), where the reference is this
+        # dataset's raw eef_pose and only the delta carries the checkpoint's
+        # training scale. Scaling the sum would scale the reference too -- on the
+        # rig that is a ~0.5 m base-frame offset, and multiplying it by 0.001
+        # moves the whole trajectory to a different point in space, producing
+        # ~680 mm of error that looks like catastrophic transfer failure. So
+        # recover the raw reference, convert the delta alone, and re-anchor.
+        #
+        # For same-dataset evaluation model_unit_scale == pose_unit_scale and
+        # this is algebraically identical to scaling the pose, which is why the
+        # HKBU numbers are unaffected.
+        eval_scale = float(self.cfg.pose_unit_scale)
+        if self.model_unit_scale != eval_scale:
+            absolute = absolute.copy()
+            raw_reference = sample.reference_pose[:3] / eval_scale
+            delta = absolute[:, 0:3] - raw_reference
+            absolute[:, 0:3] = (
+                sample.reference_pose[:3] + delta * self.model_unit_scale
+            )
+        elif eval_scale != 1.0:
+            absolute = absolute.copy()
+            absolute[:, 0:3] *= eval_scale
+
         return A.relative_to(sample.reference_pose, absolute)
 
+    def latency_summary(self) -> dict[str, Any]:
+        """Model inference latency over the run, in milliseconds.
+
+        The get_action call only -- observation construction and the conversion
+        back to reference-relative are excluded, because it is the model forward
+        that Project 2's control loop has to fit inside its cycle time. Reported
+        with the denoising-step count it was measured at, since that is the knob
+        that moves it.
+        """
+        if not self._latencies:
+            return {"n": 0}
+        ms = np.asarray(self._latencies) * 1000.0
+        return {
+            "n": int(ms.size),
+            "denoising_steps": self.denoising_steps,
+            "action_samples": self.action_samples,
+            "seed": self.seed,
+            "model_unit_scale": self.model_unit_scale,
+            "mean_ms": float(ms.mean()),
+            "median_ms": float(np.median(ms)),
+            "p95_ms": float(np.percentile(ms, 95)),
+            "max_ms": float(ms.max()),
+        }
+
     def _extract_chunk(self, action_chunk: dict[str, Any]) -> np.ndarray:
-        """(H, 6) absolute xyz+Euler poses, or a loud failure."""
+        """(H, 6) absolute xyz+Euler poses, or a loud failure.
+
+        Delegates to `policy.extract_action_chunk`, the same decoder the
+        standalone `GrootHPolicy` uses, so offline evaluation and live inference
+        cannot drift apart in how they read the model's output.
+        """
+        from .policy import extract_action_chunk
+
         key = self.modality_configs["action"].modality_keys[0]
-        raw = action_chunk.get(key)
-        assert raw is not None, (
-            f"policy returned keys {sorted(action_chunk)}, expected {key!r}"
-        )
-        arr = np.asarray(raw, dtype=np.float64)
-        if arr.ndim == 3 and arr.shape[0] == 1:
-            arr = arr[0]
-        assert arr.ndim == 2 and arr.shape[0] == self.cfg.horizon, (
-            f"policy returned {arr.shape}, expected ({self.cfg.horizon}, 6)"
-        )
-        if arr.shape[1] == A.POSE_DIM:
-            return arr
-        if arr.shape[1] == A.POSE_DIM_QUAT:
-            return A.quat_pose_to_euler_pose(arr)
-        raise AssertionError(
-            f"policy returned {arr.shape[1]} action dimensions. Expected "
-            f"{A.POSE_DIM} (xyz+euler, SonATA's own layout) or "
-            f"{A.POSE_DIM_QUAT} (xyz+quat). A width of 9 would mean the "
-            f"REL_XYZ_ROT6D output was not converted back to absolute -- check "
-            f"the ActionConfig on the registered embodiment."
-        )
+        return extract_action_chunk(action_chunk, key, self.cfg.horizon)

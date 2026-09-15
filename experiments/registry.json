@@ -1,0 +1,13 @@
+{
+  "experiments": [
+    {
+      "name": "baseline_existing",
+      "kind": "baseline",
+      "status": "executed",
+      "role": "baseline",
+      "gpu_required": true,
+      "run_dir": "runs/eval/checkpoint-17000-all",
+      "description": "Current fine-tuned checkpoint (step 17000, all phantoms), vision-only, horizon 50. Control for every experiment."
+    }
+  ]
+}

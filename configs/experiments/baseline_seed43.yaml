@@ -1,0 +1,8 @@
+_meta:
+  base: configs/train.yaml
+  gpu: true
+  changes: train.seed 42 -> 43
+  rationale: Establish run-to-run noise floor so small ablation deltas can be judged.
+    Eval on val.
+train:
+  seed: 43

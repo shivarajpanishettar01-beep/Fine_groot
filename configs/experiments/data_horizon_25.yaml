@@ -1,0 +1,11 @@
+_meta:
+  base: configs/dataset.yaml + configs/embodiment.yaml
+  gpu: true
+  changes: horizon 50 -> 25 (data horizon; model still runs internal 50 w/ action_mask)
+  note: Regenerate temporal_stats.json (--force-stats). Same memory as horizon 50.
+  rationale: Does supervising only the near horizon help? Eval horizon must match
+    for a fair table.
+dataset:
+  horizon: 25
+embodiment:
+  action_horizon: 25

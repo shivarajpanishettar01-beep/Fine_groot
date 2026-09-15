@@ -48,6 +48,8 @@ robot base frame, so it is not recoverable from vision.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 from scipy.spatial.transform import Rotation
 
@@ -279,6 +281,36 @@ def _check_relative(relative: np.ndarray, name: str = "relative") -> np.ndarray:
             f"6D rotation -- got {relative.shape}"
         )
     return relative
+
+
+def average_pose_chunks(chunks: np.ndarray | Sequence[np.ndarray]) -> np.ndarray:
+    """(K, H, 6) draws of one chunk -> (H, 6), averaged per step.
+
+    For averaging repeated samples from the diffusion policy. Translation is a
+    plain mean; rotation is NOT. Euler angles are not a vector space -- the mean
+    of 179 deg and -179 deg is 0 deg, pointing the opposite way, and no amount of
+    unwrapping fixes it in three axes at once. So rotations go through
+    `Rotation.mean`, which takes the proper mean on SO(3) and hands back a valid
+    rotation.
+
+    Why average at all: the sampler's residual noise is what makes the first
+    chunk step (~3.3 mm on HKBU) worse than predicting no motion, because true
+    step-1 travel is smaller than one unit of that noise. Noise falls as
+    sqrt(K); the trajectory does not.
+    """
+    arr = np.asarray(chunks, dtype=np.float64)
+    assert arr.ndim == 3 and arr.shape[-1] == POSE_DIM, (
+        f"expected (K, H, {POSE_DIM}) pose chunks, got {arr.shape}"
+    )
+    if arr.shape[0] == 1:
+        return arr[0].copy()
+
+    out = np.empty(arr.shape[1:], dtype=np.float64)
+    out[:, :3] = arr[:, :, :3].mean(axis=0)
+    for step in range(arr.shape[1]):
+        rot = Rotation.from_euler(EULER_SEQ, arr[:, step, 3:6])
+        out[step, 3:6] = rot.mean().as_euler(EULER_SEQ)
+    return out
 
 
 # --------------------------------------------------------------------------

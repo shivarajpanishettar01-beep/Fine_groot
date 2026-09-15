@@ -329,3 +329,14 @@ def test_compare_is_relative_to_reference(rng):
     # The reference row divides by itself.
     line = [ln for ln in text.splitlines() if ln.startswith("copy_last")][0]
     assert "1.000" in line
+
+
+
+def test_state_unit_factor_is_identity_for_same_dataset_and_1000_for_rig_to_hkbu():
+    """The third unit bug: 1/model_scale multiplied HKBU state by 1000 on HKBU."""
+    from sonata_groot.evaluate import state_unit_factor
+
+    assert state_unit_factor(0.001, 0.001) == 1.0     # HKBU head on HKBU data
+    assert state_unit_factor(1.0, 1.0) == 1.0         # TUM/rig head on its own data
+    assert state_unit_factor(1.0, 0.001) == 1000.0    # rig metres -> HKBU-mm head
+    assert abs(state_unit_factor(0.001, 1.0) - 0.001) < 1e-12   # HKBU mm -> metric head

@@ -1,0 +1,16 @@
+{
+  "native_representation": "REL_XYZ_ROT6D",
+  "native_dim": 9,
+  "horizon": 50,
+  "horizon_seconds": 1.6666666666666667,
+  "predicts": "t+1 .. t+H relative to the reference pose at t",
+  "post_processing": "StateActionProcessor.unapply_action denormalises and converts back to absolute (H, 6) xyz+Euler",
+  "output_representation": "absolute xyz + extrinsic-xyz Euler",
+  "output_dim": 6,
+  "translation_units": "metres",
+  "rotation_units": "radians",
+  "translation_unit_enforcement": "GrootHPolicy.predict() applies pose_unit_scale (1.0 for a TUM- or rig-trained checkpoint, 0.001 for HKBU). Check GrootHPolicy.contract()['pose_unit_scale'] before commanding hardware.",
+  "coordinate_frame": "robot base frame",
+  "normalization": "temporal z-score (per-timestep), clipped to [-5, 5]; stats in meta/temporal_stats.json (horizon-dependent).",
+  "project2_adapter": "convert the absolute (H, 6) chunk into UR7e commands."
+}

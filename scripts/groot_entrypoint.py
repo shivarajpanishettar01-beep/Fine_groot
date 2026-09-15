@@ -245,6 +245,66 @@ def mode_train(args) -> int:
         record = us_augment.install(us_augment.config_from_dict(json.loads(raw)))
         logging.info("ultrasound augmentation: %s", record)
 
+    # Per-axis loss decomposition, passed the same way and for the same reason.
+    # Also must run BEFORE `run()`: it patches the action head's forward and the
+    # trainer's compute_loss, and both are bound when the trainer is built
+    # inside. At the default weights it only adds log lines -- the scalar handed
+    # to the optimiser is the original tensor, returned untouched.
+    raw_axes = os.environ.get("SONATA_LOSS_AXES")
+    if raw_axes:
+        import json
+
+        from sonata_groot import loss_axes
+
+        record = loss_axes.install(loss_axes.config_from_dict(json.loads(raw_axes)))
+        logging.info("per-axis loss: %s", record)
+
+    # Per-stage action normalisation. Must run BEFORE `run()`: it patches
+    # StateActionProcessor, which the data pipeline instantiates inside.
+    raw_norm = os.environ.get("SONATA_STAGE_NORM")
+    if raw_norm:
+        import json
+
+        from sonata_groot import normalize as _nz
+
+        spec = json.loads(raw_norm)
+        record = _nz.install_per_stage(
+            _nz.StagedTemporalStats.load(spec["stats"]),
+            force_key=spec.get("force_key", "force_torque"),
+        )
+        logging.info("per-stage normalisation: %s", record)
+
+    # Checkpoint mirroring. Installed before `run()` because it patches the
+    # trainer's __init__ to add an on_save callback.
+    raw_mirror = os.environ.get("SONATA_CHECKPOINT_MIRROR")
+    if raw_mirror:
+        import json
+
+        from sonata_groot import checkpoint_mirror
+
+        record = checkpoint_mirror.install(
+            checkpoint_mirror.config_from_dict(json.loads(raw_mirror))
+        )
+        logging.info("checkpoint mirror: %s", record)
+
+    # Transform audit, LAST of the pre-run steps: it resolves the pipeline that
+    # will actually be built, so every patch that modifies it (us_augment) must
+    # already be installed or the audit describes something else.
+    raw_audit = os.environ.get("SONATA_TRANSFORM_AUDIT")
+    if raw_audit:
+        import json
+
+        from sonata_groot import us_augment as _usa
+
+        spec = json.loads(raw_audit)
+        forbid = spec.get("forbid")
+        record = _usa.audit_transforms(
+            expected_count=spec.get("expected_count"),
+            **({"forbid": tuple(forbid)} if forbid is not None else {}),
+        )
+        logging.info("transform audit: %d train transforms resolved",
+                     record["n_train"])
+
     run(config)
     return 0
 

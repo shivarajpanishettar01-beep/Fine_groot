@@ -364,3 +364,322 @@ def iter_chunks(dataset: Any, split: str = "train", **kwargs: Any) -> Iterator[n
     """Target chunks from a dataset split, for callers that want the raw stream."""
     for sample in dataset.iter_samples(split=split, **kwargs):
         yield sample.target
+
+
+# --------------------------------------------------------------------------
+# Per-stage statistics
+# --------------------------------------------------------------------------
+
+CONTACT_FORCE_N = 3.0
+"""Contact threshold for choosing which statistics apply, in newtons.
+
+Measured on `rig_force_18hz_v2` train, not assumed. Sweeping the threshold and
+comparing mean |dz| either side of it, the separation between "parked on the
+surface" and "in transit along z" peaks here:
+
+    2.0 N  18.7x      3.0 N  20.0x  <-      4.0 N  11.1x      5.0 N  4.7x
+
+5 N is the median of the whole force distribution (train median 5.577 N), so it
+splits the data roughly in half rather than at a physical boundary. The
+ForceU-VLA paper's 5 N is the *initialisation* of a learnable threshold on human
+soft tissue, and it states the contact band as 3-8 N; 3 N sits inside that and is
+what this rig's phantoms actually show.
+
+`metrics.CONTACT_FORCE_N` is 1.5 N and is a different constant for a different
+job: it labels analysis phases on TUM, whose contact force median is 6.18 N.
+Do not unify them without re-measuring on both.
+"""
+
+STAGES = ("non_contact", "contact")
+"""Binary by design. `metrics.PHASES` splits contact further into onset /
+sweeping / holding, which is right for reporting and wrong here: `holding` has
+179 chunks on some splits, and statistics fitted on 179 chunks are noise
+presented as precision. Two stages is what the data supports."""
+
+MIN_CHUNKS_PER_STAGE = 200
+"""Below this a stage falls back to the marginal, loudly.
+
+A std fitted on a handful of chunks is small for the wrong reason, and dividing
+by it inflates whatever it is applied to. Falling back costs the resolution this
+module exists to recover; fitting anyway costs correctness."""
+
+
+def stage_labels(force_n: np.ndarray, threshold: float = CONTACT_FORCE_N) -> np.ndarray:
+    """Force magnitude -> one label per chunk. The selector, at fit and at run.
+
+    The same function must decide the stage when fitting and when normalising a
+    live observation, or the statistics applied at inference are not the ones
+    the model was trained under. That is why this is a module-level function and
+    not an inline comparison in two places.
+    """
+    f = np.asarray(force_n, dtype=np.float64).ravel()
+    assert np.all(np.isfinite(f)), "force contains NaN or inf"
+    return np.where(f >= float(threshold), "contact", "non_contact").astype("U16")
+
+
+def force_magnitude(force_torque: np.ndarray) -> float:
+    """|F| from a 6-D wrench, ignoring torque. Scalar, for one observation."""
+    ft = np.asarray(force_torque, dtype=np.float64).reshape(-1)
+    assert ft.size >= 3, f"expected at least 3 force components, got {ft.size}"
+    return float(np.linalg.norm(ft[:3]))
+
+
+@dataclass
+class StagedTemporalStats:
+    """One `TemporalStats` per contact stage, plus the marginal it replaces.
+
+    Why per stage
+    -------------
+    The marginal z-score is fitted across every chunk at once, and on this rig
+    the two contact regimes have spreads that differ by 8x: mean per-step z std
+    is 1.01 mm in contact and 8.18 mm out of it. One set of statistics has to
+    sit between them, and 2.36 mm is a bad answer for both. Measured on
+    `rig_force_18hz_v2` train (14,531 chunks, H=16):
+
+        marginal fit      std of normalised z     clipped at +/-5
+          contact                 0.42                 0.09%
+          non-contact             3.49                11.22%
+
+        per-stage fit
+          contact                 1.00                 0.12%
+          non-contact             1.00                 0.16%
+
+    Two things to read there. The contact regime -- 93.9% of chunks -- occupies
+    under half the output range it should, which is the resolution loss. And
+    **11.2% of non-contact chunks are clipped**, against 0.000% for x and for y:
+    truncation is a z-only phenomenon, and it is not a rare tail.
+
+    On widening the clip
+    --------------------
+    Fitting per stage removes the need. The clip rate falls to 0.16% at worst,
+    so [-5, 5] stops binding once the statistics match the regime. Widening it
+    *as well* would be treating the symptom after the cause is gone, and it
+    would weaken the guard against the tracking glitches the clip is there for.
+    Measure before reaching for it.
+
+    Fallback
+    --------
+    A stage with fewer than `MIN_CHUNKS_PER_STAGE` chunks gets the marginal,
+    recorded in `fallbacks` so a run cannot quietly claim a decomposition it did
+    not have.
+    """
+
+    per_stage: dict[str, TemporalStats]
+    marginal: TemporalStats
+    contact_force_n: float = CONTACT_FORCE_N
+    fallbacks: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        assert set(self.per_stage) == set(STAGES), (
+            f"expected statistics for {STAGES}, got {sorted(self.per_stage)}"
+        )
+        for name, st in self.per_stage.items():
+            assert st.mean.shape == self.marginal.mean.shape, (
+                f"{name} statistics are {st.mean.shape}, marginal is "
+                f"{self.marginal.mean.shape} -- they must be interchangeable"
+            )
+
+    def stats_for_force(self, force_n: float) -> TemporalStats:
+        """Pick the statistics for one observation's measured force."""
+        stage = "contact" if float(force_n) >= self.contact_force_n else "non_contact"
+        return self.per_stage[stage]
+
+    def report(self) -> dict[str, Any]:
+        """What the split bought, per stage and per axis. Goes in the run log."""
+        out: dict[str, Any] = {
+            "contact_force_n": float(self.contact_force_n),
+            "fallbacks": list(self.fallbacks),
+            "marginal": {"n_samples": self.marginal.n_samples,
+                         "fitted_on": self.marginal.fitted_on},
+            "per_stage": {},
+        }
+        for name, st in self.per_stage.items():
+            out["per_stage"][name] = {
+                "n_samples": int(st.n_samples),
+                "is_fallback": name in self.fallbacks,
+                "mean_std_mm": [float(v) for v in st.std.mean(axis=0)[:3] * 1000.0],
+                "ratio_to_marginal": [
+                    float(v) for v in
+                    (st.std.mean(axis=0)[:3] / self.marginal.std.mean(axis=0)[:3])
+                ],
+            }
+        return out
+
+    # -- persistence ------------------------------------------------------
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "contact_force_n": float(self.contact_force_n),
+            "fallbacks": list(self.fallbacks),
+            "marginal": self.marginal.to_dict(),
+            "per_stage": {k: v.to_dict() for k, v in self.per_stage.items()},
+        }
+
+    def save(self, path: str | Path) -> Path:
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.to_dict(), indent=2))
+        logger.info("wrote per-stage statistics to %s", path)
+        return path
+
+    @classmethod
+    def load(cls, path: str | Path) -> "StagedTemporalStats":
+        d = json.loads(Path(path).read_text())
+        return cls(
+            per_stage={k: _stats_from_dict(v) for k, v in d["per_stage"].items()},
+            marginal=_stats_from_dict(d["marginal"]),
+            contact_force_n=float(d.get("contact_force_n", CONTACT_FORCE_N)),
+            fallbacks=tuple(d.get("fallbacks", ())),
+        )
+
+
+def _stats_from_dict(d: dict[str, Any]) -> TemporalStats:
+    return TemporalStats(
+        mean=np.asarray(d["mean"], dtype=np.float64),
+        std=np.asarray(d["std"], dtype=np.float64),
+        n_samples=int(d["n_samples"]),
+        clip=float(d.get("clip", CLIP)),
+        fitted_on=str(d.get("fitted_on", "")),
+        horizon_seconds=float(d.get("horizon_seconds", 0.0)),
+    )
+
+
+def fit_per_stage(
+    chunks: np.ndarray,
+    force_n: np.ndarray,
+    horizon: int = A.DEFAULT_HORIZON,
+    n_dims: int = A.RELATIVE_DIM,
+    *,
+    contact_force_n: float = CONTACT_FORCE_N,
+    fitted_on: str = "",
+    min_chunks: int = MIN_CHUNKS_PER_STAGE,
+) -> StagedTemporalStats:
+    """Fit one set of statistics per contact stage, and the marginal alongside.
+
+    `force_n` is the measured force magnitude at each chunk's REFERENCE step,
+    one per chunk -- the same instant the policy would read at inference. Using
+    a force from inside the chunk would label a chunk by a contact state that
+    has not happened yet when the action is chosen.
+
+    The marginal is always fitted too: it is the fallback for a thin stage, and
+    it is the control a per-stage run has to be compared against.
+    """
+    C = np.asarray(chunks, dtype=np.float64)
+    assert C.ndim == 3, f"expected (N, horizon, n_dims) chunks, got {C.shape}"
+    assert C.shape[1:] == (horizon, n_dims), (
+        f"chunks are {C.shape[1:]}, expected ({horizon}, {n_dims})"
+    )
+    labels = stage_labels(force_n, contact_force_n)
+    assert labels.size == C.shape[0], (
+        f"{labels.size} force readings for {C.shape[0]} chunks -- one per chunk, "
+        f"taken at its reference step"
+    )
+
+    marginal = fit(C, horizon, n_dims, fitted_on=fitted_on)
+    per_stage: dict[str, TemporalStats] = {}
+    fallbacks: list[str] = []
+    for stage in STAGES:
+        m = labels == stage
+        if int(m.sum()) < min_chunks:
+            logger.warning(
+                "stage %r has %d chunks (< %d): falling back to the marginal. "
+                "The per-stage split is NOT active for this stage.",
+                stage, int(m.sum()), min_chunks,
+            )
+            per_stage[stage] = marginal
+            fallbacks.append(stage)
+            continue
+        per_stage[stage] = fit(
+            C[m], horizon, n_dims, fitted_on=f"{fitted_on} [{stage}]".strip()
+        )
+    return StagedTemporalStats(
+        per_stage=per_stage, marginal=marginal,
+        contact_force_n=float(contact_force_n), fallbacks=tuple(fallbacks),
+    )
+
+
+# --------------------------------------------------------------------------
+# Applying per-stage statistics inside GR00T-H
+# --------------------------------------------------------------------------
+
+_INSTALL_WARNED: set[str] = set()
+
+
+def install_per_stage(
+    staged: "StagedTemporalStats | None",
+    *,
+    force_key: str = "force_torque",
+) -> dict[str, Any]:
+    """Make GR00T-H select statistics by measured contact. Call before `run()`.
+
+    Where the hook goes
+    -------------------
+    `StateActionProcessor.apply_action` and `.unapply_action` are the only two
+    places action statistics are read (`state_action_processor.py:795, 880`),
+    and both already receive the `state` dict -- which carries `force_torque`
+    for every embodiment that declares it. So the stage can be decided from the
+    measured wrench at the reference step without adding a column to the
+    parquet, and **the same force the policy reads at inference decides it at
+    training time**. That symmetry is the whole point: statistics chosen by one
+    rule at fit time and another at run time are worse than no split at all.
+
+    Only the first three columns are touched. GR00T-H normalises xyz and passes
+    rot6d through unchanged for XYZ_ROT6D actions (same file, "rot6d is already
+    bounded"), which is why `meta/temporal_stats.json` is `(horizon, 3)` and not
+    `(horizon, 9)`. Rotation is outside this module's remit either way.
+
+    Failure behaviour is to fall back to the marginal and say so, once per
+    embodiment. A missing force channel must not silently normalise the contact
+    regime with non-contact statistics -- that is worse than the marginal it
+    replaced, because it is wrong in a direction nobody is looking.
+    """
+    if staged is None:
+        return {"installed": False}
+
+    from gr00t.data.state_action.state_action_processor import StateActionProcessor
+
+    original_apply = StateActionProcessor.apply_action
+    if getattr(original_apply, "_sonata_per_stage_patched", False):
+        return {"installed": True, "already": True, "report": staged.report()}
+    original_unapply = StateActionProcessor.unapply_action
+
+    def _params_for(state: dict | None, tag: str) -> dict[str, np.ndarray] | None:
+        if state is None or force_key not in state:
+            if tag not in _INSTALL_WARNED:
+                _INSTALL_WARNED.add(tag)
+                logger.warning(
+                    "embodiment %r has no %r in its state: per-stage statistics "
+                    "cannot be selected and the MARGINAL is used throughout. Add "
+                    "%r to the embodiment's state keys or expect no benefit.",
+                    tag, force_key, force_key,
+                )
+            return None
+        st = staged.stats_for_force(force_magnitude(state[force_key]))
+        return {"mean": st.mean[:, :3].copy(), "std": st.std[:, :3].copy()}
+
+    def _wrap(original):
+        def patched(self, action, embodiment_tag, state=None):
+            params = _params_for(state, embodiment_tag)
+            if params is None:
+                return original(self, action, embodiment_tag, state)
+            groups = self.norm_params.get(embodiment_tag, {}).get("action", {})
+            saved = {k: groups[k] for k in groups}
+            try:
+                for k in groups:
+                    groups[k] = params
+                return original(self, action, embodiment_tag, state)
+            finally:
+                for k, v in saved.items():
+                    groups[k] = v
+        patched._sonata_per_stage_patched = True   # type: ignore[attr-defined]
+        return patched
+
+    StateActionProcessor.apply_action = _wrap(original_apply)
+    StateActionProcessor.unapply_action = _wrap(original_unapply)
+    return {
+        "installed": True,
+        "report": staged.report(),
+        "force_key": force_key,
+        "patched": ["StateActionProcessor.apply_action",
+                    "StateActionProcessor.unapply_action"],
+    }

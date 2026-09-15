@@ -347,3 +347,42 @@ def test_roundtrip_on_real_episodes(dataset_root):
         assert angles.max() < 1.0
 
     print(f"{n_with_wrap}/{len(episodes)} episodes contained an Euler wraparound")
+
+
+def test_average_pose_chunks_means_translation_and_is_identity_for_one_draw():
+    chunks = np.stack([
+        np.tile(np.array([1.0, 2.0, 3.0, 0.0, 0.0, 0.0]), (4, 1)),
+        np.tile(np.array([3.0, 4.0, 5.0, 0.0, 0.0, 0.0]), (4, 1)),
+    ])
+    out = A.average_pose_chunks(chunks)
+    assert out.shape == (4, 6)
+    np.testing.assert_allclose(out[:, :3], np.tile([2.0, 3.0, 4.0], (4, 1)))
+    # A single draw must come back untouched, not routed through SO(3).
+    one = np.tile(np.array([1.0, 2.0, 3.0, 0.4, -0.2, 0.1]), (4, 1))
+    np.testing.assert_allclose(A.average_pose_chunks(one[None]), one)
+
+
+def test_average_pose_chunks_handles_the_euler_wraparound():
+    """The reason rotation is not a plain mean.
+
+    Two yaws either side of the +/-pi seam are 2 degrees apart. Averaging the
+    angles arithmetically gives 0 -- pointing the opposite way. The SO(3) mean
+    must land near the seam instead.
+    """
+    near_pi = np.pi - np.deg2rad(1)
+    a = np.array([[0.0, 0.0, 0.0, 0.0, 0.0, near_pi]])
+    b = np.array([[0.0, 0.0, 0.0, 0.0, 0.0, -near_pi]])
+    out = A.average_pose_chunks(np.stack([a, b]))
+    assert abs(abs(out[0, 5]) - np.pi) < np.deg2rad(2), (
+        f"expected a yaw near +/-pi, got {np.rad2deg(out[0, 5]):.1f} deg -- "
+        f"this is the arithmetic-mean bug"
+    )
+
+
+def test_average_pose_chunks_rejects_wrong_shape():
+    import pytest
+
+    with pytest.raises(AssertionError):
+        A.average_pose_chunks(np.zeros((2, 4, 9)))       # relative, not pose
+    with pytest.raises(AssertionError):
+        A.average_pose_chunks(np.zeros((4, 6)))          # missing the K axis

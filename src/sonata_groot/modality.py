@@ -67,6 +67,58 @@ SONATA_ACTION_GROUPS: dict[str, dict[str, Any]] = {
     "eef_pose": {"start": 0, "end": 6},
 }
 
+# HKBU (OpenH Ultravision). Unlike SonATA, the current pose is genuine and lives
+# in `observation.state` (xyz + quaternion, 7 wide), while `action` holds the
+# absolute next-frame pose (action[t] == state[t+1]). So there is NO state leak:
+# state.eef_pose points at observation.state, action.eef_pose at `action`. Both
+# are 7-wide because the rotation is a quaternion (the embodiment's ActionConfig
+# is registered with input/reference rotation format "quat"). No joint_angles,
+# no force_torque -- HKBU ships neither.
+HKBU_STATE_GROUPS: dict[str, dict[str, Any]] = {
+    "eef_pose": {"start": 0, "end": 7, "original_key": "observation.state"},
+}
+
+HKBU_ACTION_GROUPS: dict[str, dict[str, Any]] = {
+    "eef_pose": {"start": 0, "end": 7},
+}
+
+# HKBU with derived proprioception. `pose_delta` is the per-step probe motion
+# written by derived_state.add_state_delta -- past motion only, so it cannot see
+# the action target, but it is the momentum signal `copy_last` exploits, which
+# is why enabling it also promotes copy_last from a privileged baseline to an
+# equal-footing one. `eef_pose` stays a pass-through (REL reference, never
+# embedded), so no per-key dropout is needed to keep it out of the model.
+HKBU_STATE_GROUPS_WITH_DELTA: dict[str, dict[str, Any]] = {
+    **HKBU_STATE_GROUPS,
+    "pose_delta": {"start": 0, "end": 6, "original_key": "observation.state_delta"},
+}
+
+# SonATA with derived proprioception, for when add_state_delta has been run on
+# it too. force_torque is already a real column there; joint_angles is
+# deliberately NOT embedded (seven joint angles determine the end-effector pose
+# through forward kinematics, which reintroduces the leak).
+SONATA_STATE_GROUPS_WITH_DELTA: dict[str, dict[str, Any]] = {
+    **SONATA_STATE_GROUPS,
+    "pose_delta": {"start": 0, "end": 6, "original_key": "observation.state_delta"},
+}
+
+# The UR rig (rig.py). Its `observation.state` is a 7-vector TCP pose, not joint
+# angles -- the rig publishes no joint states at all -- so the SonATA defaults do
+# not apply. `force_torque` is a real measured column here (the bags' tcp_wrench),
+# unlike HKBU which has none. Kept as a named constant so a rebuilt rig dataset
+# reproduces the layout `configs/profiles/rig18` was trained under, instead of
+# depending on a hand-edited file.
+RIG_STATE_GROUPS: dict[str, dict[str, Any]] = {
+    "eef_pose": {"start": 0, "end": 7, "original_key": "observation.state"},
+    "pose_delta": {"start": 0, "end": 6, "original_key": "observation.state_delta"},
+    "force_torque": {"start": 0, "end": 6,
+                     "original_key": "observation.meta.force_torque"},
+}
+
+RIG_ACTION_GROUPS: dict[str, dict[str, Any]] = {
+    "eef_pose": {"start": 0, "end": 7},
+}
+
 # Only these reach the model, and only via episodes.jsonl.
 SUPPORTED_LANGUAGE_KEYS = ("task", "sub_task")
 
@@ -82,8 +134,14 @@ def build_modality_json(
     streams: Sequence[str] = ("tpv_camera", "wrist_camera", "ultrasound"),
     *,
     include_annotation_group: bool = False,
+    state_groups: dict[str, dict[str, Any]] | None = None,
+    action_groups: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """The modality.json contents for SonATA.
+    """The modality.json contents.
+
+    Defaults to SonATA's mapping. Pass `state_groups`/`action_groups`
+    (e.g. `HKBU_STATE_GROUPS`/`HKBU_ACTION_GROUPS`) for another dataset whose
+    columns or widths differ.
 
     Args:
         streams: short stream names. Each maps to `observation.images.<name>`,
@@ -97,8 +155,8 @@ def build_modality_json(
         "video": {
             name: {"original_key": f"{VIDEO_KEY_PREFIX}{name}"} for name in streams
         },
-        "state": dict(SONATA_STATE_GROUPS),
-        "action": dict(SONATA_ACTION_GROUPS),
+        "state": dict(state_groups if state_groups is not None else SONATA_STATE_GROUPS),
+        "action": dict(action_groups if action_groups is not None else SONATA_ACTION_GROUPS),
     }
     if include_annotation_group:
         doc["annotation"] = dict(ANNOTATION_GROUPS)
@@ -116,6 +174,8 @@ def write_modality_json(
     *,
     include_annotation_group: bool = False,
     overwrite: bool = False,
+    state_groups: dict[str, dict[str, Any]] | None = None,
+    action_groups: dict[str, dict[str, Any]] | None = None,
 ) -> Path:
     """Write `<dataset_root>/meta/modality.json`.
 
@@ -128,9 +188,11 @@ def write_modality_json(
     assert meta.exists(), f"no meta/ directory under {dataset_root}"
 
     path = meta / "modality.json"
+    kw = dict(include_annotation_group=include_annotation_group,
+              state_groups=state_groups, action_groups=action_groups)
     if path.exists() and not overwrite:
         existing = json.loads(path.read_text())
-        new = build_modality_json(streams, include_annotation_group=include_annotation_group)
+        new = build_modality_json(streams, **kw)
         if existing == new:
             logger.info("modality.json already matches, leaving it alone")
             return path
@@ -140,7 +202,7 @@ def write_modality_json(
             + _diff(existing, new)
         )
 
-    doc = build_modality_json(streams, include_annotation_group=include_annotation_group)
+    doc = build_modality_json(streams, **kw)
     path.write_text(json.dumps(doc, indent=2) + "\n")
     logger.info("wrote %s", path)
     return path

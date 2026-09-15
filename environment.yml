@@ -31,6 +31,9 @@ channels:
 
 dependencies:
   - python=3.10
+  # LaTeX engine for paper/. Added 2026-09-12 so this file matches the
+  # env; `make -C paper` needs it. Nothing in src/ or scripts/ imports it.
+  - tectonic
 
   # ffmpeg + ffprobe. Required, not optional: SonATA video is AV1 and several
   # OpenCV builds decode it to an empty array without raising. Everything in
@@ -47,6 +50,7 @@ dependencies:
   - matplotlib=3.10.1
 
   - pyyaml
+  - pillow>=10.0            # PNG decode for the rig's ultrasound frames
   - tqdm
   - jsonlines=4.0.0
 
@@ -58,3 +62,4 @@ dependencies:
       # Pure-python, no CUDA implications.
       - huggingface_hub>=0.26
       - tyro==0.9.17
+      - rosbags>=0.9.16     # pure-Python rosbag2 reader; no ROS install needed

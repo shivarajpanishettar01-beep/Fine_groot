@@ -1,0 +1,164 @@
+{
+  "_note": "Project-1 era experiment PLANS, removed from registry.json on 2026-09-11 because none was ever executed and all of them target the three-camera SonATA setup (horizon 50, tpv/wrist streams) that the current ultrasound-only rig work does not use. Kept because this repo has no git history to recover them from. Their justifications and the two that need GR00T-H source support (horizon_weighted_loss, temporal_context) are written up in ERROR_REDUCTION_REPORT.md section 3. Override configs remain in configs/experiments/.",
+  "archived_utc": "2026-09-11T18:06:45+00:00",
+  "experiments": [
+    {
+      "name": "longer_training_30k",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/longer_training_30k.yaml",
+      "command": "# set max_steps=30000 in configs/train.yaml; python scripts/run_train.py --output-dir runs/train-longer_training_30k",
+      "description": "Training duration 30000 steps (vs 20000)."
+    },
+    {
+      "name": "longer_training_40k",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/longer_training_40k.yaml",
+      "command": "# set max_steps=40000 in configs/train.yaml; python scripts/run_train.py --output-dir runs/train-longer_training_40k",
+      "description": "Training duration 40000 steps (vs 20000)."
+    },
+    {
+      "name": "longer_training_60k",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/longer_training_60k.yaml",
+      "command": "# set max_steps=60000 in configs/train.yaml; python scripts/run_train.py --output-dir runs/train-longer_training_60k",
+      "description": "Training duration 60000 steps (vs 20000)."
+    },
+    {
+      "name": "modality_tpv",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/modality_tpv.yaml",
+      "command": "# set streams=['tpv_camera'] in dataset.yaml AND embodiment.yaml; python scripts/run_train.py --output-dir runs/train-modality_tpv",
+      "description": "Modality ablation: tpv_camera only."
+    },
+    {
+      "name": "modality_wrist",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/modality_wrist.yaml",
+      "command": "# set streams=['wrist_camera'] in dataset.yaml AND embodiment.yaml; python scripts/run_train.py --output-dir runs/train-modality_wrist",
+      "description": "Modality ablation: wrist_camera only."
+    },
+    {
+      "name": "modality_us",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/modality_us.yaml",
+      "command": "# set streams=['ultrasound'] in dataset.yaml AND embodiment.yaml; python scripts/run_train.py --output-dir runs/train-modality_us",
+      "description": "Modality ablation: ultrasound only."
+    },
+    {
+      "name": "modality_tpv_wrist",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/modality_tpv_wrist.yaml",
+      "command": "# set streams=['tpv_camera', 'wrist_camera'] in dataset.yaml AND embodiment.yaml; python scripts/run_train.py --output-dir runs/train-modality_tpv_wrist",
+      "description": "Modality ablation: tpv_camera+wrist_camera only."
+    },
+    {
+      "name": "modality_tpv_us",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/modality_tpv_us.yaml",
+      "command": "# set streams=['tpv_camera', 'ultrasound'] in dataset.yaml AND embodiment.yaml; python scripts/run_train.py --output-dir runs/train-modality_tpv_us",
+      "description": "Modality ablation: tpv_camera+ultrasound only."
+    },
+    {
+      "name": "modality_wrist_us",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/modality_wrist_us.yaml",
+      "command": "# set streams=['wrist_camera', 'ultrasound'] in dataset.yaml AND embodiment.yaml; python scripts/run_train.py --output-dir runs/train-modality_wrist_us",
+      "description": "Modality ablation: wrist_camera+ultrasound only."
+    },
+    {
+      "name": "hparams_lr1e-4",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/hparams_lr1e-4.yaml",
+      "command": "# set learning_rate=1e-4 in configs/train.yaml; python scripts/run_train.py --output-dir runs/train-hparams_lr1e-4",
+      "description": "Hyperparameter sweep: learning rate 1e-4 (vs 3e-5)."
+    },
+    {
+      "name": "data_horizon_25",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/data_horizon_25.yaml",
+      "command": "# set horizon=25 (dataset.yaml) & action_horizon=25 (embodiment.yaml); python scripts/run_train.py --force-stats --output-dir runs/train-data_horizon_25",
+      "description": "Shorter data horizon (25) via pad+action_mask."
+    },
+    {
+      "name": "horizon_weighted_loss",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "requires_verification": "a per-horizon-step loss weighting hook in GR00T-H's diffusion objective (config does not expose one; action_mask only zeroes padded steps, it does not reweight real steps)",
+      "description": "Exp 2: emphasise long-horizon steps in the loss. Justified by 24.5x error growth but needs a GR00T-H source change."
+    },
+    {
+      "name": "temporal_context",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "requires_verification": "that GR00T-H accepts multi-frame video observation delta_indices (e.g. [-2,-1,0]) matching the checkpoint's expected input",
+      "description": "Exp 4: short temporal observation context vs single frame. Feasibility unconfirmed here."
+    },
+    {
+      "name": "baseline_seed43",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/baseline_seed43.yaml",
+      "command": "# set seed=43 in configs/train.yaml; python scripts/run_train.py --output-dir runs/train-baseline_seed43",
+      "description": "Seed-variance replicate (seed 43) for the noise floor."
+    },
+    {
+      "name": "baseline_seed44",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/baseline_seed44.yaml",
+      "command": "# set seed=44 in configs/train.yaml; python scripts/run_train.py --output-dir runs/train-baseline_seed44",
+      "description": "Seed-variance replicate (seed 44) for the noise floor."
+    },
+    {
+      "name": "state_forcetorque",
+      "kind": "train",
+      "status": "NOT_EXECUTED",
+      "role": "candidate",
+      "gpu_required": true,
+      "config": "configs/experiments/state_forcetorque.yaml",
+      "requires_verification": "that GR00T-H supports PER-KEY state dropout \u2014 feeding force_torque while keeping eef_pose masked. If dropout is whole-group only, eef_pose (== action column) would leak; do not run until confirmed.",
+      "description": "State ablation: feed force/torque only (keep eef_pose masked). Ultrasound-specific."
+    }
+  ]
+}

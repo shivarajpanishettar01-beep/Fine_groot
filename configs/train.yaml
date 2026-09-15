@@ -20,7 +20,7 @@
 # The two are different experiments and both are defensible:
 #
 #   GR00T-H-N1.7   601 h of in-domain *surgical* post-training in the visual
-#                  backbone. Ultrasound got none of it (see NOTES.md), and the
+#                  backbone. Ultrasound got none of it (see docs/NOTES.md), and the
 #                  Panda action head is untrained either way, so what this buys
 #                  is surgical visual representations and nothing else.
 #   GR00T-N1.6-3B  the exact initialization the recipe below was validated
@@ -67,24 +67,16 @@ color_jitter_params:
   saturation: 0.15
   hue: 0.02
 
-# Coarse pixel dropout, probability 0.5. Applied through GR00T-H's
-# `extra_augmentation_config`, which takes a JSON string of albumentations-style
-# transform specs.
-# TODO(workstation): confirm the key name for coarse dropout in
-# gr00t/model/gr00t_n1d7/image_augmentations.py. The block below is written to
-# the documented shape but the transform name was not verifiable from a machine
-# without the package installed. If it is rejected, the run fails at startup
-# rather than training without the augmentation.
-coarse_pixel_dropout: 0.5
-
-# Multi-view dropout, probability 0.25: each view is independently withheld
-# during training. The paper lists it in Table S2.
-# TODO(workstation): find the parameter that expresses this. If it exists and
-# is honoured at inference, a three-stream model may be evaluable on two
-# streams without retraining, which makes stream ablations far cheaper. Test it
-# both ways regardless -- a model trained on three views and evaluated on two is
-# not the same thing as one trained on two.
-multi_view_dropout: 0.25
+# Table S2 lists two augmentations this recipe cannot apply: coarse pixel
+# dropout (p=0.5) and multi-view dropout (p=0.25). Both were confirmed against
+# GR00T-H d8369db with the package installed, and NEITHER EXISTS THERE:
+# `extra_augmentation_config` reads only background_noise_transforms and
+# masked_region_transforms (anything else is silently ignored), and there is
+# no per-view dropout parameter at all. The keys that used to sit here were
+# therefore no-ops that made the run look recipe-compliant while it was not.
+# They are gone, and `train.recipe_deviations` records both as deviations on
+# every run regardless -- see docs/PROJECT_REVIEW.md 4.4. If a later GR00T-H adds
+# either, wire it up in `train._augmentation_block` and drop the entry there.
 
 # --------------------------------------------------------------------------
 # Memory budget -- single GPU, 48 GB, hard ceiling
@@ -115,8 +107,48 @@ warmup_ratio: 0.05                  # 5% warmup
 max_grad_norm: 1.0                  # gradient clipping
 
 max_steps: 20000
-save_steps: 1000
-save_total_limit: 5
+
+# Checkpoint budget. A GR00T-H checkpoint is ~23 GB: only ~6 GB is model
+# weights; the other ~17 GB is AdamW moments + fp32 master weights that DeepSpeed
+# ZeRO-2 writes for *resume*, and that evaluation and Project 2 never need.
+#
+#   save_total_limit 5 @ 23 GB = ~115 GB live
+#   save_total_limit 2 @ 23 GB = ~46 GB live      <- what we use
+#
+# Retention is by validation, not recency: score checkpoints with
+# `run_eval.py --splits val`, then `scripts/prune_checkpoints.py --apply
+# --strip-optimizer` keeps the best (stripped to ~6 GB) plus the latest
+# (left resumable). Do not try to keep every checkpoint "until it matches" --
+# you need best + latest, never the whole history.
+save_steps: 2000            # half the writes of 1000; each 23 GB write is slow
+save_total_limit: 10
+# 10, NOT 2 -- and this is a guard, not a preference. save_steps 2000 over
+# max_steps 20000 WRITES ten checkpoints; a limit of 2 rotates eight of them
+# away and leaves only steps 18000 and 20000.
+#
+# That is the failure already measured on this project. The rig v2 run's best
+# checkpoint was step 2,000 of 10,000, and its original coarse schedule
+# bracketed that optimum without ever sampling it -- the best model visible
+# would have been roughly twice as poor. Keep all ten, score them, prune after.
+#
+# Ten checkpoints is ~220 GB. Prune with
+#   scripts/prune_checkpoints.py --apply --strip-optimizer
+# once they are scored, never before.
+#
+# On where the optimum is likely to sit: TUM's train split after the
+# arm_phantom filter is 287 episodes / 141,738 frames, so 20,000 steps at
+# batch 8 is only 1.13 passes. The rig optimum was 5.84 passes, but that was a
+# 2,740-frame dataset and the comparison does not transfer. The HKBU curve was
+# flat from 34k to 40k. Read the curve rather than assuming: if it is still
+# descending at 20,000, RESUME from checkpoint-20000 rather than relaunching --
+# the latest checkpoint retains optimizer state, so extending costs nothing.
+
+# Reproducibility. Maps to HF TrainingArguments.seed (weight init draw for the
+# untrained action head, data shuffling, dropout). Fixed so two runs of the same
+# config are comparable and so a claimed improvement can be separated from
+# run-to-run noise -- run the baseline at 2-3 seeds to establish that noise floor
+# before trusting a small ablation delta. Recorded in runconfig.json.
+seed: 42
 
 dataloader_num_workers: 2
 num_gpus: 1
@@ -127,7 +159,35 @@ num_gpus: 1
 include_splits:
   - train
 
-output_dir: runs/sonata-vision-only
+output_dir: runs/tum-usonly-state
 experiment_name: null               # defaults to the output_dir basename
 use_wandb: false
 wandb_project: sonata-groot
+
+# ---------------------------------------------------------------------------
+# Per-axis decomposition of the flow-matching loss (sonata_groot/loss_axes.py)
+# ---------------------------------------------------------------------------
+# Splits the reported loss into in-plane (x, y), contact (z) and rotation
+# (rot6d) and logs all three every logging step, plus their ratio.
+#
+# ON BY DEFAULT because at these weights it changes nothing: the scalar handed
+# to the optimiser is the original tensor, returned untouched and not
+# recomputed. It adds four log lines and no risk.
+#
+# What it is for. Per-step state_delta std is 0.021 / 0.036 / 0.368 mm in
+# x / y / z (docs/OVERNIGHT_REPORT.md), so z moves ~17x further per step and
+# the standing worry is that one L2 over all nine dimensions is really a z
+# regressor. The counter-argument is that actions are temporally z-scored per
+# dimension before the loss sees them (normalize.py), which removes exactly
+# that disparity. Both are arguments. These four numbers are the measurement.
+#
+# The weights turn reporting into an intervention. Leave them at 1.0 until the
+# log says otherwise -- and if it does, run the reweighting against a 1/1/1
+# control, because a non-neutral weight is recorded as a recipe deviation in
+# runconfig.json and a result obtained under one is not comparable to E2/E7/E8.
+loss_axes:
+  enabled: true
+  in_plane: 1.0             # dims 0,1
+  contact: 1.0              # dim 2 -- z, the probe axis
+  rotation: 1.0             # dims 3..8 -- the 6D rotation block
+  contact_axis: 2           # z in the robot base frame

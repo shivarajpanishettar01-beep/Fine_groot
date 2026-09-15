@@ -1,0 +1,244 @@
+# Fine-tuning configuration.
+#
+# These values are the published Open-H post-training recipe (paper
+# arXiv 2604.21017v3, Table S2). They are the defaults because they are what
+# the authors validated, not because they were tuned here. Any deviation is
+# recorded in runconfig.json, and runconfig.assert_consistent() fails the run if
+# a deviation contradicts something else.
+#
+# Field names match GR00T-H's Gr00tN1d7Config / TrainingConfig so there is no
+# translation layer to get wrong.
+
+# --------------------------------------------------------------------------
+# Initialization
+# --------------------------------------------------------------------------
+# Table S2 gives `nvidia/GR00T-N1.6-3B` -- that is the recipe for producing
+# GR00T-H from the general model. Our study starts from GR00T-H itself, which
+# is set in configs/embodiment.yaml:base_model and is the only checkpoint
+# actually loaded.
+#
+# The two are different experiments and both are defensible:
+#
+#   GR00T-H-N1.7   601 h of in-domain *surgical* post-training in the visual
+#                  backbone. Ultrasound got none of it (see docs/NOTES.md), and the
+#                  Panda action head is untrained either way, so what this buys
+#                  is surgical visual representations and nothing else.
+#   GR00T-N1.6-3B  the exact initialization the recipe below was validated
+#                  with, and no surgical prior at all.
+#
+# This field records which the recipe specifies. runconfig.py compares it
+# against the checkpoint actually loaded and flags the difference, so the
+# deviation appears in the artifact rather than in nobody's memory.
+recipe_initialization: nvidia/GR00T-N1.6-3B
+
+# --------------------------------------------------------------------------
+# What to tune -- frozen backbone, per the paper
+# --------------------------------------------------------------------------
+# The paper freezes the VLM backbone and fine-tunes only the action prediction
+# components, following the GR00T-N1.6 protocol: it preserves the domain
+# representations learned during post-training while specialising the action
+# expert DiT.
+#
+# This is not adapter or LoRA fine-tuning. GR00T-H has no LoRA path -- `peft` is
+# a declared dependency but nothing in the repository imports it -- and the
+# authors did not use one. Freezing is expressed through the tune_* flags.
+#
+# The embodiment projector must move: SonATA's Panda action head starts
+# untrained (paper Table S3 -- Franka Panda is absent from the training
+# mixture).
+tune_llm: false                     # VLM language backbone: frozen
+tune_visual: false                  # VLM vision encoder: frozen
+tune_projector: true                # per-embodiment MLP projection: trained
+tune_diffusion_model: true          # action expert DiT: trained
+
+# --------------------------------------------------------------------------
+# Images and augmentation -- Table S2
+# --------------------------------------------------------------------------
+# The model sees 224 x 392. `image_size` is the intermediate padded size and
+# `image_crop_size` the final crop, which together implement the 95% random
+# crop: 224/236 = 0.949 and 392/414 = 0.947.
+image_size: [236, 414]              # padded (height, width)
+image_crop_size: [224, 392]         # what the model actually sees -- 224 x 392
+
+random_rotation_angle: 5            # degrees
+color_jitter_params:
+  brightness: 0.12
+  contrast: 0.15
+  saturation: 0.15
+  hue: 0.02
+
+# Coarse pixel dropout, probability 0.5. Applied through GR00T-H's
+# `extra_augmentation_config`, which takes a JSON string of albumentations-style
+# transform specs.
+# TODO(workstation): confirm the key name for coarse dropout in
+# gr00t/model/gr00t_n1d7/image_augmentations.py. The block below is written to
+# the documented shape but the transform name was not verifiable from a machine
+# without the package installed. If it is rejected, the run fails at startup
+# rather than training without the augmentation.
+coarse_pixel_dropout: 0.5
+
+# Multi-view dropout, probability 0.25: each view is independently withheld
+# during training. The paper lists it in Table S2.
+# TODO(workstation): find the parameter that expresses this. If it exists and
+# is honoured at inference, a three-stream model may be evaluable on two
+# streams without retraining, which makes stream ablations far cheaper. Test it
+# both ways regardless -- a model trained on three views and evaluated on two is
+# not the same thing as one trained on two.
+multi_view_dropout: 0.25
+
+# --------------------------------------------------------------------------
+# Memory budget -- single GPU, 48 GB, hard ceiling
+# --------------------------------------------------------------------------
+# Three 480x640 streams is where the 48 GB goes: visual tokens scale with stream
+# count times resolution, and the 224x392 crop above is the single biggest
+# lever. Freezing the backbone removes its optimizer state and most of its
+# activations, which is what makes this fit comfortably.
+#
+# The action horizon is NOT a memory lever. The model always runs at its
+# internal max_action_horizon and pads shorter chunks, so shortening it buys
+# nothing here.
+#
+# train.py logs peak allocation every run and dumps the full configuration
+# before an OOM propagates.
+global_batch_size: 8
+gradient_accumulation_steps: 4      # effective batch 32
+gradient_checkpointing: true
+
+# --------------------------------------------------------------------------
+# Optimisation -- Table S2
+# --------------------------------------------------------------------------
+optim: adamw_torch
+learning_rate: 0.00003              # 3e-5
+weight_decay: 0.00001               # 1e-5
+lr_scheduler_type: cosine
+warmup_ratio: 0.05                  # 5% warmup
+max_grad_norm: 1.0                  # gradient clipping
+
+max_steps: 10000
+# 10000 is the PASS-MATCHED equivalent of v1's measured 2000, not a guess.
+#
+# Work it in passes over the data, because that is what overfitting tracks:
+#
+#   v1 optimum   2000 steps x bs 8 = 16,000 samples over 2,740 train frames
+#                = 5.84 passes          -> best val (1.762 mm)
+#   v1 overfit  10000 steps           = 29.2 passes  -> plateau ~2.0 mm
+#   v2 HERE     10000 steps x bs 8 = 80,000 samples over 14,633 train frames
+#                = 5.47 passes          -> the same regime as the v1 optimum
+#
+# The v1 overfit point (29.2 passes) would be ~53,000 steps here. So 10000 is
+# comfortably below it, and the risk at this setting is UNDERfitting, not over.
+#
+# THE REAL RISK IS COMPOSITION, NOT STEP COUNT. v2's train split is 87.4%
+# reboa (12,791 frames) and only 12.6% clp (1,842 frames), while val and test
+# are clp ONLY. So:
+#   * in-domain training data went DOWN vs v1: 1,842 frames against 2,740
+#     (0.67x), even though total train frames went up 5.34x;
+#   * 87% of the gradient budget is spent on a domain that is never scored;
+#   * reboa motion is near-stationary (step p50 0.05 mm vs clp's 0.10 mm), so
+#     the mixture pulls predicted motion scale DOWN. If val translation MAE
+#     drifts toward zero_delta (1.222 mm) rather than toward copy_last
+#     (0.452 mm), that is this effect, not overfitting -- the fix is
+#     mix_ratio or dropping reboa, not fewer steps.
+# Read the val curve for BOTH failure modes before concluding anything.
+#
+# The v1 measurement, for reference. Two runs on the same 3 rig episodes
+# (docs/PROJECT_REVIEW.md 2.6):
+#   2k run:  val transMAE 2.556 -> 2.106 -> 1.967 -> 1.762 mm at 500/1000/1500/2000
+#   10k run: plateaued ~2.0 mm from 8500 on (2.134 / 2.057 / 1.989 / 1.997)
+# So the sweet spot is ~2000 steps = ~6 passes over ~500 chunks; longer overfits
+# translation while marginally improving rotation. Scale STEPS WITH DATA -- keep
+# the pass count, not the step count, when more episodes arrive.
+# save_total_limit 4 so an early checkpoint can win; val decides.
+
+# Checkpoint budget. A GR00T-H checkpoint is ~23 GB: only ~6 GB is model
+# weights; the other ~17 GB is AdamW moments + fp32 master weights that DeepSpeed
+# ZeRO-2 writes for *resume*, and that evaluation and Project 2 never need.
+#
+#   save_total_limit 5 @ 23 GB = ~115 GB live
+#   save_total_limit 2 @ 23 GB = ~46 GB live      <- what we use
+#
+# Retention is by validation, not recency: score checkpoints with
+# `run_eval.py --splits val`, then `scripts/prune_checkpoints.py --apply
+# --strip-optimizer` keeps the best (stripped to ~6 GB) plus the latest
+# (left resumable). Do not try to keep every checkpoint "until it matches" --
+# you need best + latest, never the whole history.
+save_steps: 1000            # 10 checkpoints across a 10000-step run
+save_total_limit: 10
+# 10, NOT 4 -- and this is the guard, not a preference. save_total_limit ROTATES
+# OLDER CHECKPOINTS OUT, and on v1 the best rig model (2000 steps) was destroyed
+# exactly this way. With save_steps 1000 and a limit of 4, only steps 7000-10000
+# would survive, and the v1 evidence says the optimum sits EARLY. Keeping all 10
+# costs 10 x 22 GB = 220 GB of the 494 GB free; prune after scoring on val with
+#   scripts/prune_checkpoints.py --apply --strip-optimizer
+# never before.
+
+# Reproducibility. Maps to HF TrainingArguments.seed (weight init draw for the
+# untrained action head, data shuffling, dropout). Fixed so two runs of the same
+# config are comparable and so a claimed improvement can be separated from
+# run-to-run noise -- run the baseline at 2-3 seeds to establish that noise floor
+# before trusting a small ablation delta. Recorded in runconfig.json.
+seed: 42
+
+dataloader_num_workers: 2
+num_gpus: 1
+
+# Train on the train split only. val and test are held back -- including them
+# would make every number in the results table meaningless, and the normalisation
+# statistics are fitted on train alone for the same reason (see normalize.py).
+include_splits:
+  - train
+
+output_dir: runs/rig18v2-usonly-stagenorm
+experiment_name: null               # defaults to the output_dir basename
+use_wandb: false
+wandb_project: sonata-groot
+
+
+# ---------------------------------------------------------------------------
+# Per-stage action normalisation -- THE ONE VARIABLE IN THIS RUN
+# ---------------------------------------------------------------------------
+# Control: configs/profiles/rig18v2-usonly, same seed, same splits, same
+# dataset, same 10,000 steps. Its ten checkpoints are already scored on val
+# (runs/eval/rig18v2-usonly-checkpoint-*-val, best = 2000). Compare per-episode
+# against those and nothing else.
+#
+# Why. The marginal temporal z-score is fitted across both contact regimes at
+# once, and on this dataset their z spreads differ 8x (1.013 mm in contact,
+# 8.182 mm out of it). Measured on the train split, H=16, 14,531 chunks:
+#
+#     marginal fit     std of normalised z    clipped at +/-5
+#       contact              0.42                  0.09%
+#       non-contact          3.49                 11.22%
+#     per-stage fit
+#       contact              1.00                  0.12%
+#       non-contact          1.00                  0.16%
+#
+# The contact regime -- 93.9% of chunks -- was using under half its output
+# range, and 11.2% of non-contact chunks were having their z magnitude
+# truncated outright (x and y clip at 0.000%: this is a z-only failure).
+#
+# The clip stays at [-5, 5]. Widening it was on the table and the measurement
+# took it off: per-stage fitting drops every clip rate below 0.21% on its own,
+# so there is nothing left for a wider clip to fix and it would only weaken the
+# guard against tracking glitches.
+#
+# NOTE ON WHAT THIS ARM NOW MEANS. This profile is `vision_only` with
+# state_dropout_prob 1.0 -- the model itself never sees force. Per-stage
+# normalisation does: the TARGETS the model regresses now depend on the measured
+# wrench at each chunk's reference step, and denormalising at inference needs
+# the same reading. The rig has the sensor, so this is deployable, but this arm
+# is no longer "ultrasound in, nothing else" and must not be reported as such.
+stage_normalization:
+  enabled: true
+  stats: ../data/openh/Ultrasound/rig_force_18hz_v2/meta/temporal_stats_per_stage.json
+  force_key: force_torque
+  contact_force_n: 3.0      # recorded in runconfig.json; the fit used this too
+
+# Per-axis loss decomposition: reporting only, weights all 1.0, the scalar
+# handed to the optimiser is unchanged. Four extra log lines, no risk.
+loss_axes:
+  enabled: true
+  in_plane: 1.0
+  contact: 1.0
+  rotation: 1.0
+  contact_axis: 2

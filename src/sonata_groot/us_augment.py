@@ -50,7 +50,9 @@ tests it is the point of shipping it. See docs/ULTRASOUND_FIRST.md section 1.3.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Sequence
+
+import logging
 
 import numpy as np
 
@@ -58,6 +60,9 @@ __all__ = [
     "speckle", "tgc_gain", "acoustic_shadow", "dynamic_range",
     "UltrasoundAugment", "install", "config_from_dict",
 ]
+
+
+logger = logging.getLogger(__name__)
 
 
 def _unit(img: np.ndarray) -> tuple[np.ndarray, bool]:
@@ -253,3 +258,89 @@ def install(aug: UltrasoundAugment | None) -> dict[str, Any]:
     P.build_image_transformations_albumentations = patched
     return {"installed": True, "config": aug.to_dict(),
             "patched": "processing_gr00t_n1d7.build_image_transformations_albumentations"}
+
+
+# --------------------------------------------------------------------------
+# Transform audit
+# --------------------------------------------------------------------------
+
+def describe_transforms(pipeline: Any) -> list[dict[str, Any]]:
+    """Flatten an albumentations pipeline into a readable, comparable list.
+
+    Nested Composes are walked, so a transform buried one level down is still
+    counted. Each entry carries the name and the probability, because `p=1.0`
+    is the difference between "sometimes" and "every sample" and it is exactly
+    the detail that went unnoticed with A.Rotate.
+    """
+    out: list[dict[str, Any]] = []
+
+    def walk(node: Any, depth: int = 0) -> None:
+        for t in getattr(node, "transforms", []) or []:
+            entry = {"name": type(t).__name__, "depth": depth,
+                     "p": float(getattr(t, "p", float("nan")))}
+            limit = getattr(t, "limit", None)
+            if limit is not None:
+                entry["limit"] = limit
+            out.append(entry)
+            if getattr(t, "transforms", None):
+                walk(t, depth + 1)
+
+    walk(pipeline)
+    return out
+
+
+def audit_transforms(expected_count: int | None = None,
+                     forbid: Sequence[str] = ("Rotate", "RandomRotate90",
+                                              "SafeRotate", "Affine")) -> dict[str, Any]:
+    """Resolve GR00T-H's train transform, log it, and assert what it contains.
+
+    **Why an assertion and not a comment.** Two Table S2 augmentations were
+    silently absent from every run for weeks -- `extra_augmentation_config`
+    accepts exactly two keys and drops the rest without raising -- and the runs
+    reported full recipe compliance the whole time. A config that claims an
+    augmentation and a pipeline that does not apply it cannot be told apart by
+    reading either one. This resolves the pipeline that will actually run and
+    compares it against what was asked for.
+
+    `forbid` defaults to the geometric transforms that move the image without
+    moving the action label. On probe-mounted imaging that teaches the wrong
+    invariance: the label says "sweep along +x" while the image says the probe
+    is tilted five degrees, and the policy is asked to be invariant to exactly
+    the thing it is supposed to predict. `A.Rotate(limit=5, p=1.0)` applied it
+    to *every* sample.
+
+    Returns the resolved list. Raises AssertionError on a forbidden transform
+    or a count mismatch -- at launch, not after a night of training.
+    """
+    from gr00t.model.gr00t_n1d7 import processing_gr00t_n1d7 as P
+
+    train_t, eval_t = P.build_image_transformations_albumentations()
+    resolved = describe_transforms(train_t)
+    names = [e["name"] for e in resolved]
+
+    logger.info("resolved TRAIN image transforms (%d):", len(resolved))
+    for e in resolved:
+        extra = f" limit={e['limit']}" if "limit" in e else ""
+        logger.info("  %s%s p=%.2f%s", "  " * e["depth"], e["name"], e["p"], extra)
+    logger.info("resolved EVAL image transforms (%d): %s",
+                len(describe_transforms(eval_t)),
+                [e["name"] for e in describe_transforms(eval_t)])
+
+    offenders = sorted(set(names) & set(forbid))
+    assert not offenders, (
+        f"forbidden geometric transform(s) in the train pipeline: {offenders}. "
+        f"These rotate or warp the image without rotating the action label, "
+        f"which on probe-mounted ultrasound trains the policy to ignore the "
+        f"very geometry it predicts. Set `random_rotation_angle: 0` in "
+        f"train.yaml, or rotate the label with the image and pass "
+        f"forbid=() deliberately."
+    )
+    if expected_count is not None:
+        assert len(resolved) == int(expected_count), (
+            f"expected {expected_count} train transforms, resolved {len(resolved)}: "
+            f"{names}. Either the recipe changed or a config key was silently "
+            f"dropped -- GR00T-H ignores unknown augmentation keys without "
+            f"raising, which is how two Table S2 augmentations went missing."
+        )
+    return {"train": resolved, "n_train": len(resolved),
+            "eval": describe_transforms(eval_t)}

@@ -1,0 +1,102 @@
+{
+  "checkpoint_dir": "runs/rig18v2-usonly-finetune/checkpoint-2000",
+  "weight_files": [
+    "model-00001-of-00003.safetensors",
+    "model-00002-of-00003.safetensors",
+    "model-00003-of-00003.safetensors",
+    "training_args.bin"
+  ],
+  "weight_sha256": {
+    "model-00001-of-00003.safetensors": "7b916ead36612ec289ac7b296db8d6fbf54754178d8ecb770ddd7e8d306992fd",
+    "model-00002-of-00003.safetensors": "9bbb13d11e5785cca0ee6c25f3e8bf1ef5feaa1c8ec14bd1e1711b34ad351628",
+    "model-00003-of-00003.safetensors": "4aeb28298bb289b07e7ec1bc82e6edc4c5d547f364c1bab5142ad2965a477399",
+    "training_args.bin": "2269bcb25163cbb558ef1efd3d45a841856bbcb614e9824628fb58fa428d5b51"
+  },
+  "observation_spec": {
+    "video": {
+      "streams": [
+        "tpv_camera",
+        "wrist_camera",
+        "ultrasound"
+      ],
+      "order_matters": true,
+      "note": "order is the order the model receives the views in; must match the checkpoint's registered embodiment.",
+      "resolution_hw": [
+        480,
+        640
+      ],
+      "channels": 3,
+      "dtype": "uint8",
+      "colour": "RGB",
+      "model_crop_hw": [
+        224,
+        392
+      ],
+      "note_crop": "the model resizes then crops internally to 224x392."
+    },
+    "state": {
+      "key": "eef_pose",
+      "role": "REL_XYZ_ROT6D reference frame (delta_indices=[0])",
+      "masked_at_inference": true,
+      "state_dropout_prob": 1.0,
+      "note": "vision-only: a learned mask token replaces the encoded state. eef_pose is still required as the reference pose at t; in SonATA it equals the action column (the state leak), so it is never fed as a feature. Project 2 supplies the true UR7e EEF pose here."
+    },
+    "language": {
+      "key": "task",
+      "type": "instruction string",
+      "note": "one natural-language instruction per step."
+    },
+    "temporal": {
+      "observation_timesteps": 1,
+      "note": "single frame at t; no history window reaches the model."
+    },
+    "coordinate_frame": "robot base frame",
+    "translation_units": "metres",
+    "rotation_units": "radians",
+    "euler_convention": "extrinsic xyz (scipy 'xyz')"
+  },
+  "action_spec": {
+    "native_representation": "REL_XYZ_ROT6D",
+    "native_dim": 9,
+    "horizon": 50,
+    "horizon_seconds": 1.6666666666666667,
+    "predicts": "t+1 .. t+H relative to the reference pose at t",
+    "post_processing": "StateActionProcessor.unapply_action denormalises and converts back to absolute (H, 6) xyz+Euler",
+    "output_representation": "absolute xyz + extrinsic-xyz Euler",
+    "output_dim": 6,
+    "translation_units": "metres",
+    "rotation_units": "radians",
+    "translation_unit_enforcement": "GrootHPolicy.predict() applies pose_unit_scale (1.0 for a TUM- or rig-trained checkpoint, 0.001 for HKBU). Check GrootHPolicy.contract()['pose_unit_scale'] before commanding hardware.",
+    "coordinate_frame": "robot base frame",
+    "normalization": "temporal z-score (per-timestep), clipped to [-5, 5]; stats in meta/temporal_stats.json (horizon-dependent).",
+    "project2_adapter": "convert the absolute (H, 6) chunk into UR7e commands."
+  },
+  "provenance": {},
+  "eval_metrics": {
+    "method": "ft_checkpoint-2000",
+    "n_chunks": 363,
+    "n_episodes": 2,
+    "trans_mae_mm": 0.7974312828434961,
+    "trans_rmse_mm": 2.498894211099871,
+    "rot_mae_deg": 1.1995616610636928,
+    "endpoint_drift_mm": 1.615611911434911,
+    "sign_agreement": 0.8619246861924686,
+    "horizon_probes": {
+      "t+1": 0.1203510832020561,
+      "t+5": 0.4114712920091938,
+      "t+10": 0.9275777852584068
+    }
+  },
+  "dataset_identity": {
+    "total_episodes": 10,
+    "total_frames": 18844,
+    "fps": 18.0,
+    "splits": {
+      "train": "0:5",
+      "val": "6:7",
+      "test": "8:9"
+    }
+  },
+  "project2_note": "Reuse without modifying the GR00T-H core: supply OBSERVATION_SPEC (3 RGB streams in the named order, the eef_pose reference, a task string), load these weights + meta/temporal_stats.json, and adapt the ACTION_SPEC absolute (H,6) chunk to UR7e commands.",
+  "packaged_weights_copied": false
+}

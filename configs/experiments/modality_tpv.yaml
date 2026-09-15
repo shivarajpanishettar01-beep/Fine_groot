@@ -1,0 +1,10 @@
+_meta:
+  base: configs/dataset.yaml + configs/embodiment.yaml
+  gpu: true
+  changes: streams -> ['tpv_camera']
+  rationale: Isolate each view's contribution; retrain, all else fixed.
+dataset:
+  streams: &id001
+  - tpv_camera
+embodiment:
+  streams: *id001

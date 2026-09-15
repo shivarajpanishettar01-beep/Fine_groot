@@ -1,0 +1,29 @@
+# Co-training spec: TUM + HKBU, ultrasound-only, one GR00T-H run.
+#
+# Two datasets, two embodiments (distinct tags -> distinct action heads), one
+# shared backbone. Each dataset keeps its own units, rotation encoding, horizon
+# and per-embodiment normalisation; only the vision-language backbone is shared.
+# Training hyperparameters come from configs/train.yaml unless overridden below.
+#
+# Build/inspect with:   python scripts/run_cotrain.py --dry-run
+# Then on the workstation follow the prepare + train commands it prints.
+
+datasets:
+  - dataset_path: ${SONATA_ROOT}/Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all
+    embodiment_config: configs/embodiment_tum_usonly.yaml
+    mix_ratio: 1.0
+  - dataset_path: ${SONATA_ROOT}/Ultrasound/hkbu_all
+    embodiment_config: configs/embodiment_hkbu.yaml
+    mix_ratio: 1.0
+
+output_dir: runs/cotrain-tum-hkbu-usonly
+
+# Optional overrides applied on top of configs/train.yaml (e.g. max_steps, lr).
+train_overrides:
+  # IDENTICAL to cotrain_tum_hkbu_state.yaml on purpose. This is the vision-only
+  # CONTROL for that run (state masked, dropout 1.0) -- the experiment that
+  # says whether the ultrasound image contributes anything, or whether the
+  # state arm's 0.77 on HKBU val is pose_delta doing the work (docs/PROJECT_REVIEW.md
+  # 4.2). A control on a different schedule is not a control.
+  max_steps: 40000
+  save_total_limit: 4

@@ -1,6 +1,6 @@
 # Embodiment registration for GR00T-H.
 #
-# Settled by the Open-H paper (arXiv 2604.21017v3), see NOTES.md "Paper-derived
+# Settled by the Open-H paper (arXiv 2604.21017v3), see docs/NOTES.md "Paper-derived
 # revisions":
 #
 #   - Franka Panda is absent from the post-training mixture (Table S3), which

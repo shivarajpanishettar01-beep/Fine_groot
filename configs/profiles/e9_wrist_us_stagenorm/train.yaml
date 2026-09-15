@@ -1,0 +1,287 @@
+# TUM, state arm, WRIST CAMERA + ULTRASOUND.
+#
+# THE ONE VARIABLE vs `tum_usonly_state` is the addition of `wrist_camera` to
+# `streams` (in dataset.yaml AND embodiment.yaml). State keys, horizon, LR,
+# schedule, seed and step count are untouched, so the control is the run that
+# already exists: runs/tum-usonly-state, best checkpoint-20000 at 14.624 mm /
+# 0.974x copy_last on 44 episodes / 4,309 chunks.
+#
+# The batch split (4 x 8 instead of 8 x 4) is forced by memory -- two 480x640
+# streams roughly double vision tokens -- and holds the effective batch at 32.
+# It is the one unavoidable second difference; record it when reporting.
+#
+# TUM ONLY. HKBU has exactly one video key (observation.images.ultrasound) and
+# therefore cannot carry this variable at all; co-training it here would add a
+# second change for no gain on the question being asked. Scale with HKBU after
+# the answer is known, not before -- E7 changed two things at once and its 40%
+# regression is now unattributable.
+#
+# Hypothesis (docs/ULTRASOUND_FIRST.md, paper chapter "What the ultrasound
+# image can and cannot support"): three of the four measured observability
+# failures -- stillness, contact, surface landmarks -- are visible in a
+# probe-mounted view and not in B-mode. The low-motion flaw is the sharpest
+# test: the policy loses to zero_delta on exactly the episodes where the probe
+# moves least (18.05 mm median displacement on the 7 it loses, against 32.13 mm
+# on the 37 it wins).
+#
+# PRE-REGISTERED PREDICTION, to be scored before interpreting anything:
+#   - the low-motion losses fall from 7/44 toward 0
+#   - the correlation between ratio-to-zero_delta and displacement (-0.351)
+#     moves toward 0
+#   - aggregate trans MAE improves, but by less than the low-motion effect
+# If the aggregate improves while the low-motion losses do not, the wrist view
+# is helping for some other reason and this hypothesis is wrong.
+#
+# LAUNCH (SONATA_ROOT is mandatory; train_profile.sh aborts without it, and
+# pass the output dir explicitly or the script defaults to runs/tum_wrist_us
+# and overrides output_dir below):
+#   export SONATA_ROOT=/home/user/workspace/shiv/fine_Gr00t/data/openh
+#   ./scripts/train_profile.sh tum_wrist_us runs/tum-wrist-us
+# No stats regeneration: stats.json and temporal_stats.json cover state/action
+# only, modality.json already lists wrist_camera, and the horizon is unchanged.
+#
+# NOT deployable on the UR7e until a wrist camera is physically mounted: the
+# rig records us_image, tcp_pose and tcp_wrench only. This run measures what
+# the view buys, to decide whether to mount one before the next collection.
+
+# Fine-tuning configuration.
+#
+# These values are the published Open-H post-training recipe (paper
+# arXiv 2604.21017v3, Table S2). They are the defaults because they are what
+# the authors validated, not because they were tuned here. Any deviation is
+# recorded in runconfig.json, and runconfig.assert_consistent() fails the run if
+# a deviation contradicts something else.
+#
+# Field names match GR00T-H's Gr00tN1d7Config / TrainingConfig so there is no
+# translation layer to get wrong.
+
+# --------------------------------------------------------------------------
+# Initialization
+# --------------------------------------------------------------------------
+# Table S2 gives `nvidia/GR00T-N1.6-3B` -- that is the recipe for producing
+# GR00T-H from the general model. Our study starts from GR00T-H itself, which
+# is set in configs/embodiment.yaml:base_model and is the only checkpoint
+# actually loaded.
+#
+# The two are different experiments and both are defensible:
+#
+#   GR00T-H-N1.7   601 h of in-domain *surgical* post-training in the visual
+#                  backbone. Ultrasound got none of it (see docs/NOTES.md), and the
+#                  Panda action head is untrained either way, so what this buys
+#                  is surgical visual representations and nothing else.
+#   GR00T-N1.6-3B  the exact initialization the recipe below was validated
+#                  with, and no surgical prior at all.
+#
+# This field records which the recipe specifies. runconfig.py compares it
+# against the checkpoint actually loaded and flags the difference, so the
+# deviation appears in the artifact rather than in nobody's memory.
+recipe_initialization: nvidia/GR00T-N1.6-3B
+
+# --------------------------------------------------------------------------
+# What to tune -- frozen backbone, per the paper
+# --------------------------------------------------------------------------
+# The paper freezes the VLM backbone and fine-tunes only the action prediction
+# components, following the GR00T-N1.6 protocol: it preserves the domain
+# representations learned during post-training while specialising the action
+# expert DiT.
+#
+# This is not adapter or LoRA fine-tuning. GR00T-H has no LoRA path -- `peft` is
+# a declared dependency but nothing in the repository imports it -- and the
+# authors did not use one. Freezing is expressed through the tune_* flags.
+#
+# The embodiment projector must move: SonATA's Panda action head starts
+# untrained (paper Table S3 -- Franka Panda is absent from the training
+# mixture).
+tune_llm: false                     # VLM language backbone: frozen
+tune_visual: false                  # VLM vision encoder: frozen
+tune_projector: true                # per-embodiment MLP projection: trained
+tune_diffusion_model: true          # action expert DiT: trained
+
+# --------------------------------------------------------------------------
+# Images and augmentation -- Table S2
+# --------------------------------------------------------------------------
+# The model sees 224 x 392. `image_size` is the intermediate padded size and
+# `image_crop_size` the final crop, which together implement the 95% random
+# crop: 224/236 = 0.949 and 392/414 = 0.947.
+image_size: [236, 414]              # padded (height, width)
+image_crop_size: [224, 392]         # what the model actually sees -- 224 x 392
+
+random_rotation_angle: 0            # degrees -- OFF. See the banner below.
+color_jitter_params:
+  brightness: 0.12
+  contrast: 0.15
+  saturation: 0.15
+  hue: 0.02
+
+# Table S2 lists two augmentations this recipe cannot apply: coarse pixel
+# dropout (p=0.5) and multi-view dropout (p=0.25). Both were confirmed against
+# GR00T-H d8369db with the package installed, and NEITHER EXISTS THERE:
+# `extra_augmentation_config` reads only background_noise_transforms and
+# masked_region_transforms (anything else is silently ignored), and there is
+# no per-view dropout parameter at all. The keys that used to sit here were
+# therefore no-ops that made the run look recipe-compliant while it was not.
+# They are gone, and `train.recipe_deviations` records both as deviations on
+# every run regardless -- see docs/PROJECT_REVIEW.md 4.4. If a later GR00T-H adds
+# either, wire it up in `train._augmentation_block` and drop the entry there.
+
+# --------------------------------------------------------------------------
+# Memory budget -- single GPU, 48 GB, hard ceiling
+# --------------------------------------------------------------------------
+# Three 480x640 streams is where the 48 GB goes: visual tokens scale with stream
+# count times resolution, and the 224x392 crop above is the single biggest
+# lever. Freezing the backbone removes its optimizer state and most of its
+# activations, which is what makes this fit comfortably.
+#
+# The action horizon is NOT a memory lever. The model always runs at its
+# internal max_action_horizon and pads shorter chunks, so shortening it buys
+# nothing here.
+#
+# train.py logs peak allocation every run and dumps the full configuration
+# before an OOM propagates.
+global_batch_size: 4                # halved: two camera streams per sample
+gradient_accumulation_steps: 8      # effective batch 32, unchanged
+gradient_checkpointing: true
+
+# --------------------------------------------------------------------------
+# Optimisation -- Table S2
+# --------------------------------------------------------------------------
+optim: adamw_torch
+learning_rate: 0.00003              # 3e-5
+weight_decay: 0.00001               # 1e-5
+lr_scheduler_type: cosine
+warmup_ratio: 0.05                  # 5% warmup
+max_grad_norm: 1.0                  # gradient clipping
+
+max_steps: 20000
+
+# Checkpoint budget. A GR00T-H checkpoint is ~23 GB: only ~6 GB is model
+# weights; the other ~17 GB is AdamW moments + fp32 master weights that DeepSpeed
+# ZeRO-2 writes for *resume*, and that evaluation and Project 2 never need.
+#
+#   save_total_limit 5 @ 23 GB = ~115 GB live
+#   save_total_limit 2 @ 23 GB = ~46 GB live      <- what we use
+#
+# Retention is by validation, not recency: score checkpoints with
+# `run_eval.py --splits val`, then `scripts/prune_checkpoints.py --apply
+# --strip-optimizer` keeps the best (stripped to ~6 GB) plus the latest
+# (left resumable). Do not try to keep every checkpoint "until it matches" --
+# you need best + latest, never the whole history.
+save_steps: 2000            # half the writes of 1000; each 23 GB write is slow
+save_total_limit: 10
+# 10, NOT 2 -- and this is a guard, not a preference. save_steps 2000 over
+# max_steps 20000 WRITES ten checkpoints; a limit of 2 rotates eight of them
+# away and leaves only steps 18000 and 20000.
+#
+# That is the failure already measured on this project. The rig v2 run's best
+# checkpoint was step 2,000 of 10,000, and its original coarse schedule
+# bracketed that optimum without ever sampling it -- the best model visible
+# would have been roughly twice as poor. Keep all ten, score them, prune after.
+#
+# Ten checkpoints is ~220 GB. Prune with
+#   scripts/prune_checkpoints.py --apply --strip-optimizer
+# once they are scored, never before.
+#
+# On where the optimum is likely to sit: TUM's train split after the
+# arm_phantom filter is 287 episodes / 141,738 frames, so 20,000 steps at
+# batch 8 is only 1.13 passes. The rig optimum was 5.84 passes, but that was a
+# 2,740-frame dataset and the comparison does not transfer. The HKBU curve was
+# flat from 34k to 40k. Read the curve rather than assuming: if it is still
+# descending at 20,000, RESUME from checkpoint-20000 rather than relaunching --
+# the latest checkpoint retains optimizer state, so extending costs nothing.
+
+# Reproducibility. Maps to HF TrainingArguments.seed (weight init draw for the
+# untrained action head, data shuffling, dropout). Fixed so two runs of the same
+# config are comparable and so a claimed improvement can be separated from
+# run-to-run noise -- run the baseline at 2-3 seeds to establish that noise floor
+# before trusting a small ablation delta. Recorded in runconfig.json.
+seed: 42
+
+dataloader_num_workers: 2
+num_gpus: 1
+
+# Train on the train split only. val and test are held back -- including them
+# would make every number in the results table meaningless, and the normalisation
+# statistics are fitted on train alone for the same reason (see normalize.py).
+include_splits:
+  - train
+
+output_dir: runs/e9-wrist-us-stagenorm
+experiment_name: null               # defaults to the output_dir basename
+use_wandb: false
+wandb_project: sonata-groot
+
+
+# ===========================================================================
+# E9 = E8 + per-stage action normalisation.  ONE VARIABLE.
+# ===========================================================================
+# Control: configs/profiles/tum_wrist_us (E8). Same dataset, same splits, same
+# seed 42, same 20,000 steps, same batch 4, same lr, same frozen backbone, same
+# TUM_SONATA_FRANKA slot. E8 scored 0.645x copy_last on test and its ten
+# checkpoints are already on val. Compare per-episode against those.
+#
+# Trained FROM the released GR00T-H, not resumed from E8: the normalisation
+# change alters what the action head regresses, so E8's weights are not a
+# meaningful init for it. E8 remains the matched control either way.
+#
+# ---------------------------------------------------------------------------
+# What per-stage normalisation does, measured on TUM train (157,231 chunks)
+# ---------------------------------------------------------------------------
+#                    std of normalised z      chunks
+#   marginal  contact        0.45            116,135  (73.9%)
+#   marginal  non-contact    1.56             41,096
+#   per-stage both           1.00
+#
+# The contact regime -- three quarters of the corpus -- was using under half
+# its output range. Per-stage statistics are 0.32 / 0.40 / 0.51 of the marginal
+# on x / y / z in contact, so ALL THREE axes gain resolution there, not just z.
+#
+# BE HONEST ABOUT THE COST. Weighted over the whole corpus the clip rate moves
+#     x  0.555% -> 0.475%   better
+#     y  1.047% -> 0.556%   better
+#     z  0.623% -> 0.816%   WORSE
+# The contact stage's own spread is narrower, so more of its tail reaches
+# +/-5. This is the one number going the wrong way and it is the case the
+# original spec made for widening the clip on the contact axis. It is NOT being
+# widened this run: 0.8% is small, widening is a second variable, and the guard
+# exists for tracking glitches. If z clipping shows up in the results, widen it
+# then -- with this run as the control.
+#
+# Note the rig behaves differently (z-only clipping, 11.2% under the marginal),
+# so do not carry TUM's conclusion to rig_force_18hz_v2 or back.
+stage_normalization:
+  enabled: true
+  stats: ../data/openh/Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/meta/temporal_stats_per_stage.json
+  force_key: force_torque
+  contact_force_n: 3.0
+
+# Per-axis loss decomposition. Reporting only -- weights are all 1.0, so the
+# scalar handed to the optimiser is the original tensor, untouched. Four log
+# lines, no risk. Read in_plane against contact; rotation is on a different
+# scale because GR00T-H leaves rot6d unnormalised.
+loss_axes:
+  enabled: true
+  in_plane: 1.0
+  contact: 1.0
+  rotation: 1.0
+  contact_axis: 2
+
+# A.Rotate is OFF (random_rotation_angle: 0 above). It rotated every image by
+# up to 5 degrees WITHOUT rotating the action label, which on probe-mounted
+# imaging teaches invariance to the exact geometry the policy predicts. The
+# audit below turns that from a comment into a launch-time assertion, because
+# two Table S2 augmentations were already silently absent for weeks --
+# GR00T-H drops unknown augmentation keys without raising.
+transform_audit:
+  enabled: true
+
+# Mirror every checkpoint as it is written. save_total_limit ROTATES, and this
+# project has lost two models to it -- checkpoint-38000 and a 2,000-step
+# optimum. 20,000 steps at save_steps 2000 writes exactly ten, so the limit of
+# 10 will not rotate here, but the mirror costs nothing and the next schedule
+# might. Optimizer state is stripped from the mirror: it is ~2/3 of the size
+# and only needed to resume, which the run directory still supports.
+checkpoint_mirror:
+  enabled: true
+  dest: ../checkpoint-archive/e9-wrist-us-stagenorm
+  strip_optimizer: true
+  background: true

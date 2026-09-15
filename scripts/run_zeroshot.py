@@ -103,7 +103,7 @@ def main() -> int:
             "Do NOT reach for a substitute: running under a DIFFERENT robot's\n"
             "tag (e.g. TUD_TUNDRA_UR5E) would load a head trained for another\n"
             "kinematic chain and produce confidently wrong output -- worse than\n"
-            "no number. See NOTES.md sec 0.2.\n"
+            "no number. See docs/NOTES.md sec 0.2.\n"
             "\n"
             "Your floor is the trivial baselines (scripts/run_eval.py\n"
             "--baselines-only). Next step is fine-tuning:\n"

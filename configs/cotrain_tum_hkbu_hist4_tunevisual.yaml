@@ -1,0 +1,67 @@
+# Co-training spec: TUM + HKBU, ultrasound-only, T=4 image history, vision
+# tower UNFROZEN. The two changes docs/REPORT_USONLY.md section C ranked first.
+#
+# Both are motivated by the same measured result: with proprioception provably
+# zeroed the model still reached 0.763x copy_last on HKBU and beat momentum at
+# approach (0.58x) and contact_onset (0.46x) on TUM. Vision carries the signal
+# -- yet the vision encoder has never been allowed to adapt to ultrasound, and
+# the policy has only ever seen one frame.
+#
+# This run changes TWO things at once. That is deliberate (they address the
+# same failure and GPU time is the constraint), but it means a win cannot be
+# attributed to either one alone. If the attribution matters, run
+# cotrain_tum_hkbu_hist4.yaml (history only) afterwards.
+#
+# Baseline to compare against: runs/cotrain-tum-hkbu-usonly, evaluated in
+# docs/REPORT_USONLY.md. Same data, same mix, same seed, same steps.
+
+datasets:
+  - dataset_path: ${SONATA_ROOT}/Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all
+    embodiment_config: configs/embodiment_tum_usonly_hist4.yaml
+    mix_ratio: 1.0
+  - dataset_path: ${SONATA_ROOT}/Ultrasound/hkbu_all
+    embodiment_config: configs/embodiment_hkbu_hist4.yaml
+    mix_ratio: 1.0
+
+output_dir: runs/cotrain-tum-hkbu-usonly-hist4-tunevisual
+
+train_overrides:
+  # 24k, not the baseline's 40k. MEASURED: 3.47 s/step at this batch size
+  # (scripts/smoke_hist4.sh, 30 real steps) against the baseline's 0.636 s,
+  # so 40k would be ~38.6 h. The baseline moved 0.6% across 34k-40k -- inside
+  # its own noise floor -- and hkbu_state tied 18k against 20k, so both prior
+  # runs converged well before their max.
+  #
+  # NOT a truncated 40k run: max_steps sets the cosine schedule, so this is a
+  # complete 24k cosine, fully annealed. Stopping a 40k run early would leave
+  # the LR at ~1.3e-5 and is a different (worse) thing.
+  #
+  # The comparison against runs/cotrain-tum-hkbu-usonly holds only if THIS run
+  # also converged. Checkpoints 14k-24k are kept below so that is checked
+  # rather than assumed -- if the tail is still descending, it needed longer.
+  max_steps: 24000
+
+  # 6, not 4: keeps 14k/16k/18k/20k/22k/24k so the tail curve is measurable
+  # after the fact. ~132 GB of the 497 GB free. In-flight evaluation is not an
+  # option here -- an eval needs ~6.5 GB and this run peaks at 43.0 GB of 48.9.
+  save_total_limit: 6
+
+  # 1. Unfreeze the vision tower. `tune_llm` stays false -- the language
+  #    backbone is not the bottleneck and unfreezing it would multiply both
+  #    the trainable-parameter count and the risk of catastrophic forgetting.
+  tune_visual: true
+
+  # 2. Required by image_history: 4. Without it, step 0 requests frame -3,
+  #    which wraps to the end of the episode. groot_entrypoint.py refuses to
+  #    start if this is missing.
+  allow_padding: true
+
+  # 3. Memory. The baseline sat at 36.0 GB of 47 GB with T=1 and a frozen ViT.
+  #    T=4 multiplies vision tokens and activations by four, and tune_visual
+  #    adds ViT gradients plus two AdamW moments per parameter. global_batch
+  #    8 -> 2 with grad_accum 4 -> 16 keeps the EFFECTIVE batch at 32, so the
+  #    optimisation recipe is unchanged and only the memory profile moves.
+  #    These numbers come from the smoke test in scripts/smoke_hist4.sh --
+  #    re-measure rather than assume if anything else changes.
+  global_batch_size: 2
+  gradient_accumulation_steps: 16

@@ -122,6 +122,16 @@ class DatasetConfig:
     )
     held_out_instructions: HeldOutConfig = field(default_factory=HeldOutConfig)
     verify_frame_counts: bool = False
+    # Which parquet column holds the absolute EEF pose trajectory. TUM/SonATA
+    # reuses `action` (the state leak); HKBU keeps a genuine current pose in
+    # `observation.state` (with action[t] == state[t+1]), so point the reader
+    # there for HKBU. Whatever the source, targets are still reference-relative.
+    pose_source_column: str = ACTION_COLUMN
+    # Multiply pose translation by this on read, to normalise units to metres.
+    # TUM is already metres (1.0); HKBU is millimetres (0.001). Keeping one
+    # internal unit means the mm/degree thresholds, deadbands and metrics stay
+    # valid across datasets without rewriting any parquet.
+    pose_unit_scale: float = 1.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -254,7 +264,11 @@ def extract_frames(
         "ffmpeg", "-v", "error", "-nostdin",
         "-i", str(path),
         "-vf", f"select='{expr}'",
-        "-vsync", "0",
+        # -fps_mode passthrough, not -vsync 0: ffmpeg 8 removed the -vsync
+        # alias outright ("Unrecognized option 'vsync'"), and conda-forge now
+        # ships 9.x. -fps_mode has existed since 5.0, so this covers the whole
+        # supported range (environment.yml requires >= 6.0).
+        "-fps_mode", "passthrough",
         "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-",
     ]
@@ -725,12 +739,16 @@ class SonataDataset:
 
         This is SonATA's `action` column. It is *also* what modality.json feeds
         into `state.eef_pose`, which is precisely why this study does not give
-        the model state -- see NOTES.md, "the state leak".
+        the model state -- see docs/NOTES.md, "the state leak".
         """
         if episode_index in self._pose_cache:
             return self._pose_cache[episode_index]
 
-        poses = self._pose_column(episode_index, ACTION_COLUMN)
+        poses = self._pose_column(episode_index, self.cfg.pose_source_column)
+        scale = float(self.cfg.pose_unit_scale)
+        if scale != 1.0:
+            poses = poses.copy()
+            poses[:, 0:3] *= scale       # translation only; rotation is unitless
         logger.debug(
             "episode %d absolute_pose shape=%s dtype=%s",
             episode_index, poses.shape, poses.dtype,
@@ -755,6 +773,16 @@ class SonataDataset:
 
     def has_measured_pose(self) -> bool:
         return MEASURED_POSE_COLUMN in self.info["features"]
+
+    def has_force(self) -> bool:
+        """Whether a force/torque signal exists for phase segmentation.
+
+        SonATA does; the HKBU simulation ships only ultrasound + pose, so phases
+        fall back to a speed-only split there. Force is analysis-only either way.
+        """
+        if (self.modality_meta().get("state") or {}).get("force_torque"):
+            return True
+        return FORCE_TORQUE_COLUMN in self.info["features"]
 
     def _pose_column(self, episode_index: int, column: str) -> np.ndarray:
         """Read a pose column as (T, 6) xyz+Euler, whichever way it is stored.
@@ -831,6 +859,24 @@ class SonataDataset:
             f"column. Available: {sorted(features)}"
         )
         return FORCE_TORQUE_COLUMN, 0, 6
+
+    def has_acquisition_params(self) -> bool:
+        """Whether this dataset carries the ACUSON probe-parameter column.
+
+        True for TUM; False for HKBU (simulation) and the rig. Lets callers
+        that handle every dataset skip the TUM-only checks instead of raising.
+        """
+        try:
+            ep = int(self.episode_indices(None)[0])
+        except Exception:  # noqa: BLE001
+            return False
+        try:
+            import pyarrow.parquet as pq
+
+            names = pq.read_schema(self.parquet_path(ep)).names
+        except Exception:  # noqa: BLE001
+            return False
+        return ACQ_PARAM_COLUMN in names
 
     def acquisition_params(self, episode_index: int) -> dict[str, float]:
         df = self.frame_table(episode_index, columns=[ACQ_PARAM_COLUMN])
@@ -1031,15 +1077,22 @@ class SonataDataset:
     # -- samples -----------------------------------------------------------
 
     def phase_signals(self, episode_index: int) -> tuple[np.ndarray, np.ndarray]:
-        """(|F| in N, smoothed speed in mm/s) per frame. Analysis only."""
-        ft = self.force_torque(episode_index)
-        f_mag = np.linalg.norm(ft[:, 0:3], axis=1)
+        """(|F| in N, smoothed speed in mm/s) per frame. Analysis only.
 
+        When the dataset has no force channel (HKBU), `|F|` comes back as zeros
+        and `iter_samples` segments phases by speed alone.
+        """
         poses = self.absolute_pose(episode_index)
         fps = float(self.info.get("fps", 30))
         step_mm = np.linalg.norm(np.diff(poses[:, 0:3], axis=0), axis=1) * 1000.0
         speed = np.concatenate([[0.0], step_mm * fps])
         speed = _moving_average(speed, window=int(round(fps / 3)) or 1)
+
+        if self.has_force():
+            ft = self.force_torque(episode_index)
+            f_mag = np.linalg.norm(ft[:, 0:3], axis=1)
+        else:
+            f_mag = np.zeros(poses.shape[0], dtype=np.float64)
 
         assert len(f_mag) == len(speed) == len(poses), (
             f"episode {episode_index}: phase signal lengths disagree "
@@ -1091,9 +1144,17 @@ class SonataDataset:
 
             n_transitions = poses.shape[0] - 1
             f_mag, speed = self.phase_signals(int(ep))
-            phases = metrics.classify_phases(
-                f_mag, speed, fps=float(self.info.get("fps", 30))
-            )
+            if self.has_force():
+                phases = metrics.classify_phases(
+                    f_mag, speed, fps=float(self.info.get("fps", 30))
+                )
+            else:
+                # No contact signal (HKBU): split on motion alone. There is no
+                # approach/contact_onset distinction without force, so this is
+                # deliberately coarse and labelled as such.
+                phases = np.where(
+                    speed > metrics.MOVING_MM_S, "sweeping", "holding"
+                ).astype(object)
             starts = A.valid_chunk_starts(
                 n_transitions, cfg.horizon, cfg.chunk_end_policy
             )[::stride]

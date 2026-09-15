@@ -1,0 +1,11 @@
+_meta:
+  base: configs/dataset.yaml + configs/embodiment.yaml
+  gpu: true
+  changes: streams -> ['wrist_camera', 'ultrasound']
+  rationale: Isolate each view's contribution; retrain, all else fixed.
+dataset:
+  streams: &id001
+  - wrist_camera
+  - ultrasound
+embodiment:
+  streams: *id001

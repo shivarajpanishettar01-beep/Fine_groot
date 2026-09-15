@@ -19,6 +19,7 @@ import argparse
 from collections import Counter
 import json
 import logging
+from pathlib import Path
 import sys
 
 import numpy as np
@@ -81,6 +82,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=None, help="override configs/dataset.yaml:root")
+    parser.add_argument("--config-dir", default=None,
+                        help="config profile directory (default: configs/)")
     parser.add_argument("--phantom", default=None,
                         help="anatomy preset: arm, thyroid, abdomen, "
                              "abdomen_linear, all")
@@ -95,11 +98,18 @@ def main() -> int:
                         help="rewrite meta/info.json split ranges into the "
                              "inclusive form GR00T-H's parser expects "
                              "(backs up the original first)")
+    parser.add_argument("--dedup", action="store_true",
+                        help="find byte-identical duplicate episodes and rewrite "
+                             "info.json splits to drop the redundant copies, so "
+                             "no trajectory crosses train/val/test (reversible)")
+    parser.add_argument("--dedup-dry-run", action="store_true",
+                        help="report the dedup plan without writing anything")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
-    cfg = load_dataset_config()
+    cfg = load_dataset_config(
+        (Path(args.config_dir) / 'dataset.yaml') if args.config_dir else None)
     if args.root:
         cfg.root = args.root
     if args.phantom:
@@ -119,7 +129,14 @@ def main() -> int:
     print(f"version     {info.get('codebase_version')}   fps {info.get('fps')}")
     print(f"episodes    {info.get('total_episodes')}   frames {info.get('total_frames')}")
     print("streams     " + ", ".join(f"{k} -> {v}" for k, v in dataset.video_keys.items()))
-    assert float(info["fps"]) == 30.0, f"expected 30 fps, got {info['fps']}"
+    # The rate comes from the dataset's own info.json rather than a hardcoded
+    # 30: this script takes --config-dir and so runs over HKBU (20 Hz) and the
+    # rig (~18 Hz) too, and a fixed 30 rejected every profile but TUM before it
+    # could reach --fix-splits. What is still asserted is that the field exists
+    # and is a sane positive rate; the per-episode timestamp grid below is
+    # checked against this same value, which is the check that actually bites.
+    fps = float(info["fps"])
+    assert fps > 0, f"info.json declares a non-positive fps: {info['fps']!r}"
     report["info"] = {k: info.get(k) for k in
                       ("codebase_version", "fps", "total_episodes", "total_frames", "splits")}
 
@@ -155,6 +172,23 @@ def main() -> int:
             result = _fix_splits(dataset)
             print(f"\n  {result}")
             report["split_fix"] = result
+
+    if args.dedup or args.dedup_dry_run:
+        from sonata_groot import dedup as D
+
+        heading("duplicate episodes (byte-identical trajectories)")
+        result = D.apply_dedup(dataset, dry_run=args.dedup_dry_run)
+        print(f"  duplicate groups:      {result['n_duplicate_groups']}")
+        print(f"  cross-split groups:    {result['n_cross_split_groups']}")
+        print(f"  episodes to drop:      {result['n_episodes_dropped']}")
+        print(f"  split sizes before:    {result['split_sizes_before']}")
+        print(f"  split sizes after:     {result['split_sizes_after']}")
+        if args.dedup_dry_run:
+            print("  (dry run -- nothing written; re-run with --dedup to apply)")
+        elif result.get("wrote_splits"):
+            print(f"  wrote deduped splits; original at meta/"
+                  f"{result['info_backup']}, provenance at {result['dedup_meta']}")
+        report["dedup"] = result
 
     heading("splits (after filtering -- reported, not re-split)")
     split_report = dataset.split_report()
@@ -197,8 +231,8 @@ def main() -> int:
             f"episode {ep}: {len(t)} timestamps vs {len(poses)} poses"
         )
         dt = np.diff(t)
-        assert np.allclose(dt, 1.0 / 30.0, atol=1e-4), (
-            f"episode {ep}: timestamps are not a uniform 30 Hz grid "
+        assert np.allclose(dt, 1.0 / fps, atol=1e-4), (
+            f"episode {ep}: timestamps are not a uniform {fps:g} Hz grid "
             f"(dt mean {dt.mean():.6f}, std {dt.std():.2e})"
         )
 
@@ -224,11 +258,15 @@ def main() -> int:
         force_mag.append(f_mag)
         phase_counts.update(M.classify_phases(f_mag, speed).tolist())
 
-        params = dataset.acquisition_params(ep)
-        assert params["center_freq_mhz"] >= cfg.min_centre_freq_mhz, (
-            f"episode {ep} passed the filter with "
-            f"{params['center_freq_mhz']} MHz centre frequency"
-        )
+        # Probe acquisition parameters exist only on TUM (the ACUSON metadata
+        # column). HKBU is a simulation and the rig records none, and this
+        # script takes --config-dir, so it runs over both. Skip, don't crash.
+        if dataset.has_acquisition_params():
+            params = dataset.acquisition_params(ep)
+            assert params["center_freq_mhz"] >= cfg.min_centre_freq_mhz, (
+                f"episode {ep} passed the filter with "
+                f"{params['center_freq_mhz']} MHz centre frequency"
+            )
 
     all_steps = np.concatenate(step_mm)
     all_force = np.concatenate(force_mag)
@@ -268,10 +306,12 @@ def main() -> int:
         print(f"episode {ep}: {counts}")
         first = video_info(dataset.video_path(ep, dataset.cfg.streams[0]))
         print(f"codec {first['codec']}  {first['height']}x{first['width']}")
-        assert first["codec"] == "av1", (
-            f"expected AV1, got {first['codec']}. The decode path assumes AV1 "
-            f"and ffmpeg; check the download."
-        )
+        # AV1 is what the TUM download ships; the rig converter writes H.264 and
+        # HKBU is whatever its source used. The decode path is ffmpeg either way,
+        # so the codec is reported, and only an EMPTY codec is an error.
+        assert first["codec"], f"ffprobe returned no codec for episode {ep}"
+        if first["codec"] != "av1":
+            print(f"note: codec is {first['codec']}, not AV1 (fine; TUM is AV1)")
         print("pass --videos to check every episode (slow)")
 
     heading("dataset README -- how this data was collected")
@@ -300,7 +340,7 @@ def main() -> int:
                 print(f"    - {label}")
             print(
                 "\n  Read the file yourself and copy the four fields into "
-                "NOTES.md. Operator skill level in particular bears on\n"
+                "docs/NOTES.md. Operator skill level in particular bears on\n"
                 "  demonstration quality, and an imitation-learning result is "
                 "not interpretable without it."
             )
