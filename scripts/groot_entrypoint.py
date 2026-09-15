@@ -299,6 +299,7 @@ def mode_train(args) -> int:
         spec = json.loads(raw_audit)
         forbid = spec.get("forbid")
         record = _usa.audit_transforms(
+            spec.get("params", {}),
             expected_count=spec.get("expected_count"),
             **({"forbid": tuple(forbid)} if forbid is not None else {}),
         )

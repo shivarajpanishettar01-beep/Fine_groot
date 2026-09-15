@@ -289,7 +289,19 @@ def describe_transforms(pipeline: Any) -> list[dict[str, Any]]:
     return out
 
 
-def audit_transforms(expected_count: int | None = None,
+AUDIT_PARAM_KEYS = ("image_target_size", "image_crop_size",
+                    "random_rotation_angle", "color_jitter_params",
+                    "shortest_image_edge", "crop_fraction")
+"""The six positional arguments of `build_image_transformations_albumentations`.
+
+They have to be supplied, not defaulted: the function has no defaults, and
+guessing them would audit a pipeline nobody trains with. `train.build_train_config`
+resolves all six, so the launch path passes exactly what it emitted.
+"""
+
+
+def audit_transforms(params: dict[str, Any],
+                     expected_count: int | None = None,
                      forbid: Sequence[str] = ("Rotate", "RandomRotate90",
                                               "SafeRotate", "Affine")) -> dict[str, Any]:
     """Resolve GR00T-H's train transform, log it, and assert what it contains.
@@ -314,7 +326,16 @@ def audit_transforms(expected_count: int | None = None,
     """
     from gr00t.model.gr00t_n1d7 import processing_gr00t_n1d7 as P
 
-    train_t, eval_t = P.build_image_transformations_albumentations()
+    missing = [k for k in AUDIT_PARAM_KEYS if k not in params]
+    assert not missing, (
+        f"transform audit needs the resolved augmentation parameters; missing "
+        f"{missing}. They come from train.build_train_config -- auditing with "
+        f"guessed values would describe a pipeline this run does not build."
+    )
+    train_t, eval_t = P.build_image_transformations_albumentations(
+        *(params[k] for k in AUDIT_PARAM_KEYS),
+        extra_augmentation_config=params.get("extra_augmentation_config"),
+    )
     resolved = describe_transforms(train_t)
     names = [e["name"] for e in resolved]
 
@@ -343,4 +364,5 @@ def audit_transforms(expected_count: int | None = None,
             f"raising, which is how two Table S2 augmentations went missing."
         )
     return {"train": resolved, "n_train": len(resolved),
-            "eval": describe_transforms(eval_t)}
+            "eval": describe_transforms(eval_t),
+            "params": {k: params[k] for k in AUDIT_PARAM_KEYS}}

@@ -721,7 +721,31 @@ def run_finetune(
         env["SONATA_CHECKPOINT_MIRROR"] = json.dumps(mirror)
     audit = train_cfg.get("transform_audit")
     if audit and audit.get("enabled"):
-        env["SONATA_TRANSFORM_AUDIT"] = json.dumps(audit)
+        # Ship the RESOLVED augmentation parameters, not the request. The
+        # audit's whole job is to describe the pipeline that will actually be
+        # built, and `config` is where those values were settled.
+        model_cfg = config.get("model", {})
+        payload = dict(audit)
+        # `shortest_image_edge` and `crop_fraction` are NOT emitted by
+        # build_train_config -- the processor supplies its own defaults
+        # (processing_gr00t_n1d7.py:162-163) and nothing here overrides them.
+        # They are mirrored rather than passed as None, because None would
+        # build a different pipeline from the one that trains.
+        payload["params"] = {
+            "image_target_size": model_cfg.get("image_target_size"),
+            "image_crop_size": model_cfg.get("image_crop_size"),
+            "random_rotation_angle": model_cfg.get("random_rotation_angle"),
+            "color_jitter_params": model_cfg.get("color_jitter_params"),
+            "shortest_image_edge": model_cfg.get("shortest_image_edge", 256),
+            "crop_fraction": model_cfg.get("crop_fraction", 0.95),
+        }
+        missing = [k for k, v in payload["params"].items() if v is None]
+        assert not missing, (
+            f"transform_audit is enabled but build_train_config emitted no "
+            f"{missing}; the audit would describe a pipeline this run does not "
+            f"build. Set them in train.yaml or disable transform_audit."
+        )
+        env["SONATA_TRANSFORM_AUDIT"] = json.dumps(payload)
     stage_norm = train_cfg.get("stage_normalization")
     if stage_norm and stage_norm.get("enabled"):
         from . import normalize as _nz

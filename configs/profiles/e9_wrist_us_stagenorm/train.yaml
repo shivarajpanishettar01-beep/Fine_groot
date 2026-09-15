@@ -273,6 +273,12 @@ loss_axes:
 # GR00T-H drops unknown augmentation keys without raising.
 transform_audit:
   enabled: true
+  # Resolved and counted at launch with random_rotation_angle: 0 --
+  #   LetterBoxPad, SmallestMaxSize, FractionalRandomCrop, SmallestMaxSize,
+  #   ColorJitter, and its four channel functions.
+  # With A.Rotate on it is 10. If this number moves, either the recipe changed
+  # or a config key was silently dropped, and the run stops before the GPU.
+  expected_count: 9
 
 # Mirror every checkpoint as it is written. save_total_limit ROTATES, and this
 # project has lost two models to it -- checkpoint-38000 and a 2,000-step
