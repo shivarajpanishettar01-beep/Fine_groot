@@ -127,15 +127,47 @@ def main() -> int:
         return _run_eval(
             args, dataset_cfg, embodiment_cfg, eval_cfg,
             model_path, run_name, output_dir,
+            train_cfg=configs.get("train"),
         )
 
 
 def _run_eval(
     args, dataset_cfg, embodiment_cfg, eval_cfg,
-    model_path, run_name, output_dir: Path,
+    model_path, run_name, output_dir: Path, train_cfg=None,
 ) -> int:
     """The evaluation proper, run inside the console tee so it is all logged."""
     dataset = SonataDataset(dataset_cfg)
+
+    # Per-stage action normalisation, if this profile trained with it.
+    #
+    # THIS IS NOT OPTIONAL AND IT IS NOT SYMMETRY FOR ITS OWN SAKE. The
+    # statistics are applied by `StateActionProcessor.unapply_action`, which
+    # turns the model's normalised output back into millimetres. A model trained
+    # against per-stage targets and denormalised with the marginal produces
+    # actions inflated by the ratio of the two standard deviations -- on TUM
+    # that is 3.08x on x, 2.48x on y and 1.95x on z in the contact regime, a
+    # chunk-weighted 2.0x overall.
+    #
+    # This was measured the hard way: E9's checkpoint-2000 first scored 32.212
+    # mm against E8's 14.540 mm at the same step, a 2.22x ratio that the
+    # arithmetic above predicts at 2.01x. The model was fine; the evaluation was
+    # denormalising with the wrong statistics.
+    if train_cfg:
+        stage_norm = train_cfg.get("stage_normalization")
+        if stage_norm and stage_norm.get("enabled"):
+            from sonata_groot import normalize as _nz
+
+            stats_path = Path(stage_norm["stats"]).expanduser()
+            assert stats_path.exists(), (
+                f"this profile trained with per-stage normalisation but its "
+                f"statistics are missing: {stats_path}. Scoring it without them "
+                f"denormalises with the marginal and inflates every action."
+            )
+            record = _nz.install_per_stage(
+                _nz.StagedTemporalStats.load(stats_path),
+                force_key=stage_norm.get("force_key", "force_torque"),
+            )
+            logging.info("per-stage normalisation (eval): %s", record)
 
     splits = args.splits or eval_cfg.get("splits", ["test"])
     stride = args.stride if args.stride is not None else eval_cfg.get("stride")

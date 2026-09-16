@@ -261,14 +261,23 @@ def split_hashes(dataset: Any) -> dict[str, Any]:
         episodes = getattr(dataset, "episodes", None)
         if episodes is None:
             return {"error": "dataset exposes no `episodes`"}
+        # SonataDataset.episodes is a METHOD, not a property. Calling it is the
+        # difference between the real episode list and a TypeError swallowed by
+        # the guard below -- which is exactly what happened the first time.
+        if callable(episodes):
+            episodes = episodes()
         by_split: dict[str, list[int]] = {}
         for ep in episodes:
             split = getattr(ep, "split", None) or (
                 ep.get("split") if isinstance(ep, dict) else None
             )
-            index = getattr(ep, "episode_index", None)
+            # EpisodeRecord names it `index`; a raw jsonl row names it
+            # `episode_index`. Accept both rather than silently hashing nothing.
+            index = getattr(ep, "index", None)
+            if index is None:
+                index = getattr(ep, "episode_index", None)
             if index is None and isinstance(ep, dict):
-                index = ep.get("episode_index")
+                index = ep.get("episode_index", ep.get("index"))
             if split is None or index is None:
                 continue
             by_split.setdefault(str(split), []).append(int(index))

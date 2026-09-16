@@ -315,8 +315,35 @@ def resample(
     assert grid.size > 1, "resampling kept fewer than 2 frames"
     n_filled = int((~within).sum()) if fill_gaps else 0
 
+    # The timeline this episode actually has, reported rather than assumed.
+    # `dt` is exact by construction here -- the grid is np.arange(lo, hi, 1/fps)
+    # -- and `n_gapped` counts the grid points whose nearest real ultrasound
+    # frame was further than half a native period away, i.e. the ones carrying
+    # a duplicated image. That is the honest number: the TIME axis is uniform
+    # and the IMAGE axis is not, and a manifest that reported only the first
+    # would be telling half the truth.
+    steps = np.diff(grid)
+    max_dev = float(np.abs(steps - 1.0 / float(fps)).max()) if steps.size else 0.0
+    if fill_gaps:
+        # Assert the OUTPUT grid, not the input. The raw bags are gapped by
+        # design -- 6.8% of steps on rig_force_18hz carry a 111-167 ms hole --
+        # and refusing to write them would reject every recording this project
+        # owns. What must hold is that the grid we EMIT is uniform, because
+        # GR00T-H chunks by index and a ragged timeline makes per-step
+        # pose_delta mean something different at every step. With fill_gaps
+        # this is true by construction; the assertion is here so that a future
+        # change to the grid cannot quietly stop it being true.
+        assert max_dev < 1e-9, (
+            f"emitted timeline is not uniform: worst interval deviates "
+            f"{max_dev * 1e3:.3f} ms from 1/{fps:g} s. GR00T-H chunks by index, "
+            f"so a ragged grid silently changes what one step means."
+        )
     out = {
         "timestamp": grid - grid[0],
+        "dt": np.float64(1.0 / float(fps)),
+        "n_steps": np.int64(grid.size),
+        "n_gapped": np.int64(int((~within).sum())),
+        "dt_max_deviation_s": np.float64(max_dev),
         "us_index": nearest,
         "n_filled": np.int64(n_filled),   # grid points that reused a distant frame
         "state": _slerp_pose(bag.pose_times, bag.pose, grid),
@@ -571,6 +598,15 @@ def convert(
             "episode_index": ep_index,
             "tasks": [task], "task_index": task_idx, "group": group,
             "length": n_rows, "source_bag": bag_dir.name,
+            # Timing, per episode. GR00T-H chunks by INDEX, so a non-uniform
+            # timeline makes every per-step pose_delta mean something different
+            # from its neighbours. `dt_max_deviation_s` is the proof the grid is
+            # uniform (it is 0 by construction and asserted below), and
+            # `n_gapped` is how many of those uniform steps reuse an image
+            # because no real frame landed near them.
+            "dt": float(r["dt"]), "n_steps": int(r["n_steps"]),
+            "n_gapped": int(r["n_gapped"]),
+            "dt_max_deviation_s": float(r["dt_max_deviation_s"]),
             **({"camera_filled": r["camera_filled"]} if r.get("camera_filled") else {}),
             "split": split_of[bag_dir.name], "has_wrench": bag.has_wrench,
             "pose_frame_id": bag.frame_ids.get(POSE_TOPIC, ""),

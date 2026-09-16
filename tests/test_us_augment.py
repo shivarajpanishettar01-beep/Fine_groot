@@ -133,3 +133,65 @@ def test_install_patches_the_symbol_the_processor_actually_resolves(monkeypatch)
     assert calls["n"] == 1
     assert len(train_t.transforms) == 2, "our transform must be appended to train"
     assert len(eval_t.transforms) == 1, "eval must stay deterministic"
+
+
+# --------------------------------------------------------------------------
+# Transform audit
+# --------------------------------------------------------------------------
+
+def _params(rotation: int = 0) -> dict:
+    return {"image_target_size": [224, 392], "image_crop_size": [224, 392],
+            "random_rotation_angle": rotation, "shortest_image_edge": 256,
+            "crop_fraction": 0.95,
+            "color_jitter_params": {"brightness": 0.12, "contrast": 0.15,
+                                    "saturation": 0.15, "hue": 0.02}}
+
+
+def test_describe_transforms_walks_nested_composes():
+    A = pytest.importorskip("albumentations")
+    from sonata_groot import us_augment as U
+
+    pipeline = A.Compose([A.Rotate(limit=5, p=1.0),
+                          A.Compose([A.HorizontalFlip(p=0.5)])])
+    got = U.describe_transforms(pipeline)
+    names = [e["name"] for e in got]
+    assert "Rotate" in names and "HorizontalFlip" in names
+    rot = next(e for e in got if e["name"] == "Rotate")
+    assert rot["p"] == 1.0, "p=1.0 is the detail that went unnoticed"
+    assert rot["limit"] == (-5, 5)
+
+
+@pytest.mark.needs_gpu
+def test_audit_catches_a_rotation_that_does_not_move_the_label():
+    pytest.importorskip("gr00t")
+    from sonata_groot import us_augment as U
+
+    with pytest.raises(AssertionError, match="forbidden geometric transform"):
+        U.audit_transforms(_params(rotation=5))
+
+
+@pytest.mark.needs_gpu
+def test_audit_passes_and_counts_with_rotation_off():
+    pytest.importorskip("gr00t")
+    from sonata_groot import us_augment as U
+
+    record = U.audit_transforms(_params(rotation=0), expected_count=9)
+    assert record["n_train"] == 9
+    assert "Rotate" not in [e["name"] for e in record["train"]]
+
+
+@pytest.mark.needs_gpu
+def test_audit_fails_on_an_unexpected_count():
+    """A silently dropped augmentation key must stop the run, not the reader."""
+    pytest.importorskip("gr00t")
+    from sonata_groot import us_augment as U
+
+    with pytest.raises(AssertionError, match="expected 99 train transforms"):
+        U.audit_transforms(_params(rotation=0), expected_count=99)
+
+
+def test_audit_refuses_to_guess_missing_parameters():
+    from sonata_groot import us_augment as U
+
+    with pytest.raises(AssertionError, match="missing"):
+        U.audit_transforms({"image_target_size": [224, 392]})

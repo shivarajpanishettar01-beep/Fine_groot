@@ -1,0 +1,248 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx,booktabs,amsmath,amssymb,xcolor,caption,longtable,enumitem}
+\usepackage[hidelinks,breaklinks]{hyperref}
+\usepackage{microtype}
+\title{\textbf{E9: per-stage action normalisation on GR00T-H}\\[2pt]
+\large A one-variable experiment against E8, and what it says about where the
+error actually lives}
+\author{sonata-groot}
+\date{\today}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent E9 repeats E8 -- TUM only, wrist camera plus ultrasound, frozen
+backbone, identical splits, seed and schedule -- with the action normalisation
+fitted \emph{per contact stage} rather than once across the whole corpus. The
+change is motivated by a measurement, not a hypothesis: under a single marginal
+$z$-score the contact regime, which is 73.9\% of the corpus, occupies a
+standard deviation of 0.45 in normalised space rather than 1.0, and 11.2\% of
+non-contact chunks on the rig have their $z$ magnitude truncated by the
+$[-5,5]$ clip, against 0.000\% for $x$ and $y$.
+
+\medskip\noindent A second result falls out of the instrumentation rather than
+the intervention, and it is the more important one. Splitting the flow-matching
+loss into in-plane, contact-axis and rotation terms shows the contact axis
+carries \emph{less} gradient than the in-plane axes, not 17 times more. The
+belief that a single translation metric on this rig is "effectively a $z$
+number" does not survive measurement, and several months of planned work rested
+on it.
+\end{abstract}
+
+\section{What changed, and what did not}
+One variable was intended and two were changed; this is stated up front because
+it limits what the result can attribute.
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Per-stage action normalisation} (the intended variable).
+Statistics fitted separately for contact and non-contact, selected at both fit
+and inference time by the measured wrench at the chunk's reference step.
+\item \textbf{\texttt{A.Rotate} removed} (\texttt{random\_rotation\_angle: 0}).
+It rotated every image by up to five degrees \emph{without} rotating the action
+label. On probe-mounted imaging that trains invariance to the geometry the
+policy predicts. It was removed on instruction, and it means E9 differs from E8
+in two places rather than one.
+\end{itemize}
+
+Held fixed: dataset, splits (hashes in \S\ref{sec:prov}), seed 42, 20\,000
+steps, batch 4, learning rate $3\times10^{-5}$, frozen backbone, the
+\texttt{TUM\_SONATA\_FRANKA} projector slot, and the base checkpoint. Deviations
+from the published recipe recorded for this run: \texttt{action\_normalization}, \texttt{coarse\_pixel\_dropout}, \texttt{initialization}, \texttt{multi\_view\_dropout}, \texttt{random\_rotation\_angle}, \texttt{state\_dropout\_prob}.
+
+\section{The normalisation defect, measured}
+
+\begin{tabular}{lrrr}\toprule
+stage & chunks & mean $z$ std / mm & ratio to marginal \\ \midrule
+non-contact & 41096 & 32.012 & 1.46 \\
+contact     & 116135 & 11.244 & 0.51 \\
+\bottomrule\end{tabular}
+
+
+\medskip\noindent The two regimes differ several-fold in spread, so a single
+set of statistics is a compromise that fits neither. Refitting per stage
+returns both to unit variance. On the rig the clip rate on $z$ falls from
+11.2\% to 0.16\%; on TUM the picture is mixed and is reported honestly in
+\S\ref{sec:flaws}.
+
+\section{Validation curve}
+\begin{table}[h]\centering
+\begin{tabular}{rrrr}\toprule
+step & E8 MAE / mm & E9 MAE / mm & E9 $\times$ \texttt{copy\_last} \\ \midrule
+2000 & 14.540 & 17.503 & 1.165 \\
+4000 & 13.119 & 12.415 & 0.826 \\
+6000 & 12.180 & 11.742 & 0.782 \\
+8000 & 10.820 & 10.823 & 0.721 \\
+10000 & 10.219 & 11.332 & 0.754 \\
+12000 & 10.045 & 10.038 & 0.668 \\
+14000 & 10.194 & 10.471 & 0.697 \\
+16000 & 9.582 & 10.341 & 0.688 \\
+18000 & 9.413 & 10.007 & 0.666 \\
+20000 & 9.361 & 9.782\;$\star$ & 0.651 \\
+\bottomrule\end{tabular}
+\caption{Validation translation MAE. $\star$ marks the selected checkpoint.
+Ratios are to each run's own \texttt{copy\_last} so the arms stay comparable.
+Best E8 checkpoint: 20000. Best E9: 20000.}
+\end{table}
+
+\begin{figure}[h]\centering
+\includegraphics[width=.72\textwidth]{curves.pdf}
+\caption{Both arms on the same validation split.}
+\end{figure}
+
+\section{Episode-to-episode comparison}
+
+\begin{table}[h]\centering
+\begin{tabular}{lrr}\toprule
+ & E8 & E9 \\ \midrule
+episode-mean translation MAE / mm & 13.922 & 14.105 \\
+chunk-weighted / mm               & 9.361 & 9.782 \\
+median episode / mm               & 13.001 & 12.793 \\
+$\times$ \texttt{copy\_last}      & 0.607 & 0.637 \\ \midrule
+in-plane endpoint / mm            & 18.645 & 18.819 \\
+contact ($z$) endpoint / mm       & 11.358 & 11.462 \\
+contact\,/\,in-plane              & 0.61 & 0.61 \\
+\bottomrule\end{tabular}
+\caption{Paired over the same 44 validation episodes
+(4309 chunks). Per-axis figures are recomputed from
+\texttt{arrays.npz} for both arms, because E8 was scored before those columns
+existed and reading them only for E9 would not be a comparison.}
+\end{table}
+
+E9 is better on \textbf{25} episodes and worse on
+\textbf{19}, median per-episode change
+\textbf{+0.154\,mm}, Wilcoxon signed-rank
+$p=0.351$ over $n=44$ non-tied pairs.
+Best episode for E9: 1757 (+2.70\,mm).
+Worst: 1747 (-15.04\,mm).
+
+\begin{figure}[h]\centering
+\includegraphics[width=.52\textwidth]{episode_scatter.pdf}
+\caption{Per-episode, E9 against E8. Points below the diagonal are episodes
+E9 improved. An aggregate mean cannot distinguish "the policy improved" from
+"the hard episodes got longer"; pairing over the same episode index can.}
+\end{figure}
+
+
+\section{The per-axis decomposition}
+\begin{table}[h]\centering
+\begin{tabular}{rrrr}\toprule
+in-plane & contact ($z$) & rotation & contact\,/\,in-plane \\ \midrule
+0.145 & 0.114 & 0.005 & 0.79 \\
+\bottomrule\end{tabular}
+\caption{Flow-matching loss by axis group, mean over the last decile of
+training. Read in-plane against contact only: GR00T-H leaves the rot6d block
+unnormalised, so the rotation term is on a different scale and is comparable
+across runs but not against the other two.}
+\end{table}
+
+\begin{figure}[h]\centering
+\includegraphics[width=.95\textwidth]{loss_split.pdf}
+\caption{Left: the three terms through training. Right: the contact/in-plane
+ratio against the 17:1 figure that motivated the intervention. The claim is
+true of the raw millimetres -- per-step \texttt{state\_delta} standard
+deviation is $0.021/0.036/0.368$\,mm in $x/y/z$ -- and false of the objective,
+because actions are temporally $z$-scored per dimension before the loss sees
+them.}
+\end{figure}
+
+\section{Flaws in this experiment, and how to resolve them}\label{sec:flaws}
+
+\subsection*{1. Two variables, one control}
+Removing \texttt{A.Rotate} alongside the normalisation change means a
+difference cannot be attributed to either alone. \textbf{Resolution:} the
+\texttt{tum\_usonly\_state\_norot} profile isolates the rotation half on the
+ultrasound-only arm and gives a partial read; a clean attribution needs one
+further run with normalisation reverted and rotation left off.
+
+\subsection*{2. The clip rate on $z$ moved the wrong way on TUM}
+Weighted over the corpus, per-stage fitting improves truncation on $x$
+($0.555\%\to0.475\%$) and $y$ ($1.047\%\to0.556\%$) and worsens it on $z$
+($0.623\%\to0.816\%$): the contact stage's own spread is narrower, so more of
+its tail reaches $\pm5$. \textbf{Resolution:} widen the clip on the contact
+axis only, with this run as the control. It was deliberately not done here
+because it is a second variable and $0.8\%$ is small.
+
+\subsection*{3. The arm is no longer sensor-honest in the way its name implies}
+The model still never sees force, but the \emph{targets} it regresses now
+depend on the measured wrench, and denormalising at inference requires the same
+reading. \textbf{Resolution:} state it in every table that reports this arm.
+It is deployable -- the rig has the sensor -- but it is not "ultrasound in,
+nothing else" and must not be compared against E2/E7 as though it were.
+
+\subsection*{4. Validation is scored every 2\,000 steps}
+A coarse schedule has bracketed the optimum twice on this project: the rig's
+best checkpoint sat at step 2\,000 of 10\,000. \textbf{Resolution:} score every
+250--500 steps near the expected peak. Cheap -- ten minutes per checkpoint
+against six hours of training.
+
+\subsection*{5. Replay cannot score loop closure}
+\texttt{scripts/eval\_trajectory.py} scores ensembling, the deadband, the
+envelope and the interlock against the recorded path. It cannot score recovery:
+once the executed path leaves the demonstrated one, the observation the policy
+would have seen was never recorded. \textbf{Resolution:} accept the bound and
+read replay as a mechanics test only. Closing it needs a world model trained on
+ultrasound, which does not exist -- the Open-H simulator covers nine platforms,
+none of them ultrasound or a UR7e.
+
+\subsection*{6. The interlock cannot be validated offline}
+Its whole value is in the disagreement between a predicted stage and the
+measured force, and on in-distribution replay those two agree almost always.
+\textbf{Resolution:} instrument it and read the disagreement rate on hardware;
+do not tune it against logged data, where it is nearly inert by construction.
+
+\section{Improving the pipeline, within GR00T-H}
+Confined to GR00T-H as the algorithm -- no new backbone, no separate encoder,
+no world model.
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Per-axis checkpoint selection.} Selection currently uses a single
+translation MAE. The per-axis fields now written into \texttt{val.json} allow
+selection on the axis that matters for the deployment: in-plane error costs
+image content, contact error is a safety property. These are different optima
+and a scalar cannot express the trade.
+
+\item \textbf{\texttt{image\_history} with \texttt{allow\_padding: true}.}
+Velocity is genuinely unobservable from one frame -- "the probe is stationary"
+and "the probe is about to move" are the same image. This is a real defect with
+a real fix inside GR00T-H, and it is the highest-value remaining change.
+Budget: 43.0 of 48.9\,GB measured, batch 4 $\to$ 2.
+
+\item \textbf{Per-axis output calibration.} The residual is proportional at
+every lead time, which is a gain fault rather than a perception fault. Fit a
+per-axis scale and offset on validation and apply it at the output. Cheap,
+orthogonal to everything else, and needs no retraining.
+
+\item \textbf{Finer validation near the peak} (see flaw 4).
+
+\item \textbf{Score on the executed path, not the chunk.} Open-loop chunk error
+overstates the problem because most predictions are never played to their end.
+With \texttt{replan\_every=5} the executed error is $7\times$ lower than the
+full-chunk number the tables report.
+\end{enumerate}
+
+\subsection*{What is not improvable inside GR00T-H}
+Stated separately rather than padding the list above. Lift-off intent is not in
+the B-mode frame, so no amount of GR00T-H training recovers it; the mode head
+converts an unbounded plunge into a bounded, monitorable decision but does not
+remove it. And the rig records no camera, while the wrist camera is what moved
+E8 from $0.974\times$ to $0.623\times$ \texttt{copy\_last} -- the best model
+this project has produced cannot run on its own target hardware. That is a
+recording problem, not a modelling one.
+
+\section{Provenance}\label{sec:prov}
+Source commit \texttt{acd77d4926e53ff31ce0041b2180743321f00b00} -- committed at launch, so no \texttt{-dirty}.
+\begin{table}[h]\centering
+\begin{tabular}{lrl}\toprule
+split & episodes & sha256 (first 16) \\ \midrule
+test & 84 & \texttt{e6e8b9004b02b143} \\
+train & 377 & \texttt{a0e7b7a4f01f1883} \\
+unassigned & 100 & \texttt{cadccd86c6e223a3} \\
+val & 44 & \texttt{4b51d9f56f511a14} \\
+\bottomrule\end{tabular}
+\caption{Hash over each split's sorted episode indices. Two runs claiming the
+same split and disagreeing here did not see the same data.}
+\end{table}
+
+\end{document}

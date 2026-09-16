@@ -28,9 +28,14 @@ trust it when it finally runs on an arm.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import json
+import logging
+from pathlib import Path
 from typing import Any, Callable
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 __all__ = ["hold_deadband", "Command", "ChunkExecutor", "guarded_chunk"]
 
@@ -627,3 +632,108 @@ def _stage_name(stage: str | bool | None) -> str | None:
     if isinstance(stage, bool):
         return "contact" if stage else "non_contact"
     return str(stage)
+
+
+# --------------------------------------------------------------------------
+# Asynchronous inference
+# --------------------------------------------------------------------------
+
+class AsyncChunkFeeder:
+    """Run inference off the control thread and deliver timestamped chunks.
+
+    **Why this is not optional.** The measured forward pass is 94 ms median and
+    484 ms at p95, against a 55.6 ms step at 18 Hz. Calling the policy inline
+    means the controller misses between two and nine ticks every replan, and
+    the arm is not holding during those ticks -- it is executing whatever it was
+    last told, for as long as the tail lasts. Moving inference to its own thread
+    turns a variable stall into a bounded staleness that the executor can see
+    and discard.
+
+    The contract is one prediction in flight at a time. A second request while
+    one is running is dropped rather than queued: a queue would deliver
+    predictions that are already stale on arrival, and the consumer would spend
+    its budget discarding them.
+
+    `latest()` is non-blocking and returns None when nothing new has landed --
+    which the caller must treat as "keep executing the current chunk", not as
+    an error. That is the whole point of the receding horizon.
+    """
+
+    def __init__(self, predict: Callable[..., Any], *, name: str = "feeder") -> None:
+        import threading
+
+        self._predict = predict
+        self._lock = threading.Lock()
+        self._result: tuple[int, Any] | None = None
+        self._inflight = False
+        self._thread: Any = None
+        self._name = name
+        self._n_requested = 0
+        self._n_dropped = 0
+        self._n_delivered = 0
+        self._n_failed = 0
+        self._last_error: str | None = None
+        self._latencies: list[float] = []
+
+    def request(self, reference_step: int, *args: Any, **kwargs: Any) -> bool:
+        """Start a prediction. False when one is already in flight."""
+        import threading
+        import time
+
+        with self._lock:
+            if self._inflight:
+                self._n_dropped += 1
+                return False
+            self._inflight = True
+            self._n_requested += 1
+
+        def run() -> None:
+            t0 = time.perf_counter()
+            try:
+                out = self._predict(*args, **kwargs)
+            except Exception as exc:  # noqa: BLE001 -- a failed prediction holds
+                with self._lock:
+                    self._n_failed += 1
+                    self._last_error = f"{type(exc).__name__}: {exc}"
+                    self._inflight = False
+                logger.exception("inference failed at reference step %d",
+                                 reference_step)
+                return
+            with self._lock:
+                self._result = (int(reference_step), out)
+                self._latencies.append(time.perf_counter() - t0)
+                self._n_delivered += 1
+                self._inflight = False
+
+        self._thread = threading.Thread(target=run, daemon=True,
+                                        name=f"{self._name}-{reference_step}")
+        self._thread.start()
+        return True
+
+    def latest(self) -> tuple[int, Any] | None:
+        """Take the newest completed prediction, or None. Non-blocking."""
+        with self._lock:
+            out, self._result = self._result, None
+            return out
+
+    @property
+    def busy(self) -> bool:
+        with self._lock:
+            return self._inflight
+
+    @property
+    def stats(self) -> dict[str, Any]:
+        with self._lock:
+            lat = list(self._latencies)
+            return {
+                "requested": self._n_requested,
+                "delivered": self._n_delivered,
+                "dropped_while_busy": self._n_dropped,
+                "failed": self._n_failed,
+                "last_error": self._last_error,
+                "latency_ms_median": (
+                    float(np.median(lat)) * 1000 if lat else float("nan")),
+                "latency_ms_p95": (
+                    float(np.percentile(lat, 95)) * 1000 if lat else float("nan")),
+                "latency_ms_max": float(max(lat)) * 1000 if lat else float("nan"),
+            }
