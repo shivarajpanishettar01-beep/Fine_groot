@@ -147,6 +147,23 @@ because actions are temporally $z$-scored per dimension before the loss sees
 them.}
 \end{figure}
 
+\section{Separating the two variables}
+E9 changed two things at once, so its null could mean both did nothing, or that
+one helped and the other hurt by the same amount. E10 -- E8 with
+\texttt{A.Rotate} off and nothing else -- settles it.
+
+\begin{table}[h]\centering\begin{tabular}{lrr}\toprule
+arm & best val MAE / mm & $\times$ \texttt{copy\_last} \\ \midrule
+E8 \quad marginal norm, \texttt{A.Rotate} on & 9.361 & 0.623 \\
+E10 \quad marginal norm, \texttt{A.Rotate} off & \multicolumn{2}{c}{running} \\
+E9 \quad per-stage norm, \texttt{A.Rotate} off & 9.782 & 0.651 \\
+\bottomrule\end{tabular}
+\caption{The $2\times2$, minus the cell nobody needed. E8$\to$E10 isolates the augmentation; E10$\to$E9 isolates the normalisation.}\end{table}
+
+\textbf{E8 $\to$ E10} (the rotation augmentation). \textit{E10 vs E8: not yet scored.}
+
+\textbf{E10 $\to$ E9} (per-stage normalisation, isolated). \textit{E9 vs E10: not yet scored.}
+
 \section{Flaws in this experiment, and how to resolve them}\label{sec:flaws}
 
 \subsection*{1. Two variables, one control}
@@ -170,6 +187,24 @@ depend on the measured wrench, and denormalising at inference requires the same
 reading. \textbf{Resolution:} state it in every table that reports this arm.
 It is deployable -- the rig has the sensor -- but it is not "ultrasound in,
 nothing else" and must not be compared against E2/E7 as though it were.
+
+\subsection*{3b. The evaluation was wrong before it was right}
+E9's first checkpoint scored $32.212$\,mm against E8's $14.540$ at the same
+step. Nothing about the model was wrong: \texttt{install\_per\_stage} patches
+\texttt{StateActionProcessor}, it was wired into the training entry point and
+not into \texttt{run\_eval.py}, and the model was therefore trained against
+per-stage targets and denormalised with the marginal. The contact-regime
+standard deviations are $3.08\times$, $2.48\times$ and $1.95\times$ narrower
+than the marginal on $x$, $y$ and $z$, predicting a chunk-weighted
+$2.01\times$ inflation against the $2.22\times$ observed.
+
+Nothing crashed. The inflation is multiplicative, so the curve kept its shape
+and every episode degraded by about the same ratio. \textbf{Resolution:}
+\texttt{run\_eval.py} now installs the patch from the profile's own
+\texttt{train.yaml} and asserts the statistics exist rather than falling back;
+two tests pin that both entry points install it. Recorded in
+\texttt{docs/EVAL\_PITFALLS.md}. It was caught only because a matched control
+existed at the same step -- which is the transferable lesson, not the patch.
 
 \subsection*{4. Validation is scored every 2\,000 steps}
 A coarse schedule has bracketed the optimum twice on this project: the rig's

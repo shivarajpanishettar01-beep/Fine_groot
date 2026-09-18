@@ -73,14 +73,15 @@ def loss_split(log: Path) -> np.ndarray:
 # Figures
 # --------------------------------------------------------------------------
 
-def fig_curves(e9: dict, e8: dict, path: Path) -> None:
+def fig_curves(e9: dict, e8: dict, path: Path, e10: dict | None = None) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(figsize=(6.6, 3.6))
-    for data, name, colour in ((e8, "E8 (marginal norm)", "#3D6FA8"),
-                               (e9, "E9 (per-stage norm)", "#D98324")):
+    for data, name, colour in ((e8, "E8 (marginal, rotate on)", "#3D6FA8"),
+                               (e10 or {}, "E10 (marginal, rotate off)", "#5B8C4A"),
+                               (e9, "E9 (per-stage, rotate off)", "#D98324")):
         if not data:
             continue
         x = sorted(data)
@@ -263,6 +264,13 @@ because actions are temporally $z$-scored per dimension before the loss sees
 them.}
 \end{figure}
 
+\section{Separating the two variables}
+E9 changed two things at once, so its null could mean both did nothing, or that
+one helped and the other hurt by the same amount. E10 -- E8 with
+\texttt{A.Rotate} off and nothing else -- settles it.
+
+%%three_arm%%
+
 \section{Flaws in this experiment, and how to resolve them}\label{sec:flaws}
 
 \subsection*{1. Two variables, one control}
@@ -286,6 +294,24 @@ depend on the measured wrench, and denormalising at inference requires the same
 reading. \textbf{Resolution:} state it in every table that reports this arm.
 It is deployable -- the rig has the sensor -- but it is not "ultrasound in,
 nothing else" and must not be compared against E2/E7 as though it were.
+
+\subsection*{3b. The evaluation was wrong before it was right}
+E9's first checkpoint scored $32.212$\,mm against E8's $14.540$ at the same
+step. Nothing about the model was wrong: \texttt{install\_per\_stage} patches
+\texttt{StateActionProcessor}, it was wired into the training entry point and
+not into \texttt{run\_eval.py}, and the model was therefore trained against
+per-stage targets and denormalised with the marginal. The contact-regime
+standard deviations are $3.08\times$, $2.48\times$ and $1.95\times$ narrower
+than the marginal on $x$, $y$ and $z$, predicting a chunk-weighted
+$2.01\times$ inflation against the $2.22\times$ observed.
+
+Nothing crashed. The inflation is multiplicative, so the curve kept its shape
+and every episode degraded by about the same ratio. \textbf{Resolution:}
+\texttt{run\_eval.py} now installs the patch from the profile's own
+\texttt{train.yaml} and asserts the statistics exist rather than falling back;
+two tests pin that both entry points install it. Recorded in
+\texttt{docs/EVAL\_PITFALLS.md}. It was caught only because a matched control
+existed at the same step -- which is the transferable lesson, not the patch.
 
 \subsection*{4. Validation is scored every 2\,000 steps}
 A coarse schedule has bracketed the optimum twice on this project: the rig's
@@ -373,8 +399,23 @@ def _f(x, n=3, dash="--"):
         return dash
 
 
+def _load(p: Path):
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def _arm_line(name: str, curve: dict) -> str:
+    if not curve:
+        return f"{name} & \\multicolumn{{2}}{{c}}{{running}} \\\\"
+    bk = min(curve, key=lambda k: curve[k]["model"])
+    v = curve[bk]
+    r = v["model"] / v["copy_last"] if v.get("copy_last") else float("nan")
+    return f"{name} & {v['model']:.3f} & {r:.3f} \\\\"
+
+
 def build_tex(e9: dict, e8: dict, cmp_: dict | None, run: dict,
-              losses: np.ndarray, staged: dict | None) -> str:
+              losses: np.ndarray, staged: dict | None,
+              e10: dict | None = None, cmp10: dict | None = None,
+              cmp910: dict | None = None) -> str:
     a = cmp_["a_name"] if cmp_ else "E9"
     b = cmp_["b_name"] if cmp_ else "E8"
 
@@ -459,7 +500,35 @@ contact     & {ct.get('n_samples','--')} & {_f((ct.get('mean_std_mm') or [0,0,0]
         for k, v in sorted(splits.items()) if isinstance(v, dict) and "sha256" in v
     ) or "\\multicolumn{3}{c}{not recorded} \\\\"
 
+    def _pair(c, lo, hi):
+        if not c:
+            return rf"\textit{{{lo} vs {hi}: not yet scored.}}"
+        w = c["wilkey"] if "wilkey" in c else c["wilcoxon"]
+        sig = ("significant" if (w.get("p", 1) or 1) < 0.05
+               else r"\textbf{not significant}")
+        return (rf"{lo} better on {c['wins_for_a']}, worse on {c['losses_for_a']}; "
+                rf"median delta {c['median_delta_mm']:+.3f}\,mm; Wilcoxon "
+                rf"$p={w.get('p', float('nan')):.3g}$ -- {sig}.")
+
+    three_arm = "\n".join([
+        r"\begin{table}[h]\centering\begin{tabular}{lrr}\toprule",
+        r"arm & best val MAE / mm & $\times$ \texttt{copy\_last} \\ \midrule",
+        _arm_line(r"E8 \quad marginal norm, \texttt{A.Rotate} on", e8),
+        _arm_line(r"E10 \quad marginal norm, \texttt{A.Rotate} off", e10 or {}),
+        _arm_line(r"E9 \quad per-stage norm, \texttt{A.Rotate} off", e9),
+        r"\bottomrule\end{tabular}",
+        r"\caption{The $2\times2$, minus the cell nobody needed. "
+        r"E8$\to$E10 isolates the augmentation; E10$\to$E9 isolates the "
+        r"normalisation.}\end{table}",
+        "",
+        r"\textbf{E8 $\to$ E10} (the rotation augmentation). " + _pair(cmp10, "E10", "E8"),
+        "",
+        r"\textbf{E10 $\to$ E9} (per-stage normalisation, isolated). "
+        + _pair(cmp910, "E9", "E10"),
+    ])
+
     fields = {
+        "three_arm": three_arm,
         "a": a, "b": b, "curve_rows": curve_rows, "loss_row": lr,
         "cmp_block": cmp_block, "stage_block": stage_block, "commit": commit,
         "split_rows": split_rows,
@@ -489,7 +558,9 @@ def main() -> int:
 
     e9 = val_curve("e9_wrist_us_stagenorm", "e9_stagenorm")
     e8 = val_curve("tum_wrist_us", "tum_wrist_us")
-    logger.info("curves: E9 %d checkpoints, E8 %d", len(e9), len(e8))
+    e10 = val_curve("e10_wrist_us_norot", "e10_norot")
+    logger.info("curves: E8 %d, E9 %d, E10 %d checkpoints",
+                len(e8), len(e9), len(e10))
 
     cmp_path = ROOT / "results" / "E9_vs_E8" / "episode_comparison.json"
     cmp_ = json.loads(cmp_path.read_text()) if cmp_path.exists() else None
@@ -519,7 +590,7 @@ def main() -> int:
             staged["per_stage"][k]["ratio_to_marginal"] = (
                 st.mean(axis=0)[:3] / marg.mean(axis=0)[:3]).tolist()
 
-    fig_curves(e9, e8, PAPER / "curves.pdf")
+    fig_curves(e9, e8, PAPER / "curves.pdf", e10=e10)
     fig_loss_split(losses, PAPER / "loss_split.pdf")
     if cmp_:
         fig_episode_scatter(cmp_, PAPER / "episode_scatter.pdf")
@@ -534,7 +605,10 @@ def main() -> int:
         fig.savefig(PAPER / "episode_scatter.pdf")
         plt.close(fig)
 
-    tex = build_tex(e9, e8, cmp_, run, losses, staged)
+    cmp10 = _load(ROOT / "results" / "E10_vs_E8" / "episode_comparison.json")
+    cmp910 = _load(ROOT / "results" / "E9_vs_E10" / "episode_comparison.json")
+    tex = build_tex(e9, e8, cmp_, run, losses, staged,
+                    e10=e10, cmp10=cmp10, cmp910=cmp910)
     (PAPER / "e9_report.tex").write_text(tex)
 
     proc = subprocess.run(

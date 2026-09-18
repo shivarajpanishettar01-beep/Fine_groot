@@ -243,7 +243,24 @@ def build_train_config(
     # 48 GB budget the rest of this config assumes.
     tune_llm = bool(train_cfg.get("tune_llm", False))
     tune_visual = bool(train_cfg.get("tune_visual", False))
-    if tune_llm or tune_visual:
+    partial_visual = bool((train_cfg.get("visual_freeze") or {}).get("enabled"))
+    assert tune_visual or not partial_visual, (
+        "visual_freeze is enabled but tune_visual is false. The partial freeze "
+        "subtracts from an unfrozen tower; with tune_visual false GR00T-H also "
+        "holds the tower in eval() mode via set_frozen_modules_to_eval_mode, so "
+        "the run would train N blocks the backbone believes are frozen."
+    )
+    if tune_visual and partial_visual:
+        # Not a full unfreeze: sonata_groot.visual_freeze re-freezes everything
+        # in the tower except the last N blocks, inside the backbone's
+        # __init__ and before the optimizer is built.
+        logger.info(
+            "vision tower is PARTIALLY trainable: last %s block(s) only "
+            "(visual_freeze). tune_visual=true is the mechanism that lets the "
+            "partial freeze subtract, not a full backbone unfreeze.",
+            (train_cfg.get("visual_freeze") or {}).get("unfreeze_last_n"),
+        )
+    if tune_llm or (tune_visual and not partial_visual):
         logger.warning(
             "VLM backbone is NOT frozen (tune_llm=%s, tune_visual=%s). The "
             "published recipe freezes it and tunes only the action components. "
@@ -581,6 +598,33 @@ def recipe_deviations(train_cfg: dict[str, Any], embodiment_cfg: Any) -> dict[st
             ),
         }
 
+    # `tune_visual: true` is already recorded above, and on its own it reads as
+    # a full backbone unfreeze -- 316 M parameters. When visual_freeze is on it
+    # is not: the flag is what lets the partial freeze subtract, and what
+    # actually trains is the last N blocks. Recorded so the deviation table
+    # says which experiment this was.
+    vf = train_cfg.get("visual_freeze")
+    if vf and vf.get("enabled"):
+        from . import visual_freeze as _vf
+        parsed = _vf.config_from_dict(vf)
+        assert parsed is not None
+        out["visual_adaptation"] = {
+            "published": "vision tower fully frozen (tune_visual: false)",
+            "this_run": (
+                f"last {parsed.unfreeze_last_n} of "
+                f"{parsed.expect_blocks} vision blocks trainable"
+            ),
+            "note": (
+                "tune_visual: true above is the mechanism, not the extent -- "
+                "sonata_groot.visual_freeze re-freezes every vision parameter "
+                "outside the last N blocks (patch_embed, pos_embed, merger and "
+                "the three deepstack mergers included). The comparable control "
+                "is the same config with tune_visual: false and no "
+                "visual_freeze block."
+            ),
+            "lr_scale": parsed.lr_scale,
+        }
+
     recipe_init = train_cfg.get("recipe_initialization")
     if recipe_init and recipe_init != embodiment_cfg.base_model:
         out["initialization"] = {
@@ -714,6 +758,20 @@ def run_finetune(
     # Per-stage action normalisation. The statistics file is read here rather
     # than in the entry point so a missing or malformed one fails at launch,
     # not forty minutes into a run.
+    # Selective visual adaptation. Same channel, same reason: GR00T-H's vision
+    # trainability is one boolean and `Config.load_dict` rejects any key it
+    # does not define, so "last 4 blocks" cannot travel in the generated config.
+    freeze = train_cfg.get("visual_freeze")
+    if freeze and freeze.get("enabled"):
+        from . import visual_freeze as _vf
+        _vf.config_from_dict(freeze)           # validate here, before the GPU
+        assert train_cfg.get("tune_visual"), (
+            "visual_freeze is enabled but tune_visual is false. The partial "
+            "freeze subtracts from an unfrozen tower; with tune_visual false "
+            "GR00T-H also holds the tower in eval() mode, so the run would "
+            "train four blocks the backbone believes are frozen."
+        )
+        env["SONATA_VISUAL_FREEZE"] = json.dumps(freeze)
     mirror = train_cfg.get("checkpoint_mirror")
     if mirror and mirror.get("enabled"):
         from . import checkpoint_mirror as _cm

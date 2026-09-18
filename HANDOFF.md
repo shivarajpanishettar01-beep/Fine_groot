@@ -1,3 +1,57 @@
+## 0. State as of 2026-09-16
+
+**E9 is a null result, and E10 is running to say why.** E9 = E8 + per-stage
+action normalisation + `A.Rotate` removed. Two variables, so the null cannot be
+attributed:
+
+| | A.Rotate ON | A.Rotate OFF |
+|---|---|---|
+| marginal norm | **E8 9.361 mm** (0.623x) | **E10 running** |
+| per-stage norm | -- | **E9 9.782 mm** (0.651x) |
+
+E9 vs E8, paired over the same 44 val episodes / 4,309 chunks: better on 25,
+worse on 19, median delta +0.154 mm, **Wilcoxon p = 0.351**. Chunk-weighted
+favours E8 (9.361 vs 9.782); the per-episode median favours E9 (13.001 vs
+12.793). The two weightings disagree in direction, so a few long episodes carry
+the aggregate. Per-axis is unchanged: both arms at 0.61x contact/in-plane.
+
+E10 (`configs/profiles/e10_wrist_us_norot`) is E8 with `A.Rotate` off and
+nothing else. E8->E10 gives the rotation effect; E10->E9 gives per-stage
+normalisation, cleanly isolated.
+
+**The most durable finding of the session is not E9.** The flow-matching loss,
+split per axis, gives a contact/in-plane ratio of **0.85x** -- not 17:1. The
+raw-millimetre disparity (per-step `state_delta` std 0.021/0.036/0.368 mm) is
+removed by the per-dimension temporal z-score before the objective sees it.
+Measured error agrees: in-plane endpoint error is ~1.5x LARGER than contact-axis
+error on E8's test split, in every phase. Several planned interventions rested
+on the opposite.
+
+**The normalisation defect was real even though fixing it did not help.** Under
+the marginal z-score the contact regime -- 73.9% of TUM, 93.9% of the rig --
+sits at std 0.45 instead of 1.0, and 11.2% of non-contact rig chunks have their
+z truncated by the [-5,5] clip against 0.000% for x and y.
+
+**READ `docs/EVAL_PITFALLS.md` BEFORE TRUSTING AN EVAL NUMBER.** E9 first scored
+32.212 mm because `install_per_stage` was wired into the training entry point
+and not into `run_eval.py`: trained per-stage, denormalised with the marginal, a
+clean ~2x inflation that crashed nothing. Now fixed, asserted, and covered by
+two tests. It was caught only because E8's number at the same step existed to be
+shocked by.
+
+**New this session:** per-stage normalisation (`normalize.py`), per-axis loss
+split (`loss_axes.py`, reporting-only), 3D trajectory mapping
+(`trajectory.py`), the mode/force agreement interlock and a free-space z cap
+(`safety.py`), `RecedingHorizonExecutor` + `AsyncChunkFeeder` (`runtime.py`),
+`eval_trajectory.py`, launch-time auto-commit + split hashes, checkpoint
+mirroring, and a transform audit that asserts `A.Rotate` is off.
+
+**Disk: 141 GB -> 379 GB free.** Pruning was score-gated throughout. E8 and E9
+each keep only `checkpoint-20000`; every deleted checkpoint's val score survives
+in `runs/eval`. The four protected checkpoints are untouched.
+
+---
+
 ## 0. State as of 2026-09-14 (overnight)
 
 **E8 is the best result this project has produced.** `tum_wrist_us` — TUM only,

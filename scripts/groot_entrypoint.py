@@ -274,6 +274,21 @@ def mode_train(args) -> int:
         )
         logging.info("per-stage normalisation: %s", record)
 
+    # Selective visual adaptation (V1: last 4 vision blocks). Must run BEFORE
+    # `run()`: it patches Qwen3Backbone.set_trainable_parameters, which is
+    # called inside the backbone's __init__ when the pipeline builds the model.
+    # GR00T-H's own surface is one boolean, so there is no config key for this.
+    raw_freeze = os.environ.get("SONATA_VISUAL_FREEZE")
+    if raw_freeze:
+        import json
+
+        from sonata_groot import visual_freeze
+
+        record = visual_freeze.install(
+            visual_freeze.config_from_dict(json.loads(raw_freeze))
+        )
+        logging.info("visual freeze: %s", record)
+
     # Checkpoint mirroring. Installed before `run()` because it patches the
     # trainer's __init__ to add an on_save callback.
     raw_mirror = os.environ.get("SONATA_CHECKPOINT_MIRROR")

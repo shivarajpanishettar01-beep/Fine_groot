@@ -195,3 +195,56 @@ def test_install_swaps_the_params_the_processor_reads():
         assert seen[-1] == 1.0, "no force channel must leave the caller's params alone"
     finally:
         StateActionProcessor.apply_action = original
+
+
+# --------------------------------------------------------------------------
+# Train/eval symmetry -- the regression test for a bug that cost a wrong answer
+# --------------------------------------------------------------------------
+
+def test_every_profile_with_stage_norm_points_at_statistics_that_exist():
+    """A profile that trains with per-stage stats must be scorable with them.
+
+    The failure this pins: `install_per_stage` was wired into the TRAINING
+    entry point only. E9 trained against per-stage targets and was scored with
+    the marginal, so `unapply_action` denormalised with statistics ~2x wider
+    than the ones the model learned. Its first checkpoint read 32.212 mm
+    against E8's 14.540 at the same step -- a 2.22x ratio that the standard
+    deviations predict at 2.01x. Nothing about the model was wrong.
+    """
+    import yaml
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    offenders = []
+    for cfg in sorted((root / "configs").rglob("train.yaml")):
+        block = (yaml.safe_load(cfg.read_text()) or {}).get("stage_normalization")
+        if not block or not block.get("enabled"):
+            continue
+        stats = Path(block["stats"])
+        if not stats.is_absolute():
+            stats = (root / stats).resolve()
+        if not stats.exists():
+            offenders.append(f"{cfg.relative_to(root)} -> {block['stats']}")
+    assert not offenders, (
+        "these profiles train with per-stage normalisation but their statistics "
+        f"are missing, so scoring them would silently use the marginal: {offenders}"
+    )
+
+
+def test_both_entry_points_install_per_stage_normalisation():
+    """Training and evaluation must install the same patch.
+
+    Asserted on the source rather than by running either, because the whole
+    point is a path that is easy to add to one place and forget in the other.
+    """
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    for path in ("scripts/groot_entrypoint.py", "scripts/run_eval.py"):
+        text = (root / path).read_text()
+        assert "install_per_stage" in text, (
+            f"{path} never installs per-stage normalisation. A model trained "
+            f"with it and run without it is denormalised with the wrong "
+            f"statistics, and the error is a plausible-looking ~2x inflation "
+            f"rather than a crash."
+        )
