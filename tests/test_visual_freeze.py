@@ -37,7 +37,14 @@ class _Block(nn.Module):
         self.mlp = nn.Linear(dim, dim)
 
     def forward(self, x):
-        return self.mlp(torch.relu(self.attn(x)))
+        # tanh, not relu, and this is load-bearing for the gradient tests.
+        # At dim=4 with a batch of 2 a relu block can be entirely dead by
+        # chance (p ~ 0.4%), which zeroes the gradient of every block BEFORE
+        # it -- so `grad_norm > 0` fails on a correctly wired model roughly one
+        # full-suite run in a few hundred. A gate that cries wolf at that rate
+        # is a gate people learn to ignore. tanh has no exactly-zero
+        # derivative, so a live path always shows a live gradient.
+        return self.mlp(torch.tanh(self.attn(x)))
 
 
 class _Visual(nn.Module):
@@ -79,6 +86,7 @@ class _Model(nn.Module):
 
 
 def _fresh(n_blocks: int = 3) -> _Model:
+    torch.manual_seed(0)          # a failure here must be reproducible
     model = _Model(n_blocks)
     for p in model.parameters():
         p.requires_grad = True
@@ -421,6 +429,7 @@ class _CheckpointedBlock(_Block):
 
 
 def _checkpointed_model(n_blocks: int = 4) -> _Model:
+    torch.manual_seed(0)
     model = _Model(n_blocks)
     model.backbone.visual.blocks = nn.ModuleList(
         _CheckpointedBlock(4) for _ in range(n_blocks)

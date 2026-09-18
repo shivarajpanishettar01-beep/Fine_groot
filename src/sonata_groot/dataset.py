@@ -548,15 +548,25 @@ class SonataDataset:
             )
 
         if convention != self._split_convention_logged:
-            logger.info(
-                "info.json split ranges read with an %s end (%s). GR00T-H's own "
-                "parser assumes inclusive; run scripts/verify_dataset.py "
-                "--fix-splits if you intend to train through it.",
-                convention,
-                ", ".join(
-                    f"{k}={len(v)}" for k, v in candidates[convention].items()
-                ),
+            counts = ", ".join(
+                f"{k}={len(v)}" for k, v in candidates[convention].items()
             )
+            if convention == "inclusive":
+                # Agreement, not a warning. This line used to tell every run to
+                # go and fix splits that were ALREADY fixed, which reads as an
+                # outstanding dataset problem and is not one.
+                logger.info(
+                    "info.json split ranges are in GR00T-H's inclusive form "
+                    "(%s); its parser and ours agree. Nothing to fix.", counts,
+                )
+            else:
+                logger.warning(
+                    "info.json split ranges read with an EXCLUSIVE end (%s), "
+                    "but GR00T-H's own parser assumes inclusive -- it would put "
+                    "the first episode of val in train as well, and the first "
+                    "of test in val. Run scripts/verify_dataset.py --fix-splits "
+                    "before training through this.", counts,
+                )
             self._split_convention_logged = convention
         self.split_convention = convention
         return candidates[convention]
