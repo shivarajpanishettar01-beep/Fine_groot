@@ -392,3 +392,81 @@ def test_recipe_deviations_records_the_partial_freeze():
     # tune_visual: true on its own reads as a full 316 M unfreeze; both entries
     # must be present so the record cannot be misread either way.
     assert out["tune_visual"]["this_run"] is True
+
+
+# --------------------------------------------------------------------------
+# Gradient checkpointing -- the defect that made the first smoke run a silent
+# null. See exempt_trainable_blocks_from_checkpointing.
+# --------------------------------------------------------------------------
+
+
+class _CheckpointedBlock(_Block):
+    """A block that checkpoints itself the way GradientCheckpointingLayer does.
+
+    Reentrant `torch.utils.checkpoint` builds a backward graph only when an
+    INPUT tensor requires grad. The vision tower's input is `pixel_values`,
+    which never does, so a checkpointed block silently produces no parameter
+    gradients -- while `requires_grad` stays True and the optimizer still holds
+    every tensor.
+    """
+
+    gradient_checkpointing = False
+
+    def forward(self, x):
+        if self.gradient_checkpointing and self.training:
+            return torch.utils.checkpoint.checkpoint(
+                super().forward, x, use_reentrant=True
+            )
+        return super().forward(x)
+
+
+def _checkpointed_model(n_blocks: int = 4) -> _Model:
+    model = _Model(n_blocks)
+    model.backbone.visual.blocks = nn.ModuleList(
+        _CheckpointedBlock(4) for _ in range(n_blocks)
+    )
+    for p in model.parameters():
+        p.requires_grad = True
+    for b in model.backbone.visual.blocks:
+        b.gradient_checkpointing = True
+    model.train()
+    return model
+
+
+def test_reentrant_checkpointing_silently_kills_vision_gradients():
+    # The failure mode, reproduced. If this ever stops failing, the exemption
+    # below is no longer needed -- check before deleting it.
+    model = _checkpointed_model(4)
+    VF.partial_freeze_vision(model, 2, expect_blocks=4)
+    _one_step(model)
+    rep = VF.gradient_report(model, unfreeze_last_n=2)
+    assert not rep["checks"]["trainable_blocks_have_grad"]
+    assert rep["checks"]["blocks_as_configured"]   # requires_grad looks perfect
+
+
+def test_exempting_the_trainable_blocks_restores_the_gradients():
+    model = _checkpointed_model(4)
+    VF.partial_freeze_vision(model, 2, expect_blocks=4)
+    record = VF.exempt_trainable_blocks_from_checkpointing(model)
+    assert record["exempted_blocks"] == [2, 3]
+    assert record["still_checkpointed_blocks"] == [0, 1]
+    _one_step(model)
+    rep = VF.gradient_report(model, unfreeze_last_n=2)
+    assert rep["checks"]["pass"], rep["checks"]
+
+
+def test_exemption_leaves_the_frozen_blocks_checkpointed():
+    # Frozen blocks keep the memory saving; backward never enters them.
+    model = _checkpointed_model(4)
+    VF.partial_freeze_vision(model, 1, expect_blocks=4)
+    VF.exempt_trainable_blocks_from_checkpointing(model)
+    flags = [b.gradient_checkpointing for b in model.backbone.visual.blocks]
+    assert flags == [True, True, True, False]
+
+
+def test_exemption_is_a_no_op_when_checkpointing_is_off():
+    model = _fresh(4)
+    VF.partial_freeze_vision(model, 2, expect_blocks=4)
+    record = VF.exempt_trainable_blocks_from_checkpointing(model)
+    assert record["exempted_blocks"] == []
+    assert record["still_checkpointed_blocks"] == []

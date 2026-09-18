@@ -242,6 +242,67 @@ def partial_freeze_vision(
     return record
 
 
+def exempt_trainable_blocks_from_checkpointing(model: Any) -> dict[str, Any]:
+    """Turn gradient checkpointing OFF on the vision blocks that train.
+
+    THIS IS LOAD-BEARING, and it is the defect the gradient check caught on the
+    first smoke run. `Qwen3VLVisionBlock` is a `GradientCheckpointingLayer`, so
+    `gradient_checkpointing: true` wraps every block in
+    `torch.utils.checkpoint` with `use_reentrant=True` (HuggingFace's default
+    when `gradient_checkpointing_kwargs` is unset, which GR00T-H never sets).
+    Reentrant checkpointing decides whether to build a backward graph from
+    whether an *input tensor* requires grad -- and the input here is
+    `pixel_values`, which never does. The recomputed forward therefore produces
+    no gradient for the block's parameters, silently:
+
+        UserWarning: None of the inputs have requires_grad=True.
+                     Gradients will be None
+
+    The run trains, the loss falls, `requires_grad` is True, the optimizer
+    holds all 48 tensors -- and the vision blocks never move. It would have
+    looked like a clean null result for the V1 hypothesis.
+
+    The fix is scoped to the blocks that actually train: they are the only ones
+    whose activations are needed, so exempting them costs a few MB (a vision
+    block at batch 4, two streams, 224x392, is ~670 tokens x 1024 dims) and
+    nothing else in the model changes. Blocks 0-19 stay checkpointed; backward
+    never enters them.
+
+    The alternative -- `gradient_checkpointing_kwargs={"use_reentrant": False}`
+    -- would work too, but it changes checkpointing for the LLM and the action
+    head as well, which is a second variable in a one-variable experiment.
+
+    Must be called AFTER `Trainer` enables checkpointing (transformers calls
+    `gradient_checkpointing_enable` at the top of `_inner_training_loop`, then
+    fires `on_train_begin`), which is why this is a callback and not part of
+    `partial_freeze_vision`.
+    """
+    name, _tower, blocks = find_vision_tower(model)
+    exempted: list[int] = []
+    still_on: list[int] = []
+    for i, block in enumerate(blocks):
+        trainable = any(p.requires_grad for p in block.parameters())
+        if not trainable:
+            if getattr(block, "gradient_checkpointing", False):
+                still_on.append(i)
+            continue
+        if getattr(block, "gradient_checkpointing", False):
+            block.gradient_checkpointing = False
+            exempted.append(i)
+    if exempted:
+        logger.info(
+            "gradient checkpointing disabled on trainable vision blocks %s "
+            "(reentrant checkpointing would silently drop their parameter "
+            "gradients); %d frozen blocks remain checkpointed",
+            exempted, len(still_on),
+        )
+    return {
+        "vision_module_path": name,
+        "exempted_blocks": exempted,
+        "still_checkpointed_blocks": still_on,
+    }
+
+
 # --------------------------------------------------------------------------
 # Diagnostics
 # --------------------------------------------------------------------------
@@ -529,11 +590,16 @@ def _install_report_callback(cfg: VisualFreezeConfig) -> None:
             try:
                 model = kwargs.get("model")
                 optimizer = kwargs.get("optimizer")
+                # Before the first forward, and after the Trainer has switched
+                # checkpointing on. Without this the last N blocks get no
+                # gradients at all -- see the function's docstring.
+                ckpt = exempt_trainable_blocks_from_checkpointing(model)
                 written = write_reports(
                     model,
                     optimizer,
                     Path(args.output_dir) / "diagnostics",
-                    freeze_record=getattr(install, "last_record", None),
+                    freeze_record={**(getattr(install, "last_record", None) or {}),
+                                   "gradient_checkpointing": ckpt},
                 )
                 for label, path in written.items():
                     logger.info("wrote %s report -> %s", label, path)
@@ -548,6 +614,42 @@ def _install_report_callback(cfg: VisualFreezeConfig) -> None:
                     )
             except Exception as exc:  # noqa: BLE001 -- must not kill the run
                 logger.error("visual_freeze diagnostics failed: %s: %s",
+                             type(exc).__name__, exc)
+            return control
+
+        def on_train_end(self, args, state, control, **kwargs):  # noqa: D102
+            # Peak VRAM, from inside the process that allocated it.
+            # `sonata_groot.train.log_peak_memory` runs in the LAUNCHER, which
+            # has no CUDA context of its own -- it has always reported 0.0 GiB
+            # for a torchrun job, which is why nobody had this number.
+            if args.local_rank not in (-1, 0):
+                return control
+            try:
+                import torch
+
+                if not torch.cuda.is_available():
+                    return control
+                gib = 2**30
+                stats = {
+                    "peak_allocated_gib": torch.cuda.max_memory_allocated() / gib,
+                    "peak_reserved_gib": torch.cuda.max_memory_reserved() / gib,
+                    "total_gib": torch.cuda.get_device_properties(0).total_memory / gib,
+                    "global_step": int(state.global_step),
+                }
+                stats["headroom_gib"] = stats["total_gib"] - stats["peak_reserved_gib"]
+                out = Path(args.output_dir) / "diagnostics"
+                out.mkdir(parents=True, exist_ok=True)
+                (out / "peak_memory.json").write_text(
+                    json.dumps(stats, indent=2) + "\n"
+                )
+                logger.info(
+                    "peak VRAM: allocated %.1f GiB, reserved %.1f GiB of "
+                    "%.1f GiB (%.1f GiB headroom)",
+                    stats["peak_allocated_gib"], stats["peak_reserved_gib"],
+                    stats["total_gib"], stats["headroom_gib"],
+                )
+            except Exception as exc:  # noqa: BLE001 -- must not kill the run
+                logger.error("peak memory report failed: %s: %s",
                              type(exc).__name__, exc)
             return control
 

@@ -1,0 +1,233 @@
+# V1 — last-4 visual-block adaptation
+
+**Status: implemented and validated. NOT LAUNCHED.** Every gate below passed on
+real weights and real data; the long run is yours to start.
+
+The question: *does letting only the final four blocks of the Qwen3-VL vision
+tower adapt to ultrasound improve validation action prediction, with nothing
+else in GR00T-H changed?*
+
+---
+
+## 1. The one variable
+
+`configs/profiles/v1_visual_last4/` is `tum_wrist_us` (E8) with one thing
+changed. `dataset.yaml`, `embodiment.yaml` and `eval.yaml` are **byte-identical**;
+`train.yaml` differs in:
+
+| | E8 | V1 |
+|---|---|---|
+| `tune_visual` | `false` | `true` |
+| `visual_freeze` | absent | `unfreeze_last_n: 4`, `expect_blocks: 24`, `lr_scale: 1.0` |
+| `output_dir` | `runs/tum-wrist-us` | `runs/V1-visual-last4` |
+
+plus two reporting-only blocks (`loss_axes` at weights 1/1/1, which returns the
+original loss tensor untouched, and `checkpoint_mirror`). Seed 42, 20,000 steps,
+lr 3e-5, batch 4 × 8, marginal normalisation, `A.Rotate` on — all as E8.
+
+**The control already exists and is already scored on both held-out splits:**
+
+| | trans MAE | × `copy_last` | n |
+|---|---|---|---|
+| E8 val | 9.361 mm | 0.623 | 44 episodes / 4,309 chunks |
+| E8 test | 9.699 mm | 0.645 | 84 episodes / 9,383 chunks |
+
+So V1 is **one run, not two**.
+
+## 2. What was discovered on the loaded model
+
+Not assumed — read off `nvidia/Cosmos-Reason2-2B` with
+`scripts/inspect_vision_blocks.py`, and re-derived on the live GR00T-H model at
+every launch:
+
+```
+vision module path   backbone.model.model.visual
+class                Qwen3VLVisionModel
+blocks               ModuleList[24] of Qwen3VLVisionBlock     <- 24, as required
+tower parameters     407.0 M   (12.6 M per block, 104.6 M outside the blocks)
+trainable (20-23)     50.4 M
+frozen               356.6 M
+```
+
+`expect_blocks: 24` is asserted against the live module list. A checkpoint with
+a different depth **stops the run** rather than silently redefining "last 4".
+
+**Not trained inside the tower:** `patch_embed`, `pos_embed`, `merger`, and the
+three `deepstack_merger_list` mergers. Qwen3-VL taps blocks 5, 11 and 17 for
+deepstack, all frozen — so three of the four feature paths into the LLM are
+bit-identical to E8 and only the block-23 output moves. That is what keeps this
+one variable rather than four.
+
+## 3. The defect the gradient check caught
+
+**The first smoke run trained nothing in the vision tower, and looked perfect
+while doing it.** `requires_grad` was True on all 48 tensors, the optimizer held
+all 48, the loss fell — and the blocks did not move. It would have read as a
+clean null result for the V1 hypothesis.
+
+`Qwen3VLVisionBlock` is a `GradientCheckpointingLayer`, so
+`gradient_checkpointing: true` wraps every block in `torch.utils.checkpoint`
+with `use_reentrant=True` (HuggingFace's default; GR00T-H never sets
+`gradient_checkpointing_kwargs`). Reentrant checkpointing builds a backward
+graph only when an **input tensor** requires grad — and the tower's input is
+`pixel_values`, which never does. The recomputed forward produced no parameter
+gradients, with one `UserWarning` as the only symptom:
+
+```
+UserWarning: None of the inputs have requires_grad=True. Gradients will be None
+```
+
+**Fix:** `visual_freeze.exempt_trainable_blocks_from_checkpointing` turns
+checkpointing off on exactly the blocks that train, at `on_train_begin` (after
+the Trainer enables it, before the first forward). Blocks 0–19 stay
+checkpointed; backward never enters them. Cost is a few MB of activations.
+
+The rejected alternative — `gradient_checkpointing_kwargs={"use_reentrant":
+False}` — would also work but changes checkpointing for the LLM and the action
+head too, which is a second variable.
+
+`tests/test_visual_freeze.py` reproduces the failure and pins the fix.
+
+## 4. Gates, all passed
+
+| gate | result |
+|---|---|
+| model construction / load | PASS |
+| dataset sample / batch | PASS (real TUM loader, AV1 via torchcodec) |
+| forward pass | PASS |
+| loss computation | PASS |
+| backward pass | PASS |
+| optimizer step | PASS |
+| checkpoint save | PASS (steps 2 and 4) |
+| checkpoint reload | PASS (loaded through `run_eval.py`) |
+| evaluation / inference path | PASS — action shape, units and interface unchanged |
+| unit + smoke tests | 508 passed, 0 failed (32 new) |
+| gradient sanity check | **PASS** |
+| preflight benchmark | PASS |
+
+**Optimizer membership** (`diagnostics/optimizer_parameter_report.json`):
+2 groups (HuggingFace's own decay / no-decay split, unpatched at `lr_scale:
+1.0`), 521 tensors, `trainable_not_in_optimizer: 0`, `frozen_in_optimizer: 0`.
+48 vision tensors — all of them in blocks 20–23 — plus 473 action-head tensors.
+No LLM parameter is present.
+
+**Gradient check** (`diagnostics/gradient_check.json`, 3 optimizer steps):
+
+```
+blocks  0-19   requires_grad False   grad_norm null
+blocks 20-23   requires_grad True    grad_norm 0.0085 - 0.0762
+action head    requires_grad True    grad_norm ~1.0
+language model requires_grad False   grad_norm null
+```
+
+**Weight-level proof.** Comparing `checkpoint-4` against the released
+`nvidia/GR00T-H-N1.7`, per vision block (`attn.qkv.weight`):
+
+```
+blocks  0-19   max|delta| = 0.000e+00   bit-identical
+blocks 20-23   max|delta| ~ 5.96e-05    moved
+```
+
+## 5. Preflight benchmark (150 measured steps, real data)
+
+| | |
+|---|---|
+| micro-batch / accumulation / effective | 4 / 8 / **32** (unchanged from E8) |
+| peak VRAM allocated | **33.1 GiB** |
+| peak VRAM reserved | **35.0 GiB** of 47.3 GiB — 12.3 GiB headroom |
+| step time, steady state | **1.36 s/step** (E8: 1.14 s/step, +19%) |
+| trainable parameters | 1,469,467,776 of 2,942,582,912 (49.9%) |
+| — of which vision blocks 20–23 | 50,384,896 |
+| projected 20,000-step wall clock | **~7.6 h** (E8 took 6.34 h) |
+
+Micro-batch 4 fits with room to spare; the §10 fallback to 2 × 16 is not
+needed.
+
+## 6. Launch (not run here)
+
+```bash
+cd /home/user/workspace/shiv/fine_Gr00t/sonata-groot
+conda activate sonata-groot
+export SONATA_ROOT=/home/user/workspace/shiv/fine_Gr00t/data/openh
+export GROOT_H_ROOT=$PWD/GR00T-H
+./scripts/train_profile.sh v1_visual_last4 runs/V1-visual-last4
+```
+
+Output: `runs/V1-visual-last4/` — ten checkpoints at 2,000-step intervals,
+`runconfig.json` (config, commits, split sha256s, recipe deviations, seeds),
+`train_config.yaml`, `launch_command.txt`, `env_snapshot.txt`, `console.log`,
+and `diagnostics/` (`trainable_parameter_report.json`,
+`optimizer_parameter_report.json`, `gradient_check.json`, `peak_memory.json`).
+Checkpoints mirror to `../checkpoint-archive/V1-visual-last4` as they are
+written.
+
+**Watch the log for `gradient check step 0`.** If it says FAILED, stop — the
+blocks are not adapting and the run is not the experiment.
+
+Afterwards, score on **val only**:
+
+```bash
+for c in runs/V1-visual-last4/checkpoint-*; do
+  python scripts/run_eval.py --config-dir configs/profiles/v1_visual_last4 \
+    --model "$c" --splits val --seed 0 \
+    --output-dir runs/eval/V1-last4-$(basename "$c")-val
+done
+```
+
+Compare against `runs/eval/tum_wrist_us-checkpoint-*-val`. **Do not score test**
+— it was read once for the E8/E7 pair on 2026-09-14 and is spent for that
+comparison; reading it again for V1 turns it back into a selection set.
+
+## 7. Model-selection rule, decided in advance
+
+Judge on **val**, against E8 at the same step, paired over the same 44 episodes
+/ 4,309 chunks, with a Wilcoxon signed-rank test — the same procedure E9 was
+scored with.
+
+- **If V1 wins:** keep the best checkpoint and all provenance, and V2 (last 8)
+  becomes `unfreeze_last_n: 8` in a new profile and a new run directory.
+- **If V1 does not win:** that is the V1 result. Record it. **Do not widen to
+  last-8 inside this run**, and do not change a second variable in response.
+
+## 8. Remaining warnings and risks
+
+1. **`loss_axes` is on in V1 and was off in E8.** Weights are 1/1/1, and
+   `loss_axes.weighted_total` returns the original tensor object at neutral
+   weights (there is a test for exactly this), so the optimised scalar is
+   unchanged. It adds log lines only. E9 and E10 carry it too, so this keeps
+   the four arms comparable.
+2. **Half the model was already trainable.** The action head is 1.42 B
+   parameters; the four vision blocks are 50 M, about 3.4% of what already
+   moves. If V1 shows no effect, that is a plausible reason — and it is an
+   argument for V2/V3, not for reading the null as "vision does not matter".
+3. **`lr_scale: 1.0`** — one learning rate for pretrained blocks and action
+   components alike, so the optimizer is built exactly as every previous run's
+   was. If the train loss falls while val error rises, rerun with
+   `lr_scale: 0.1` as its own comparison in its own run directory. The
+   mechanism is implemented and tested; it is simply not used in V1.
+4. **Not deployable on the UR7e**, inherited from E8: the rig records
+   `us_image`, `tcp_pose` and `tcp_wrench` and no camera. V1 answers an offline
+   representation question. Training succeeding says nothing about robot
+   safety.
+5. **The held-out-instruction split is scored automatically** whenever you run
+   `run_eval.py`, because `dataset.yaml` enables it — it is a filtered subset of
+   *test*. That is pre-existing behaviour (E8's evals did the same). Ignore
+   those rows during selection.
+6. **Disk.** Ten GR00T-H checkpoints is ~220 GB and the mirror doubles the
+   final copies (stripped of optimizer state, ~6 GB each). 378 GB free at the
+   time of writing. Score, then
+   `scripts/prune_checkpoints.py --apply --strip-optimizer`.
+
+## 9. Files changed
+
+| file | why |
+|---|---|
+| `src/sonata_groot/visual_freeze.py` | new — discovery, freeze, checkpointing exemption, three reports |
+| `src/sonata_groot/train.py` | plumb `visual_freeze:`, refuse it without `tune_visual`, record it as its own recipe deviation |
+| `scripts/groot_entrypoint.py` | install the patch from `SONATA_VISUAL_FREEZE` before `run()` |
+| `scripts/inspect_vision_blocks.py` | new — map the tower on the real weights |
+| `configs/profiles/v1_visual_last4/` | new — E8 with one variable, plus pre-registered predictions |
+| `tests/test_visual_freeze.py` | new — 32 tests |
+
+Nothing in the model architecture, action representation, action-head
+structure, robot-control stack or inference interface was touched.

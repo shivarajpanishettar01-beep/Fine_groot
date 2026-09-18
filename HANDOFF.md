@@ -1,3 +1,55 @@
+## 0. State as of 2026-09-18
+
+**V1 (last-4 visual-block adaptation) is IMPLEMENTED AND VALIDATED, NOT
+LAUNCHED.** Full record: `docs/V1_VISUAL_LAST4.md`. Launch it with
+
+```bash
+export SONATA_ROOT=/home/user/workspace/shiv/fine_Gr00t/data/openh
+./scripts/train_profile.sh v1_visual_last4 runs/V1-visual-last4
+```
+
+`configs/profiles/v1_visual_last4` is E8 (`tum_wrist_us`) with ONE variable:
+Qwen3-VL vision blocks 20-23 trainable, 0-19 frozen. dataset/embodiment/eval
+yaml are byte-identical to E8, so the control is the run already on disk
+(9.361 mm val, 0.623x copy_last). Confirmed on the loaded weights:
+`backbone.model.model.visual`, `ModuleList[24]` of `Qwen3VLVisionBlock`,
+407.0 M parameters, of which blocks 20-23 are 50.4 M. Preflight over 150 real
+steps: peak 35.0 GiB reserved of 47.3, 1.36 s/step (E8 1.14), so ~7.6 h for
+20,000 steps at the unchanged effective batch of 32.
+
+**The finding worth not rediscovering: reentrant gradient checkpointing
+silently drops vision-block gradients.** The first smoke run had
+`requires_grad=True` on all 48 tensors, all 48 in the optimizer, a falling
+loss -- and the blocks did not move, because `Qwen3VLVisionBlock` is a
+`GradientCheckpointingLayer` and `use_reentrant=True` builds no backward graph
+when no INPUT requires grad. `pixel_values` never does. It would have read as a
+clean null result for V1. `visual_freeze.exempt_trainable_blocks_from_checkpointing`
+turns checkpointing off on exactly the blocks that train; frozen blocks keep it.
+Every run now writes `diagnostics/gradient_check.json` -- **if it says FAILED,
+the run is not the experiment, whatever the parameter report says.**
+
+Proof at the weight level, `checkpoint-4` vs released GR00T-H: blocks 0-19
+`max|delta| = 0.000e+00`, blocks 20-23 `~5.96e-05`.
+
+New: `src/sonata_groot/visual_freeze.py`, `scripts/inspect_vision_blocks.py`,
+`tests/test_visual_freeze.py` (32 tests). 508 pass. `train.py` refuses
+`visual_freeze` with `tune_visual: false` and records the partial freeze as its
+own recipe deviation, so `tune_visual: true` cannot be misread as the 316 M
+full unfreeze. Diagnostics now also include `peak_memory.json`, measured inside
+the training process -- `train.log_peak_memory` runs in the LAUNCHER, which has
+no CUDA context, and has always reported 0.0 GiB for a torchrun job.
+
+V2 (last 8) and V3 (last 12) are `unfreeze_last_n` in a new profile and a new
+run directory. Do NOT widen V1 in response to its own result.
+
+Note for whoever runs `git log`: commit eef29f5 swept up pre-existing
+uncommitted work (HANDOFF.md, paper/e9/*, scripts/make_e9_report.py,
+docs/EVAL_PITFALLS.md, tests/test_normalize_per_stage.py,
+scripts/after_training_e10.sh) alongside the V1 implementation, because the
+tree was dirty when V1 was committed.
+
+---
+
 ## 0. State as of 2026-09-16
 
 **E9 is a null result, and E10 is running to say why.** E9 = E8 + per-stage
