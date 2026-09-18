@@ -222,6 +222,49 @@ checkpoint. Of the two survivors, `--strip-optimizer` leaves the newer one
 resumable (22 GB) and strips the other to weights (11 GB) — so the run settles
 at ~33 GB plus the 11 GB root copy, down from 231 GB.
 
+## 6c. Dataset population, as counted
+
+Horizon 50, `chunk_end_policy: drop`, arm phantom (all three spellings),
+splits read in GR00T-H's inclusive form and sha256-identical to E8's:
+
+| split | episodes | frames | chunks | used for |
+|---|---|---|---|---|
+| **train** | **377** | **176,458** | **157,608** | the 20,000 training steps |
+| val | 44 | 23,659 | 21,459 | checkpoint selection |
+| test | 84 | 50,958 | 46,758 | held back |
+
+Eval scores 4,309 val / 9,383 test chunks because `eval.yaml` walks them at
+`stride: 5`. 100 further episodes are unassigned -- byte-identical duplicates
+that `dedup.json` dropped where they crossed splits -- and are in no split.
+
+20,000 steps at an effective batch of 32 is 640,000 samples, ~4.1 passes over
+the train chunks (1.13 passes over train *frames*, which is the number E8's
+profile quotes).
+
+## 6d. Inference contract, verified on a V1 checkpoint
+
+`scripts/policy_contract.py` against a 2-step V1 checkpoint -- the standalone
+load path, nothing from training in the process:
+
+```
+embodiment_tag   tum_sonata_franka
+video_keys       ["wrist_camera", "ultrasound"]     <- both streams reach the tower
+state_keys       ["force_torque", "eef_pose"]
+horizon          50
+first chunk      shape (50, 6)  absolute xyz + extrinsic-xyz Euler
+units            metres and radians, pose_unit_scale 1.0
+latency          mean 166 ms, median 98 ms, p95 472 ms (n=10)
+```
+
+Identical to E8's contract in every field. No missing or unexpected keys. The
+partial freeze changes `requires_grad` on existing parameters and nothing about
+the interface, which is what makes the resulting checkpoint drop-in for the
+existing inference path.
+
+**This is not a robot-readiness claim.** p95 of 472 ms is ~2.1 Hz; a 20 Hz loop
+needs p95 under 50 ms, and observation assembly, video decode and the robot
+round-trip are not in that number. See `runtime.py`'s replanning table.
+
 ## 7. Model-selection rule, decided in advance
 
 Judge on **val**, against E8 at the same step, paired over the same 44 episodes
