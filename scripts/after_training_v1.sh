@@ -151,9 +151,47 @@ $PY scripts/audit_chunks.py --run "runs/eval/v1_visual_last4-checkpoint-$best-va
   --split val 2>&1 | tail -8
 
 # ---------------------------------------------------------------------------
+# 3c. ARCHIVE EVERYTHING, before a single checkpoint is deleted.
+# ---------------------------------------------------------------------------
+# Once eight of ten are gone, this directory is the only record that they
+# existed and what they scored. "We kept the best" is not a result without the
+# nine numbers it beat.
+echo
+echo "### 3c. archiving all checkpoint results -> results/V1-visual-last4/"
+$PY scripts/v1_collect_results.py --run "$RUN" 2>&1 | tail -5
+
+# ---------------------------------------------------------------------------
+# 3d. TEST -- read ONCE, on the val-selected checkpoint only.
+# ---------------------------------------------------------------------------
+# Selection is complete by this point and happened entirely on val. Scoring the
+# ONE selected checkpoint on test is reporting, not selection; scoring several
+# would turn test back into a selection set, which is what spends it.
+TESTDIR="runs/eval/v1_visual_last4-checkpoint-$best-TEST"
+echo
+echo "### 3d. test split, once, on checkpoint-$best"
+if compgen -G "$TESTDIR/*/test.json" > /dev/null; then
+  echo "  SKIP (already scored -- test is read once and only once)"
+else
+  $PY scripts/run_eval.py --config-dir "$PROFILE" \
+    --model "$RUN/checkpoint-$best" --model-name "v1_last4_ckpt$best" \
+    --splits test --seed 0 --output-dir "$TESTDIR" 2>&1 | tail -12 \
+    || echo "  TEST FAILED -- val results are already archived, nothing is lost"
+fi
+
+echo
+echo "### 3e. re-archiving with the test result"
+$PY scripts/v1_collect_results.py --run "$RUN" --test-eval "$TESTDIR" 2>&1 | tail -4
+
+# ---------------------------------------------------------------------------
 # 4. Keep the top two by val; delete the rest.
 # ---------------------------------------------------------------------------
 echo
+if [ ! -f results/V1-visual-last4/RESULTS.md ]; then
+  echo "REFUSING TO PRUNE: results/V1-visual-last4/RESULTS.md does not exist."
+  echo "Deleting eight checkpoints with no archive of what they scored turns a"
+  echo "10-point curve into one number and no way to check it."
+  exit 1
+fi
 echo "### 4. pruning to the top 2 by val ${APPLY:-(dry run -- pass --apply to delete)}"
 $PY scripts/prune_checkpoints.py --run "$RUN" \
   --eval-root runs/eval --eval-suffix -val \

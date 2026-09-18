@@ -1,0 +1,157 @@
+%=====================================================================
+\chapter{Visual-backbone adaptation depth}
+\label{ch:v1}
+
+Every result up to this point was obtained with the vision--language backbone
+\emph{entirely frozen}. That is the published Open-H recipe and it is the right
+default: it preserves the representations learned during surgical
+post-training, it removes the backbone's optimiser state from the memory
+budget, and it keeps the number of moving parts small. It also embeds an
+assumption nobody in this project had tested --- that a vision tower which has
+never seen an ultrasound image nevertheless produces features good enough for
+an ultrasound policy.
+
+This chapter tests that assumption at its smallest defensible increment: allow
+the \emph{final four} of the backbone's twenty-four visual transformer blocks
+to adapt, and change nothing else.
+
+\section{What the backbone exposes, and what it does not}
+
+The loaded checkpoint's vision tower is \texttt{Qwen3VLVisionModel}, reached at
+\texttt{backbone.\allowbreak model.\allowbreak model.\allowbreak visual}, holding a \texttt{ModuleList} of
+twenty-four \texttt{Qwen3VLVisionBlock} modules and $407.0$\,M parameters ---
+$12.6$\,M per block, with $104.6$\,M in the patch and position embeddings, the
+final merger, and three deepstack mergers. None of this was assumed: it is read
+off the loaded model at every launch and asserted, because ``the last four
+blocks'' means a different fraction of a tower of another depth, and silently
+reinterpreting it would make this experiment incomparable to its own
+follow-ups.
+
+GR00T-H's trainability surface for that tower is a single boolean.
+\texttt{tune\_visual} trains all $407$\,M parameters or none of them; the
+language side has a \texttt{tune\_top\_llm\_layers} integer, and the vision side
+has no equivalent. Training the whole tower on $377$ episodes is the
+memorisation regime and answers a different question, so we added the missing
+knob: after the model is constructed and before the optimiser is built, the
+tower is frozen in full and the last $N$ blocks are unfrozen. Table~\ref{tab:v1params}
+gives the resulting split.
+
+\begin{table}[t]\centering
+\caption[V1 trainability]{What moves in V1. The deepstack taps read blocks $5$, $11$ and $17$,
+all of which are frozen, so three of the four feature paths into the language
+model are bit-identical to the frozen-vision control and only the block-$23$
+output changes. That is what keeps this one variable rather than four.}
+\label{tab:v1params}
+\begin{tabular}{lrr}
+\toprule
+Component & Status & Parameters (M) \\
+\midrule
+\inputtable{v1_params} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{A defect that would have produced a confident null}
+
+\caveat{This is the most transferable finding in the chapter, and it has
+nothing to do with ultrasound. Our first attempt trained \emph{nothing} in the
+vision tower while every indicator said otherwise: \texttt{requires\_grad} was
+true on all $48$ tensors, the optimiser held all $48$, and the loss fell
+normally. The blocks did not move.
+\texttt{Qwen3VLVisionBlock} inherits \texttt{GradientCheckpointingLayer}, so
+enabling gradient checkpointing wraps every block in
+\texttt{torch.utils.checkpoint} with \texttt{use\_reentrant=True} --- the
+HuggingFace default, which GR00T-H never overrides. Reentrant checkpointing
+builds a backward graph only when an \emph{input tensor} requires grad, and the
+tower's input is \texttt{pixel\_values}, which never does. The recomputed
+forward therefore produced no parameter gradients at all, announced by a single
+\texttt{UserWarning} buried in the dataloader's output.
+Had it gone unnoticed, this experiment would have reported a clean null result
+for visual adaptation while running the frozen-vision control a second time at
+$19\%$ higher cost. We disable checkpointing on exactly the blocks that train
+--- a few megabytes of activations --- and leave the frozen twenty
+checkpointed, since backward never enters them. Any freezing scheme that
+unfreezes a middle slice of a checkpointed network, in any codebase, has this
+failure mode.}
+
+The lesson generalises past the bug: \texttt{requires\_grad} and optimiser
+membership are both necessary and neither is sufficient. Only a non-zero
+gradient shows that the computation graph reaches a parameter. Every run now
+writes per-block gradient norms to \texttt{diagnostics/gradient\_check.json} at
+the first optimiser steps, and the post-training pipeline refuses to read a
+single score until that file says the intended blocks received signal.
+
+\section{Protocol}
+
+V1 is the frozen-vision wrist+ultrasound run with exactly one field changed.
+The dataset, embodiment and evaluation configurations are byte-identical, and
+the recorded split hashes match the control's, so the two runs see the same
+episodes in the same order. Seed $42$, $20{,}000$ steps, learning rate
+$3\times10^{-5}$, micro-batch $4$ with $8$ gradient-accumulation steps for an
+effective batch of $32$, cosine schedule with $5\%$ warmup.
+
+We deliberately did \emph{not} give the pretrained visual blocks a separate,
+smaller learning rate, although the mechanism exists. A discriminative
+learning-rate ratio chosen without measuring it would be a second variable in a
+one-variable experiment; if V1 shows the blocks moving too far, that is its own
+comparison and its own run.
+
+Checkpoint selection is on validation alone. The test split is read once, for
+the selected checkpoint only, as reporting rather than selection.
+
+\section{Results}
+\label{sec:v1results}
+
+\begin{table}[t]\centering
+\caption[V1 headline]{V1 against the frozen-vision control. \inputtable{v1_headline_meta}}
+\label{tab:v1headline}
+\begin{tabular}{lrrr}
+\toprule
+Arm & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & $\times$\,\texttt{zero\_delta} \\
+\midrule
+\inputtable{v1_headline} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering
+\caption[V1 checkpoints]{Every V1 checkpoint on validation. Bold is the selected checkpoint,
+underlined the runner-up; these two are retained and the other eight were
+deleted after their scores were archived.}
+\label{tab:v1checkpoints}
+\begin{tabular}{rrrrr}
+\toprule
+Step & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & $\times$\,\texttt{zero\_delta} & Sign agr. \\
+\midrule
+\inputtable{v1_checkpoints} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\input{v1_results_prose.tex}
+
+\section{What this chapter cannot settle}
+
+Three limits are worth stating plainly, because each of them bounds how far the
+number in Table~\ref{tab:v1headline} can be pushed.
+
+First, the four unfrozen blocks are $50.4$\,M parameters against an action
+expert of $1.42$\,B that was already training --- about $3.4\%$ of what moves.
+A null result is therefore consistent with two very different explanations:
+that visual representation is not the binding constraint, or that four blocks
+is too small a lever to see it. Separating them needs the deeper arms, which is
+exactly why this was designed as the first point of a series rather than a
+one-off.
+
+Second, this is an open-loop chunk metric on smooth demonstrations. The
+project's own measurements show that a constant-velocity baseline, which reads
+no image whatsoever, already beats \texttt{copy\_last} on this task. A metric
+that momentum can score well on is a weak instrument for detecting a change in
+\emph{visual} features, whichever direction the result falls.
+
+Third, nothing here is a claim about the robot. The adaptation changes
+\texttt{requires\_grad} on existing parameters and leaves the action
+representation, the output shape, the units and the inference interface
+untouched --- verified against the standalone policy-contract path --- but a
+checkpoint that trains successfully offline has not been shown to be safe on a
+UR7e, and this chapter does not show it.

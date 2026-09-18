@@ -547,6 +547,94 @@ records the two inexpressible augmentations unconditionally.
 Not changed (these are Stage 1 experiments, not cleanup): `state_dropout_prob`,
 `mix_ratio`, `observation_timesteps`, `tune_visual`, rotation masking.
 
+## 8c. VLM vision-layer unfreezing (V1, last-4) — 2026-09-18
+
+**Full record: `docs/V1_VISUAL_LAST4.md`. Paper: chapter "Visual-backbone
+adaptation depth". Archived results: `results/V1-visual-last4/`.**
+
+Every result before this one was obtained with the vision-language backbone
+entirely frozen — the published Open-H recipe, and an untested assumption: that
+a vision tower which has never seen an ultrasound image produces features good
+enough for an ultrasound policy. V1 tests it at the smallest defensible
+increment: the final **4 of 24** Qwen3-VL visual transformer blocks adapt,
+nothing else changes.
+
+### What was added
+
+GR00T-H's vision trainability is one boolean — `tune_visual` trains all 407 M
+parameters of the tower or none. The language side has `tune_top_llm_layers`;
+the vision side had no equivalent. `src/sonata_groot/visual_freeze.py` adds it:
+after the model is built and before the optimizer exists, the tower is frozen
+in full and the last N blocks are unfrozen. Discovered on the loaded model, not
+assumed — `backbone.model.model.visual`, `ModuleList[24]` of
+`Qwen3VLVisionBlock`, 407.0 M parameters, 12.6 M per block, 12 tensors each.
+Blocks 20–23 are 50.4 M; 356.6 M stay frozen.
+
+`patch_embed`, `pos_embed`, `merger` and the three deepstack mergers stay
+frozen. Qwen3-VL taps blocks 5, 11 and 17 for deepstack, all frozen, so three
+of the four feature paths into the LLM are bit-identical to the control and
+only the block-23 output moves.
+
+### The defect that would have produced a confident null
+
+**The first attempt trained nothing in the vision tower while every indicator
+said otherwise** — `requires_grad` true on all 48 tensors, all 48 in the
+optimizer, loss falling normally. `Qwen3VLVisionBlock` inherits
+`GradientCheckpointingLayer`, so `gradient_checkpointing: true` wraps every
+block in `torch.utils.checkpoint` with `use_reentrant=True` (HuggingFace's
+default; GR00T-H never overrides it). Reentrant checkpointing builds a backward
+graph only when an **input tensor** requires grad — and the tower's input is
+`pixel_values`, which never does. One `UserWarning` was the entire symptom.
+
+Fixed by disabling checkpointing on exactly the blocks that train; the frozen
+20 stay checkpointed, since backward never enters them. Reproduced and pinned
+in `tests/test_visual_freeze.py`.
+
+**The general lesson: `requires_grad` and optimizer membership are each
+necessary and neither is sufficient.** Only a non-zero gradient shows the graph
+reaches a parameter. Any scheme that unfreezes a middle slice of a
+checkpointed network has this failure mode. Every run now writes
+`diagnostics/gradient_check.json`, and `after_training_v1.sh` refuses to read a
+single score until it passes.
+
+### Protocol
+
+`configs/profiles/v1_visual_last4` is `tum_wrist_us` (E8) with one field
+changed. dataset/embodiment/eval yaml byte-identical; split sha256s match the
+control's. Seed 42, 20,000 steps, lr 3e-5, batch 4 x 8 = 32. **No discriminative
+learning rate** — the mechanism exists (`lr_scale`) but a ratio picked without
+measuring it is a second variable in a one-variable experiment.
+
+Selection on **val only**; test read **once**, for the selected checkpoint,
+as reporting.
+
+Measured: 35.0 GiB reserved of 47.3, 1.36 s/step against E8's 1.14 (+19%),
+~7.6 h for 20,000 steps.
+
+### Retention
+
+Top **2** by validation translation MAE are kept; the other eight are deleted —
+but only after `scripts/v1_collect_results.py` has archived every checkpoint's
+full `val.json`, the per-episode CSV, the phase breakdown and the ground-truth
+baselines into `results/V1-visual-last4/`. The prune step refuses to run if
+that archive is missing. "We kept the best one" is not a result without the
+nine numbers it beat.
+
+### Ground truth
+
+Every number is error against the recorded action. `oracle` is the ground truth
+replayed through the same metric and reads 0.000 mm by construction — the
+pipeline's own proof the comparison is wired to the labels and not to itself.
+`copy_last`, `zero_delta` and `constant_velocity` are the no-model bars, and
+`constant_velocity` uses no image at all.
+
+### Status
+
+Training launched 2026-09-18 21:53. Results pending; this section states the
+protocol, not the outcome. An earlier launch at 21:42 was killed by SIGTERM at
+step ~175 with no checkpoints written and is preserved at
+`runs/V1-visual-last4-killed-20260918-2147` for its gradient check.
+
 ## 9. Command reference
 
 ```bash
