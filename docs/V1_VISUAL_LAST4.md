@@ -147,9 +147,35 @@ needed.
 
 ```bash
 cd /home/user/workspace/shiv/fine_Gr00t/sonata-groot
-conda activate sonata-groot
+./scripts/train_v1.sh
+```
+
+`train_v1.sh` sets `SONATA_ROOT` and `GROOT_H_ROOT`, runs the preflight, and
+starts training **detached** via `setsid nohup` — the run is longer than a
+working day and a closed terminal must not kill it. `--foreground` stays
+attached; `--check` runs the preflight and stops.
+
+It refuses to start on any of these, each of which has cost this project
+something:
+
+| refusal | why |
+|---|---|
+| another training process alive | one 48 GB GPU does not fit two of these |
+| `runs/V1-visual-last4` exists | hard constraint: never overwrite a run directory |
+| less than 231 GB free | a disk that fills mid-run loses the run *and* its checkpoints |
+| GPU already holding >2 GB | the run peaks at ~35 GiB; an OOM six hours in |
+| `tune_visual` false, or `visual_freeze` off/≠4 | that is a full unfreeze or V2/V3, not V1 |
+| `include_splits` contains val or test | every number from the run would be meaningless |
+
+The process check requires the match to be a real **python** process. A bare
+`pgrep -f "groot_entrypoint.py train"` also matches the shell that launched the
+script, a `grep` of the log, or an editor with the file open — and refusing a
+legitimate launch is worse than not checking.
+
+The raw two-line equivalent, if you would rather drive it yourself:
+
+```bash
 export SONATA_ROOT=/home/user/workspace/shiv/fine_Gr00t/data/openh
-export GROOT_H_ROOT=$PWD/GR00T-H
 ./scripts/train_profile.sh v1_visual_last4 runs/V1-visual-last4
 ```
 

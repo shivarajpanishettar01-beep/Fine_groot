@@ -30,8 +30,21 @@ PROFILE=configs/profiles/v1_visual_last4
 APPLY=""
 [ "${1:-}" = "--apply" ] && APPLY="--apply"
 
+# Real training processes only. A bare `pgrep -f groot_entrypoint.py train`
+# also matches the shell that launched this, a grep of the log, or an editor
+# with the file open -- and this loop would then wait forever on them.
+training_pids() {
+  local pid exe hits=()
+  for pid in $(pgrep -f "groot_entrypoint\.py train" 2>/dev/null); do
+    [ "$pid" = "$$" ] && continue
+    exe=$(readlink -f "/proc/$pid/exe" 2>/dev/null) || continue
+    case "$exe" in *python*) hits+=("$pid") ;; esac
+  done
+  printf '%s\n' ${hits[@]+"${hits[@]}"}
+}
+
 echo "### waiting for V1 training to exit"
-while pgrep -f "groot_entrypoint.py train" > /dev/null; do sleep 60; done
+while [ -n "$(training_pids)" ]; do sleep 60; done
 echo "### training exited at $(date -Is)"
 
 # ---------------------------------------------------------------------------
