@@ -55,6 +55,61 @@ def load_full_model(base_model: str):
     )
 
 
+def _gradient_check(model, tower, n_unfreeze: int) -> dict:
+    """Forward a real-shaped image batch through the tower, backward, report.
+
+    This is the cheap standing check: it uses the REAL weights and the REAL
+    module, but synthetic pixels and a sum-of-outputs objective, so it runs on
+    CPU in seconds and needs no dataset. It answers exactly one question --
+    does a gradient reach blocks 20-23 and not blocks 0-19 -- which is the
+    question `requires_grad` and optimizer membership cannot answer.
+
+    The full-fidelity version of this check is what training itself writes to
+    `diagnostics/gradient_check.json`, over real batches and the real
+    flow-matching loss. Run this one when you want the answer without a GPU
+    hour; trust that one for the run you actually launched.
+
+    NOTE it does NOT exercise gradient checkpointing. The Trainer turns that on
+    later, and `visual_freeze.exempt_trainable_blocks_from_checkpointing`
+    turns it back off for the trainable blocks -- the interaction that silently
+    killed these gradients the first time. Only a real run tests that path.
+    """
+    import torch
+
+    from sonata_groot import visual_freeze as VF
+
+    # Qwen3-VL wants a flat (tokens, channels*temporal*patch*patch) tensor plus
+    # a (t, h, w) grid. 224x392 at patch 16 is a 14 x 24 grid after the
+    # temporal patch, which is the shape V1 actually trains on.
+    grid_t, grid_h, grid_w = 1, 14, 24
+    n_tokens = grid_t * grid_h * grid_w
+    cfg = tower.config
+    dim = cfg.in_channels * cfg.temporal_patch_size * cfg.patch_size**2
+    pixel_values = torch.randn(n_tokens, dim, dtype=next(tower.parameters()).dtype)
+    grid_thw = torch.tensor([[grid_t, grid_h, grid_w]], dtype=torch.long)
+
+    tower.train()
+    tower.zero_grad(set_to_none=True)
+    out = tower(pixel_values, grid_thw)
+    (out[0] if isinstance(out, tuple) else out).float().square().mean().backward()
+
+    report = VF.gradient_report(model, unfreeze_last_n=n_unfreeze)
+    print("\n=== gradient check (real weights, synthetic pixels) ===")
+    for entry in report["per_block"]:
+        norm = entry["grad_norm"]
+        flag = "TRAINABLE" if entry["requires_grad"] else "frozen"
+        shown = "none" if norm is None else f"{norm:.6f}"
+        if entry["requires_grad"] or entry["block"] >= len(report["per_block"]) - n_unfreeze - 2:
+            print(f"  block {entry['block']:2d}  {flag:10s}  grad_norm {shown}")
+    checks = report["checks"]
+    print(f"  frozen blocks have no gradient : {checks['frozen_blocks_have_no_grad']}")
+    print(f"  trainable blocks have gradient : {checks['trainable_blocks_have_grad']}")
+    print(f"  trainable set is {checks['expected_trainable_blocks']}"
+          f" (observed {checks['observed_trainable_blocks']})")
+    print(f"  RESULT: {'PASS' if checks['pass'] else 'FAIL'}")
+    return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -71,6 +126,10 @@ def main() -> int:
     parser.add_argument("--list-params", action="store_true",
                         help="print every parameter name of the first and last "
                              "block")
+    parser.add_argument("--gradient-check", action="store_true",
+                        help="run a real forward+backward through the tower "
+                             "and print per-block gradient norms. Requires "
+                             "--unfreeze-last.")
     parser.add_argument("--out", default=None,
                         help="directory to write the JSON reports into")
     args = parser.parse_args()
@@ -141,6 +200,13 @@ def main() -> int:
         print(f"  frozen params     {record['tower_frozen_params'] / 1e6:.1f} M")
         payload["trainable"] = VF.trainable_report(model)
         payload["trainable"].pop("trainable_parameter_names", None)
+
+    if args.gradient_check:
+        assert args.unfreeze_last is not None, (
+            "--gradient-check needs --unfreeze-last: there is nothing to check "
+            "the gradients of until the freeze has been applied"
+        )
+        payload["gradient_check"] = _gradient_check(model, tower, args.unfreeze_last)
 
     if args.out:
         out = Path(args.out)

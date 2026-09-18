@@ -132,6 +132,7 @@ class PruneReport:
     kept_recent: list[int]
     protected: list[int]
     dry_run: bool
+    kept_best: list[int] = field(default_factory=list)
     freed_paths: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -143,27 +144,41 @@ def choose_deletions(
     scores: dict[int, float],
     *,
     lower_is_better: bool = True,
+    keep_best: int = 1,
     keep_last: int = 1,
     protect: tuple[int, ...] = (),
 ) -> PruneReport:
     """Decide which checkpoint steps to keep and which to delete. Pure.
 
-    Keeps: the best-scoring step, the ``keep_last`` most recent steps, every
-    step with no score, and anything in ``protect``. Deletes the rest.
+    Keeps: the ``keep_best`` best-scoring steps, the ``keep_last`` most recent
+    steps, every step with no score, and anything in ``protect``. Deletes the
+    rest.
+
+    ``keep_best`` defaults to 1, which is the original behaviour. Raise it to
+    keep a runner-up: on a 2,000-step save schedule the top two are often
+    within the run-to-run noise floor of each other, and the second one is what
+    you reach for when the first turns out to have been scored on a stale eval.
+
+    Ties are broken by step number, lowest first -- an earlier checkpoint at
+    the same score is the cheaper one to have reached and the less overfit.
     """
     steps = sorted(steps)
     scored = {s: scores[s] for s in steps if s in scores}
     unscored = [s for s in steps if s not in scores]
+    assert keep_best >= 1, "keep_best must be at least 1"
 
     best_step = best_score = None
+    ranked: list[int] = []
     if scored:
-        best_step = min(scored, key=lambda s: scores[s] if lower_is_better else -scores[s])
+        ranked = sorted(
+            scored, key=lambda s: (scores[s] if lower_is_better else -scores[s], s)
+        )
+        best_step = ranked[0]
         best_score = scored[best_step]
 
     recent = steps[-keep_last:] if keep_last > 0 else []
-    keep = set(unscored) | set(recent) | set(protect)
-    if best_step is not None:
-        keep.add(best_step)
+    top = ranked[:keep_best]
+    keep = set(unscored) | set(recent) | set(protect) | set(top)
 
     delete = [s for s in steps if s not in keep]
     return PruneReport(
@@ -171,6 +186,7 @@ def choose_deletions(
         kept=sorted(keep), deleted=sorted(delete),
         kept_unscored=sorted(unscored),
         kept_recent=sorted(set(recent)),
+        kept_best=sorted(top),
         protected=sorted(set(protect)),
         dry_run=True,
     )
@@ -181,14 +197,16 @@ def prune(
     scores: dict[int, float],
     *,
     lower_is_better: bool = True,
+    keep_best: int = 1,
     keep_last: int = 1,
     protect: tuple[int, ...] = (),
     apply: bool = False,
 ) -> PruneReport:
-    """Prune ``run_dir`` to the best-by-val checkpoint. Dry-run unless ``apply``.
+    """Prune ``run_dir`` to its best-by-val checkpoints. Dry-run unless ``apply``.
 
     ``scores`` maps checkpoint step -> validation metric (lower is better by
-    default). Returns a report; with ``apply=True`` the deleted checkpoints are
+    default). ``keep_best`` says how many of the top-scoring checkpoints to
+    keep. Returns a report; with ``apply=True`` the deleted checkpoints are
     removed from disk.
     """
     ckpts = find_checkpoints(run_dir)
@@ -196,7 +214,7 @@ def prune(
 
     report = choose_deletions(
         list(ckpts), scores, lower_is_better=lower_is_better,
-        keep_last=keep_last, protect=protect,
+        keep_best=keep_best, keep_last=keep_last, protect=protect,
     )
     report.dry_run = not apply
 

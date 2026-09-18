@@ -19,6 +19,11 @@ checkpoint). A checkpoint with no val score is KEPT, never guessed.
     python scripts/prune_checkpoints.py --run runs/cotrain-... \
         --eval-root runs/eval --eval-suffix -val --apply
 
+    # keep the top TWO by validation and nothing else:
+    python scripts/prune_checkpoints.py --run runs/V1-visual-last4 \
+        --eval-root runs/eval --eval-suffix -val \
+        --keep-best 2 --keep-last 0 --apply --strip-optimizer
+
 Alternatively pass scores directly:
     --scores-json '{"1000": 12.3, "2000": 9.8, "3000": 10.1}'
 """
@@ -70,8 +75,16 @@ def main() -> int:
     ap.add_argument("--metric-key", default="trans_mae_mm")
     ap.add_argument("--higher-better", action="store_true",
                     help="metric where larger is better (default: lower)")
+    ap.add_argument("--keep-best", type=int, default=1,
+                    help="keep the N best-scoring checkpoints (default 1). "
+                         "--keep-best 2 keeps the runner-up: on a 2,000-step "
+                         "save schedule the top two are often inside the "
+                         "run-to-run noise floor of each other.")
     ap.add_argument("--keep-last", type=int, default=1,
-                    help="also keep the N most recent checkpoints (default 1)")
+                    help="also keep the N most recent checkpoints (default 1). "
+                         "--keep-last 0 keeps ONLY the best N, which means the "
+                         "run can no longer be resumed unless the latest step "
+                         "happens to be among them.")
     ap.add_argument("--protect", type=int, nargs="*", default=[],
                     help="checkpoint steps to never delete")
     ap.add_argument("--apply", action="store_true", help="actually delete (default: dry-run)")
@@ -99,12 +112,20 @@ def main() -> int:
 
     report = C.prune(
         run, scores, lower_is_better=not args.higher_better,
-        keep_last=args.keep_last, protect=tuple(args.protect), apply=args.apply,
+        keep_best=args.keep_best, keep_last=args.keep_last,
+        protect=tuple(args.protect), apply=args.apply,
     )
     print(json.dumps(report.to_dict(), indent=2))
     if report.best_step is not None:
         print(f"\nbest: checkpoint-{report.best_step} "
               f"({args.metric_key}={report.best_score})")
+    if len(report.kept_best) > 1:
+        ranked = ", ".join(
+            f"checkpoint-{s} ({scores[s]})" for s in
+            sorted(report.kept_best, key=lambda s: scores[s],
+                   reverse=args.higher_better)
+        )
+        print(f"top {len(report.kept_best)} kept: {ranked}")
     if report.dry_run and report.deleted:
         print(f"dry-run: would delete {len(report.deleted)} checkpoint(s); "
               f"re-run with --apply to remove them.")

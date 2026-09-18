@@ -153,3 +153,80 @@ def test_higher_better_metric(tmp_path):
     rep = C.prune(run, {1000: 0.7, 2000: 0.9}, lower_is_better=False,
                   keep_last=0, apply=False)
     assert rep.best_step == 2000
+
+
+# --------------------------------------------------------------------------
+# keep_best: the "keep the top two, delete the rest" policy
+# --------------------------------------------------------------------------
+
+
+def test_keep_best_two_keeps_the_runner_up(tmp_path):
+    run = _make_run(tmp_path, [2000, 4000, 6000, 8000])
+    scores = {2000: 12.0, 4000: 9.2, 6000: 9.5, 8000: 11.0}
+    rep = C.prune(run, scores, keep_best=2, keep_last=0, apply=False)
+    assert rep.kept_best == [4000, 6000]
+    assert rep.kept == [4000, 6000]
+    assert rep.deleted == [2000, 8000]
+    assert rep.best_step == 4000
+
+
+def test_keep_best_two_applies(tmp_path):
+    run = _make_run(tmp_path, [2000, 4000, 6000, 8000])
+    scores = {2000: 12.0, 4000: 9.2, 6000: 9.5, 8000: 11.0}
+    rep = C.prune(run, scores, keep_best=2, keep_last=0, apply=True)
+    left = sorted(C.find_checkpoints(run))
+    assert left == [4000, 6000]
+    assert not rep.dry_run
+
+
+def test_keep_best_two_plus_latest_is_three_when_latest_is_worst(tmp_path):
+    # keep_last is additive, not a substitute: asking for the top two AND a
+    # resumable latest keeps three when the latest is not itself top two.
+    run = _make_run(tmp_path, [2000, 4000, 6000, 8000])
+    scores = {2000: 12.0, 4000: 9.2, 6000: 9.5, 8000: 11.0}
+    rep = C.prune(run, scores, keep_best=2, keep_last=1, apply=False)
+    assert rep.kept == [4000, 6000, 8000]
+    assert rep.deleted == [2000]
+
+
+def test_keep_best_default_is_unchanged_behaviour(tmp_path):
+    run = _make_run(tmp_path, [1000, 2000, 3000])
+    scores = {1000: 12.0, 2000: 8.5, 3000: 9.0}
+    assert C.prune(run, scores, keep_last=0, apply=False).kept == [2000]
+
+
+def test_keep_best_breaks_ties_toward_the_earlier_step(tmp_path):
+    run = _make_run(tmp_path, [2000, 4000, 6000])
+    rep = C.prune(run, {2000: 9.0, 4000: 9.0, 6000: 9.0},
+                  keep_best=2, keep_last=0, apply=False)
+    assert rep.kept_best == [2000, 4000]
+
+
+def test_keep_best_never_deletes_an_unscored_checkpoint(tmp_path):
+    # An unscored checkpoint is not "worse" -- it is unknown, and the tool
+    # refuses to guess. Asking for the top two still keeps it.
+    run = _make_run(tmp_path, [2000, 4000, 6000])
+    rep = C.prune(run, {2000: 12.0, 4000: 9.2}, keep_best=2, keep_last=0,
+                  apply=False)
+    assert 6000 in rep.kept_unscored
+    assert rep.deleted == []
+
+
+def test_keep_best_higher_better_metric(tmp_path):
+    run = _make_run(tmp_path, [1000, 2000, 3000])
+    rep = C.prune(run, {1000: 0.7, 2000: 0.9, 3000: 0.8},
+                  lower_is_better=False, keep_best=2, keep_last=0, apply=False)
+    assert rep.kept_best == [2000, 3000]
+
+
+def test_keep_best_larger_than_the_run_keeps_everything_scored(tmp_path):
+    run = _make_run(tmp_path, [1000, 2000])
+    rep = C.prune(run, {1000: 9.0, 2000: 8.0}, keep_best=5, keep_last=0,
+                  apply=False)
+    assert rep.deleted == []
+
+
+def test_keep_best_rejects_zero(tmp_path):
+    run = _make_run(tmp_path, [1000, 2000])
+    with pytest.raises(AssertionError, match="keep_best must be at least 1"):
+        C.prune(run, {1000: 9.0, 2000: 8.0}, keep_best=0, apply=False)

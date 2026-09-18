@@ -183,6 +183,45 @@ Compare against `runs/eval/tum_wrist_us-checkpoint-*-val`. **Do not score test**
 — it was read once for the E8/E7 pair on 2026-09-14 and is spent for that
 comparison; reading it again for V1 turns it back into a selection set.
 
+## 6b. After the run: score, then keep the top two
+
+One command does the whole chain. It waits for training to exit, so start it
+whenever you like — including before the run, in another terminal:
+
+```bash
+./scripts/after_training_v1.sh            # score + compare, print the prune plan
+./scripts/after_training_v1.sh --apply    # the same, then delete all but the top 2
+```
+
+In order it: (0) **refuses to go further unless `gradient_check.json` passes** —
+if the blocks did not train, no score from this run means anything; (1) scores
+all ten checkpoints on val, skipping any already scored; (2) prints the val
+table against the E8 control; (3) pairs the best against E8 per episode and
+audits its chunks; (4) prunes to the top two; (5) sha256-checks whether the
+run-root weight copy duplicates a surviving checkpoint.
+
+**The pruning policy is keep the top TWO by validation translation MAE, delete
+the rest.** Two rather than one because on a 2,000-step schedule the top two
+are routinely inside the run-to-run noise floor of each other, and the
+runner-up is what you reach for when the best turns out to have been scored
+against a stale eval — which has happened here once already
+(`docs/EVAL_PITFALLS.md`). **A checkpoint with no val score is never deleted**;
+`prune_checkpoints.py` keeps what it cannot rank rather than guessing.
+
+Standalone, if you want to drive it by hand:
+
+```bash
+python scripts/prune_checkpoints.py --run runs/V1-visual-last4 \
+    --eval-root runs/eval --eval-suffix -val \
+    --keep-best 2 --keep-last 0 --apply --strip-optimizer
+```
+
+Drop `--apply` to preview. `--keep-last 0` means *strictly* the top two: add
+`--keep-last 1` to also keep the final step resumable, which costs a third
+checkpoint. Of the two survivors, `--strip-optimizer` leaves the newer one
+resumable (22 GB) and strips the other to weights (11 GB) — so the run settles
+at ~33 GB plus the 11 GB root copy, down from 231 GB.
+
 ## 7. Model-selection rule, decided in advance
 
 Judge on **val**, against E8 at the same step, paired over the same 44 episodes

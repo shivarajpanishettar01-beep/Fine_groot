@@ -42,6 +42,25 @@ no CUDA context, and has always reported 0.0 GiB for a torchrun job.
 V2 (last 8) and V3 (last 12) are `unfreeze_last_n` in a new profile and a new
 run directory. Do NOT widen V1 in response to its own result.
 
+**After the run: `./scripts/after_training_v1.sh --apply`.** It waits for
+training to exit, REFUSES to read a single score unless
+`diagnostics/gradient_check.json` passes, scores all ten checkpoints on val,
+pairs the best against E8, then prunes to the **top two by validation** and
+deletes the rest -- `prune_checkpoints.py` gained `--keep-best N` for this
+(default 1, so nothing else changed). Two rather than one because the top two
+on a 2,000-step schedule are routinely inside the noise floor, and the
+runner-up is what you reach for when the best turns out to have been scored
+against a stale eval. A checkpoint with no val score is never deleted. The run
+settles at ~33 GB (newer survivor resumable, older stripped to weights) plus an
+11 GB root copy, down from 231 GB.
+
+**Re-verify the freeze any time, in seconds, without a GPU hour:**
+`python scripts/inspect_vision_blocks.py --config-dir configs/profiles/v1_visual_last4
+--unfreeze-last 4 --gradient-check`. Real Cosmos weights, synthetic pixels:
+blocks 20-23 come back with grad norms 2.69/3.35/3.79/6.74 and blocks 0-19 with
+none. It does NOT exercise gradient checkpointing -- only a real run does, which
+is why `gradient_check.json` is the one that decides.
+
 **Disk: 389 GB -> 421 GB free, and V1 now needs 231 GB rather than 341 GB.**
 `checkpoint_mirror` is OFF in the V1 profile: it guards against
 `save_total_limit` ROTATION, and save_steps 2000 over max_steps 20000 writes

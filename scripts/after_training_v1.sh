@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# V1 (last-4 visual-block adaptation) post-training: score, compare, prune.
+#
+#   ./scripts/after_training_v1.sh           score + compare, print the prune plan
+#   ./scripts/after_training_v1.sh --apply   the same, then delete all but the top 2
+#
+# Waits for the training process to exit first, so it can be started at any
+# time -- including before the run, in another terminal.
+#
+# The comparison this completes:
+#   E8  runs/tum-wrist-us/checkpoint-20000   9.361 mm val, frozen vision
+#   V1  this run                             same everything, blocks 20-23 free
+#
+# PRUNING POLICY: keep the top TWO checkpoints by validation translation MAE,
+# delete the rest. Two rather than one because on a 2,000-step save schedule
+# the top two are routinely inside the run-to-run noise floor of each other,
+# and the runner-up is what you reach for if the best turns out to have been
+# scored against a stale eval -- which has happened on this project once
+# already (docs/EVAL_PITFALLS.md).
+#
+# A checkpoint with no val score on disk is NEVER deleted. The prune tool
+# refuses to guess, and so does this script.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/anaconda3/envs/sonata-groot/bin:$PATH"
+PY="$HOME/anaconda3/envs/sonata-groot/bin/python"
+
+RUN=runs/V1-visual-last4
+PROFILE=configs/profiles/v1_visual_last4
+APPLY=""
+[ "${1:-}" = "--apply" ] && APPLY="--apply"
+
+echo "### waiting for V1 training to exit"
+while pgrep -f "groot_entrypoint.py train" > /dev/null; do sleep 60; done
+echo "### training exited at $(date -Is)"
+
+# ---------------------------------------------------------------------------
+# 0. Did the vision blocks actually move? Ask before reading any score.
+# ---------------------------------------------------------------------------
+echo
+echo "### 0. gradient check -- did blocks 20-23 train?"
+if [ -f "$RUN/diagnostics/gradient_check.json" ]; then
+  $PY - <<PY
+import json, sys
+d = json.load(open("$RUN/diagnostics/gradient_check.json"))
+print(f"  pass: {d['pass']}  over {len(d['steps'])} optimizer step(s)")
+for s in d["steps"]:
+    warm = [(b["block"], round(b["grad_norm"], 6))
+            for b in s["per_block"] if b["requires_grad"]]
+    print(f"    step {s['global_step']}: {warm}")
+if not d["pass"]:
+    print("  STOP. The last four blocks did not receive the training signal.")
+    print("  Whatever the scores say, this run is not the V1 experiment.")
+    sys.exit(1)
+PY
+  [ $? -ne 0 ] && exit 1
+else
+  echo "  MISSING $RUN/diagnostics/gradient_check.json -- cannot confirm the"
+  echo "  blocks trained. Do not report this run as V1 until you can."
+  exit 1
+fi
+
+# ---------------------------------------------------------------------------
+# 1. Score every checkpoint on VAL. Never test -- selection happens here.
+# ---------------------------------------------------------------------------
+echo
+echo "### 1. scoring checkpoints on val"
+for c in "$RUN"/checkpoint-*; do
+  [ -d "$c" ] || continue
+  ck=$(basename "$c" | sed 's/checkpoint-//')
+  out="runs/eval/v1_visual_last4-checkpoint-$ck-val"
+  compgen -G "$out/*/val.json" > /dev/null && { echo "  SKIP $ck (already scored)"; continue; }
+  echo "--- scoring checkpoint-$ck"
+  $PY scripts/run_eval.py --config-dir "$PROFILE" \
+    --model "$c" --model-name "v1_last4_ckpt$ck" \
+    --splits val --seed 0 --output-dir "$out" 2>&1 | tail -4 || echo "  FAILED $ck"
+done
+
+echo
+echo "### 2. val scores"
+$PY - <<'PY'
+import glob, json
+rows = []
+for f in glob.glob("runs/eval/v1_visual_last4-checkpoint-*-val/*/val.json"):
+    try:
+        methods = json.load(open(f))["methods"]
+        k = [x for x in methods if "v1_last4" in x]
+        if not k:
+            continue
+        step = int(f.split("checkpoint-")[1].split("-val")[0])
+        rows.append((step, methods[k[0]]["overall"]["trans_mae_mm"],
+                     methods["copy_last"]["overall"]["trans_mae_mm"]))
+    except Exception:
+        pass
+rows.sort(key=lambda r: r[1])
+print(f"  {'step':>7}  {'trans MAE':>10}  {'x copy_last':>12}")
+for step, v, cl in rows:
+    print(f"  {step:>7}  {v:>9.3f} mm  {v / cl:>11.3f}")
+print("\n  E8 control: 9.361 mm, 0.623x copy_last (44 episodes / 4,309 chunks)")
+PY
+
+# ---------------------------------------------------------------------------
+# 3. V1 vs E8, paired over the same episodes. The actual result.
+# ---------------------------------------------------------------------------
+best=$($PY - <<'PY'
+import glob, json
+best, bv = None, float("inf")
+for f in glob.glob("runs/eval/v1_visual_last4-checkpoint-*-val/*/val.json"):
+    try:
+        methods = json.load(open(f))["methods"]
+        k = [x for x in methods if "v1_last4" in x]
+        if not k:
+            continue
+        v = methods[k[0]]["overall"]["trans_mae_mm"]
+        ck = f.split("checkpoint-")[1].split("-val")[0]
+        if v < bv:
+            best, bv = ck, v
+    except Exception:
+        pass
+print(best or "")
+PY
+)
+if [ -z "$best" ]; then
+  echo "NO V1 SCORES -- stopping before any comparison or pruning"
+  exit 1
+fi
+
+echo
+echo "### 3. best V1 checkpoint: $best  -- paired against E8"
+$PY scripts/compare_episodes.py \
+  --a "runs/eval/v1_visual_last4-checkpoint-$best-val" --a-name V1-last4 \
+  --b runs/eval/tum_wrist_us-checkpoint-20000-val      --b-name E8-frozen \
+  --split val --out results/V1_vs_E8 2>&1 | tail -14
+
+echo
+echo "### 3b. chunk audit on the selected checkpoint"
+$PY scripts/audit_chunks.py --run "runs/eval/v1_visual_last4-checkpoint-$best-val" \
+  --split val 2>&1 | tail -8
+
+# ---------------------------------------------------------------------------
+# 4. Keep the top two by val; delete the rest.
+# ---------------------------------------------------------------------------
+echo
+echo "### 4. pruning to the top 2 by val ${APPLY:-(dry run -- pass --apply to delete)}"
+$PY scripts/prune_checkpoints.py --run "$RUN" \
+  --eval-root runs/eval --eval-suffix -val \
+  --keep-best 2 --keep-last 0 $APPLY --strip-optimizer 2>&1 | tail -30
+
+if [ -n "$APPLY" ]; then
+  # HuggingFace writes a final copy of the weights at the run root. For E8 and
+  # E9 it was sha256-identical to the last checkpoint; verify rather than
+  # assume, because it was NOT for rig18v2-usonly-finetune, whose root copy is
+  # the final step while the kept checkpoint is step 2000.
+  echo
+  echo "### 5. run-root weight copy"
+  $PY - <<PY
+import glob, hashlib, os
+from pathlib import Path
+run = Path("$RUN")
+roots = sorted(run.glob("model-*.safetensors"))
+if not roots:
+    print("  none present")
+else:
+    ckpts = sorted(run.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]))
+    def sha(p):
+        h = hashlib.sha256()
+        with open(p, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 24), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    for c in ckpts:
+        pairs = [(r, c / r.name) for r in roots if (c / r.name).exists()]
+        if pairs and all(sha(a) == sha(b) for a, b in pairs):
+            size = sum(r.stat().st_size for r in roots) / 2**30
+            print(f"  root copy is byte-identical to {c.name}: {size:.1f} GB redundant")
+            print(f"  delete with:  rm {run}/model-*.safetensors {run}/model.safetensors.index.json")
+            break
+    else:
+        print("  root copy does NOT match any surviving checkpoint -- it is a")
+        print("  distinct model. Score it before deciding.")
+PY
+fi
+
+echo
+echo "### free: $(df -h . | tail -1 | awk '{print $4}')"
+echo "V1_CHAIN_COMPLETE"
