@@ -309,7 +309,24 @@ loss_axes:
   contact_axis: 2
 
 checkpoint_mirror:
-  enabled: true
+  enabled: false
   dest: ../checkpoint-archive/V1-visual-last4
   strip_optimizer: true
   background: true
+# OFF, and this is a disk-budget decision with a reason, not a preference.
+#
+# The mirror exists because `save_total_limit` is a ROTATION: HuggingFace
+# deletes the oldest checkpoint once the limit is exceeded, without asking
+# whether it was any good, and this project has lost two models that way.
+#
+# On THIS schedule it cannot fire. save_steps 2000 over max_steps 20000 writes
+# exactly ten checkpoints and save_total_limit is ten, so nothing is ever
+# rotated away and the mirror has nothing to rescue -- it is a second, stripped
+# copy of ten checkpoints that are not going anywhere. That is 110 GB, and it
+# takes the run from 231 GB to 341 GB against 389 GB free. The mirror would
+# make the failure it guards against (losing the run to a full disk) MORE
+# likely, not less.
+#
+# Turn it back on for any run where writes exceed save_total_limit, or where
+# the checkpoints should live on another host. If you lower save_total_limit
+# here, turn it on in the same edit.

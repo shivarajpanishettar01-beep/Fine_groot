@@ -42,6 +42,32 @@ no CUDA context, and has always reported 0.0 GiB for a torchrun job.
 V2 (last 8) and V3 (last 12) are `unfreeze_last_n` in a new profile and a new
 run directory. Do NOT widen V1 in response to its own result.
 
+**Disk: 389 GB -> 421 GB free, and V1 now needs 231 GB rather than 341 GB.**
+`checkpoint_mirror` is OFF in the V1 profile: it guards against
+`save_total_limit` ROTATION, and save_steps 2000 over max_steps 20000 writes
+exactly ten checkpoints against a limit of ten, so nothing rotates and the
+mirror would only duplicate 110 GB of checkpoints that are going nowhere. Turn
+it back on for any run whose writes exceed its limit.
+
+Reclaimed, each verified rather than assumed: E9's run-root
+`model-*.safetensors` were a sha256-identical duplicate of its own
+`checkpoint-20000` (11 GB, the same defect already fixed for E8), and E9's
+`optimizer.pt` (11 GB) went because its weights are byte-identical in
+`checkpoint-archive/e9-wrist-us-stagenorm` -- E9 is no longer resumable, which
+is fine for a scored null. Off-project: the Isaac Sim installer zips (15 GB,
+5.0 is installed), the two Anaconda installers (2.4 GB) and the pip cache
+(4.6 GB).
+
+**`runs/rig18v2-usonly-finetune` root is NOT a duplicate** -- sha256 says its
+shards differ from the protected `checkpoint-2000`, because the root copy is
+the FINAL step and the kept checkpoint is step 2000. 11 GB of distinct,
+apparently unscored weights. Check before deleting; the E8/E9 pattern does not
+hold there.
+
+`/home/user/workspace/shiv/Groot-Open-H` (58 GB: a 46 GB older sonata-groot
+copy plus 12 GB of its own data) is the largest remaining reclaim and has NOT
+been audited against the current project. Left alone.
+
 Note for whoever runs `git log`: commit eef29f5 swept up pre-existing
 uncommitted work (HANDOFF.md, paper/e9/*, scripts/make_e9_report.py,
 docs/EVAL_PITFALLS.md, tests/test_normalize_per_stage.py,

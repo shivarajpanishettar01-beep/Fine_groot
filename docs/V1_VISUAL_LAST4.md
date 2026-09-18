@@ -21,9 +21,9 @@ changed. `dataset.yaml`, `embodiment.yaml` and `eval.yaml` are **byte-identical*
 | `visual_freeze` | absent | `unfreeze_last_n: 4`, `expect_blocks: 24`, `lr_scale: 1.0` |
 | `output_dir` | `runs/tum-wrist-us` | `runs/V1-visual-last4` |
 
-plus two reporting-only blocks (`loss_axes` at weights 1/1/1, which returns the
-original loss tensor untouched, and `checkpoint_mirror`). Seed 42, 20,000 steps,
-lr 3e-5, batch 4 × 8, marginal normalisation, `A.Rotate` on — all as E8.
+plus a reporting-only `loss_axes` block at weights 1/1/1, which returns the
+original loss tensor untouched, and a `checkpoint_mirror` block that is OFF
+(see §6). Seed 42, 20,000 steps, lr 3e-5, batch 4 × 8, marginal normalisation, `A.Rotate` on — all as E8.
 
 **The control already exists and is already scored on both held-out splits:**
 
@@ -158,8 +158,13 @@ Output: `runs/V1-visual-last4/` — ten checkpoints at 2,000-step intervals,
 `train_config.yaml`, `launch_command.txt`, `env_snapshot.txt`, `console.log`,
 and `diagnostics/` (`trainable_parameter_report.json`,
 `optimizer_parameter_report.json`, `gradient_check.json`, `peak_memory.json`).
-Checkpoints mirror to `../checkpoint-archive/V1-visual-last4` as they are
-written.
+
+**Disk: 231 GB** — ten checkpoints at 22 GB (11 GB weights + 11 GB optimizer
+state) plus the 11 GB copy HuggingFace writes at the run root, which is
+byte-identical to `checkpoint-20000`. `checkpoint_mirror` is OFF: it guards
+against `save_total_limit` rotation, and on this schedule (10 writes, limit 10)
+rotation never fires, so it would be 110 GB of duplicating checkpoints that are
+not going anywhere. Turn it back on for any run whose writes exceed the limit.
 
 **Watch the log for `gradient check step 0`.** If it says FAILED, stop — the
 blocks are not adapting and the run is not the experiment.
@@ -213,10 +218,14 @@ scored with.
    `run_eval.py`, because `dataset.yaml` enables it — it is a filtered subset of
    *test*. That is pre-existing behaviour (E8's evals did the same). Ignore
    those rows during selection.
-6. **Disk.** Ten GR00T-H checkpoints is ~220 GB and the mirror doubles the
-   final copies (stripped of optimizer state, ~6 GB each). 378 GB free at the
-   time of writing. Score, then
-   `scripts/prune_checkpoints.py --apply --strip-optimizer`.
+6. **Disk.** The run needs 231 GB and 421 GB is free, so ~190 GB of margin.
+   Score the checkpoints, then
+   `scripts/prune_checkpoints.py --apply --strip-optimizer`, and delete the
+   run-root `model-*.safetensors` once you have confirmed by sha256 that they
+   duplicate the final checkpoint — they did for E8, E9 and this run's smoke
+   test. They did NOT for `rig18v2-usonly-finetune`, whose root copy is the
+   final step and whose kept checkpoint is step 2000, so check rather than
+   assume.
 
 ## 9. Files changed
 
