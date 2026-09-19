@@ -455,9 +455,22 @@ class GrootPredictor:
 
     Confirmed on the real checkpoint: the `checkpoint-17000-all` run went through
     this exact path and produced an oracle row of exactly 0.000 mm, so prediction
-    and target are aligned and the returned chunk is (H, 6) absolute xyz+Euler as
-    documented. `_extract_chunk` still handles (H, 6), (1, H, 6) and (H, 9),
-    asserts on anything else, and never silently reshapes.
+    and target are ALIGNED -- same episode, same chunk start, same units -- and
+    the returned chunk is (H, 6) absolute xyz+Euler as documented.
+    `_extract_chunk` still handles (H, 6), (1, H, 6) and (H, 9), asserts on
+    anything else, and never silently reshapes.
+
+    Alignment is ALL that row proves, and an earlier version of this docstring
+    read it as proof the decode is sound. It is not: `baselines.OracleChunk`
+    returns `sample.target` unchanged, so it never enters `unapply_action` and
+    never exercises one line of the conversion above. For that claim see
+    `sonata_groot.decode_roundtrip`, which pushes ground truth through the real
+    processor and measures what comes back. Its answer, on 400 TUM val chunks
+    against this project's own statistics: the decode is lossless to ~1e-5 mm
+    for ordinary motion -- so the step-1 bias is NOT the REL_XYZ_ROT6D
+    anchoring, as docs/PROJECT_REVIEW.md suspected -- but 3.5% of chunks lose
+    up to 39.6 mm to the [-5, 5] clip inside `normalize_values_meanstd`, which
+    is applied to the TARGET and is unrecoverable.
     """
 
     name = "groot_h"

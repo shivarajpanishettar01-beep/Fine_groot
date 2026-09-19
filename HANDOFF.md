@@ -1,3 +1,118 @@
+## 0. State as of 2026-09-19 (late)
+
+**The step-1 bias is explained, the anchoring hypothesis is dead, and the
+[-5,5] clip is on the TRAINING TARGETS.** New: `sonata_groot.decode_roundtrip`,
+`scripts/check_decode_roundtrip.py`, `tests/test_decode_roundtrip.py` (17
+tests, 589 pass). V2 is launch-ready and blocked only by the GPU.
+
+### `oracle` never tested the decode. Now something does.
+
+`baselines.OracleChunk` returns `sample.target` unchanged, so its 0.000 mm row
+proves prediction and target are ALIGNED and nothing about the transformation
+a prediction passes through. `GrootPredictor`'s docstring read it as proof the
+decode was sound; that claim is now corrected in place. The suspected bug was
+in the one path the wiring check skips.
+
+`scripts/check_decode_roundtrip.py` pushes ground truth through the real
+decode, on CPU, in seconds, with no model weights loaded:
+
+| tier | exercises | worst over 400 TUM val chunks |
+|---|---|---|
+| 1 | `from_relative_chunk` -> `relative_to` | 0.0 mm / 1.7e-6 deg |
+| 2 | GR00T-H `apply_action` -> `unapply_action` | ~1e-5 mm, ordinary motion |
+
+**So `docs/PROJECT_REVIEW.md` was wrong to suspect REL_XYZ_ROT6D anchoring, and
+`docs/REPORT_USONLY.md` was wrong to call it sampler noise.** The decode is
+lossless; averaging does not fix it because it is not variance.
+
+### The mechanism: rotation is not normalised, at any step
+
+`tum_sonata_franka action eef_pose` statistics ship as **(50, 3)** -- per
+timestep, translation only. `unapply_action`: *"only unnormalize xyz (rot6d
+was not normalized)"*. What 0.01 of error in the space the model emits buys:
+
+| step | xyz block | rot6d block |
+|---|---|---|
+| 1 | 0.0235 mm | 0.9777 deg |
+| 50 | 0.8151 mm | 0.9785 deg |
+| growth | **34.7x** | **1.0x** |
+
+A uniform output noise floor therefore gives a translation error that grows
+with the horizon and a rotation error that is FLAT -- exactly E8's measured
+shape on test (0.75 / 0.79 / 0.83 / 0.93 deg at steps 1/2/3/5, against
+`copy_last`'s 0.04 and `zero_delta`'s 0.15).
+
+### The clip truncates targets, and `clip_outliers` does not gate it
+
+`gr00t.data.utils.normalize_values_meanstd` ends `return np.clip(normalized,
+-5.0, 5.0)`. Hardcoded. `--no-clip` gives identical numbers; pinned by
+`test_clip_is_unconditional`. On 400 val chunks max `|z|` = **7.13**:
+
+- **14/400 chunks (3.50%)** carry a clipped step
+- up to **39.56 mm** removed from the target, 5.224 mm mean over clipped chunks
+
+Taught truncated, scored untruncated. A floor no recipe moves, landing on the
+largest motions -- and consistent with `magnitude_ratio` 0.868 (13% systematic
+under-travel), error concentrating in `approach`, and the 0.83 Spearman
+correlation between chunk error and true path length. Three observations, one
+mechanism.
+
+### Read this before the next selection decision
+
+E8's test aggregate is a 50-step mean in which step 50 contributes ~17 mm and
+step 1 ~0.5 mm, so it is ~95% long-horizon extrapolation. E7->E8->E9->E10->V1
+all moved that mean. None of them moved `direction_cosine` (E8 0.810 vs
+`copy_last` 0.808 vs `constant_velocity` 0.806 -- no better than momentum at
+which way the probe is going), `magnitude_ratio` (0.868), or the `holding`
+phase (E8 4.619 mm, LOSING to `copy_last` 3.695 and `zero_delta` 3.759). None
+of those three is in the checkpoint-selection criterion, so a near-field
+improvement is currently undetectable by construction.
+
+### Now wired in, so the next run reports it without being asked
+
+- `scripts/run_eval.py --roundtrip-oracle` adds a `roundtrip_oracle` row beside
+  `oracle`. Off by default -- it adds a row to published tables. Requires
+  `--model`, because another checkpoint's statistics measure a different decode.
+- `train_visual.sh` preflight runs tier 1 (CPU, seconds).
+- `after_training_visual.sh` step 3a runs tier 2 against the SELECTED
+  checkpoint's own `statistics.json` and writes `<run>/diagnostics/
+  decode_roundtrip.json`. It gates nothing: a clipped target is a property of
+  the data and the recipe, not a reason to refuse a run.
+
+### Three V1-hardcoded leftovers in the launch path, fixed
+
+Found while making V2 launchable. The log filename was `runs/logs/
+V1-visual-last4-<ts>.log` regardless of profile, so **V2's log would have been
+written under V1's name** -- the same class of error as V2's weights landing in
+V1's directory, which the script already refuses. Now `$(basename "$RUN")`.
+Also: the preflight banner said "V1 preflight" for every arm, and the
+gradient-check hint told you to expect blocks [20,21,22,23] when V2 trains
+[16..23]. Both now read from the profile.
+
+### V2: verified ready, blocked only by the GPU
+
+- profile diff vs V1: `unfreeze_last_n` 4->8, plus `output_dir` and archive
+  `dest`. dataset/embodiment/eval yaml identical. One experimental variable.
+- freeze verified on real Cosmos weights at depth 8: blocks 0-15 frozen with no
+  gradient, 16-23 trainable with grad norms 3.07-7.17, **100.8 M trainable**
+  (V1: 50.4 M). `RESULT: PASS`.
+- preflight passes every gate except the GPU, which is occupied.
+
+```bash
+export SONATA_ROOT=/home/user/workspace/shiv/fine_Gr00t/data/openh
+./scripts/train_visual.sh v2_visual_last8 runs/V2-visual-last8
+```
+
+**A V1 TEST-SPLIT EVAL IS RUNNING RIGHT NOW** (pid 12790, `run_eval.py
+--config-dir configs/profiles/v1_visual_last4 --model
+runs/V1-visual-last4/checkpoint-20000 --splits test`). It holds the GPU, and
+V1's test numbers in section 0 above are `checkpoint-18000`, the SELECTED one.
+This scores the runner-up on test, which is what "test is spent" was meant to
+prevent -- scoring a second checkpoint there turns test back into a selection
+set. Not touched; whoever started it should decide.
+
+---
+
 ## 0. State as of 2026-09-19 (evening)
 
 **V1 is done and is a real 4.6% held-out gain (see below). Three follow-ups are

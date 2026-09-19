@@ -84,6 +84,93 @@ of steps. Do not tune it offline.
 
 ---
 
+## 7. `oracle` at 0.000 mm does not mean the decode is sound (hit 2026-09-19)
+
+**Symptom.** An unexplained step-1 bias, open since 2026-09-10: on TUM test E8
+reaches **0.479 mm and 0.75 deg at the first chunk step**, against `copy_last`'s
+0.224 mm / 0.04 deg and `zero_delta`'s 0.756 mm / 0.15 deg. Worse than doing
+nothing, on rotation. The rotation error is almost flat across the near field
+(0.75 / 0.79 / 0.83 / 0.93 deg at steps 1/2/3/5), which is an offset, not
+accumulating error.
+
+**Two incompatible diagnoses were both in the repo.** `docs/PROJECT_REVIEW.md`
+noted that K=4 sample averaging moved step 1 by only 5% and concluded
+*"systematic bias, not sampler noise. Suspect the REL_XYZ_ROT6D reference
+anchoring in `unapply_action`."* `docs/REPORT_USONLY.md` concluded *"It is
+diffusion sampling noise, and it is attackable by averaging."* Neither was
+tested, because the check that would separate them did not exist.
+
+**Why the wiring check could not catch it.** `baselines.OracleChunk` is
+
+```python
+return np.asarray(sample.target, dtype=np.float64).copy()
+```
+
+It returns the target unchanged, so scoring it at exactly 0.000 mm proves
+prediction and target are **aligned** and nothing whatever about the
+transformation a prediction passes through. `GrootPredictor`'s docstring read
+that row as evidence the decode was sound. The suspected bug was in the one
+path the wiring check skips.
+
+**What the round trip found** (`scripts/check_decode_roundtrip.py`, 400 TUM val
+chunks, CPU, no model weights):
+
+| tier | what it exercises | worst error |
+|---|---|---|
+| 1 | this repo: `from_relative_chunk` -> `relative_to` | 0.0 mm / 1.7e-6 deg |
+| 2 | GR00T-H: `apply_action` -> `unapply_action` | ~1e-5 mm for ordinary motion |
+
+**So the anchoring hypothesis is dead.** The decode is lossless to five decimal
+places. The near-field floor is in the model, not the processor, and averaging
+does not remove it because it is not variance.
+
+**The mechanism is the normalisation asymmetry, and it is structural.**
+`tum_sonata_franka action eef_pose` statistics ship as **(50, 3)** -- fifty
+timesteps, three columns. Translation is normalised per timestep. Rotation has
+no statistics at all, because `unapply_action` says
+
+```python
+# For EEF actions with XYZ_ROT6D format, only unnormalize xyz
+# (rot6d was not normalized)
+```
+
+What 0.01 of error in the space the model actually emits is worth:
+
+| step | xyz block | rot6d block |
+|---|---|---|
+| 1 | 0.0235 mm | 0.9777 deg |
+| 50 | 0.8151 mm | 0.9785 deg |
+| growth | **34.7x** | **1.0x** |
+
+The per-timestep std shrinks a translation error by ~35x at step 1 and leaves
+it alone at step 50. Rotation gets no such protection at any step, so a uniform
+output noise floor produces a translation error that grows with the horizon and
+a rotation error that is **flat** -- which is exactly the measured shape.
+
+**And the clip is on the targets.** `gr00t.data.utils.normalize_values_meanstd`
+ends with `return np.clip(normalized, -5.0, 5.0)`. It is hardcoded: the
+processor's `clip_outliers=False` does not disable it, and
+`--no-clip` produces identical numbers, which is what the test
+`test_clip_is_unconditional` pins. On 400 val chunks, max `|z|` reaches **7.13**:
+
+- **14 of 400 chunks (3.50%)** contain a clipped step
+- up to **39.56 mm** of travel removed from the target, 5.224 mm mean over
+  clipped chunks
+
+Those chunks are taught to the model truncated and scored against the
+untruncated ground truth. It is a floor no recipe moves, it lands on the
+largest motions, and it is consistent with three separate observations already
+in this repo: `magnitude_ratio` 0.868 (systematic 13% under-travel), error
+concentrating in `approach`, and a 0.83 Spearman correlation between per-chunk
+error and true path length.
+
+**What to do about it.** Run `scripts/check_decode_roundtrip.py` before
+attributing a near-field error to the policy, and add the
+`roundtrip_oracle` row with `run_eval.py --roundtrip-oracle`. Per-step errors
+at or below that row are the decode, not the model.
+
+---
+
 ## Checklist before believing an eval number
 
 1. Does the profile's `train.yaml` declare a transform the eval path must also
@@ -95,3 +182,9 @@ of steps. Do not tune it offline.
 4. Are the two arms scored by the same code, on the same split, same seed?
 5. Are per-episode and chunk-weighted aggregates pointing the same way? When
    they disagree, a few long episodes are driving the result.
+6. Is the number you are reading larger than the decode floor? `oracle` at
+   0.000 mm does not answer this -- `roundtrip_oracle` does. A near-field error
+   below the floor is the processor, not the policy (§7).
+7. Are you selecting on a 50-step mean? Step 50 contributes ~17 mm to E8's
+   test aggregate and step 1 contributes ~0.5 mm, so that mean is ~95%
+   long-horizon extrapolation and cannot see a near-field improvement.

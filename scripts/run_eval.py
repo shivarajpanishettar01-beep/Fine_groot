@@ -29,6 +29,7 @@ from pathlib import Path
 import sys
 
 from sonata_groot import baselines as B
+from sonata_groot import embodiment as E_EMB
 from sonata_groot import evaluate as E
 from sonata_groot import runconfig as R
 from sonata_groot.dataset import PHANTOM_PRESETS, SonataDataset
@@ -87,6 +88,16 @@ def main() -> int:
                              "which is large enough to hide a real improvement. "
                              "Set it whenever you are A/B-ing anything.")
     parser.add_argument("--output-dir", default=None)
+    parser.add_argument("--roundtrip-oracle", action="store_true",
+                        help="add a `roundtrip_oracle` row: ground truth pushed "
+                             "through the real decode (apply_action -> "
+                             "unapply_action) and back. `oracle` at 0.000 mm "
+                             "proves prediction and target are ALIGNED; this "
+                             "proves the decode is LOSSLESS, which is a "
+                             "different claim and the one that bounds every "
+                             "learned row in the same table. Needs the model "
+                             "path for its statistics; off by default because "
+                             "it adds a row to published tables.")
     parser.add_argument("--no-per-episode", action="store_true",
                         help="skip the per-episode result tree (tables only)")
     parser.add_argument("--no-arrays", action="store_true",
@@ -189,6 +200,36 @@ def _run_eval(
                 action_samples=args.action_samples,
                 seed=args.seed,
                 model_unit_scale=args.model_unit_scale,
+            )
+        )
+
+    if args.roundtrip_oracle:
+        if not model_path:
+            raise SystemExit(
+                "--roundtrip-oracle needs --model: the check runs against the "
+                "checkpoint's own statistics, and another checkpoint's "
+                "statistics would measure a different decode than the one "
+                "this table is scoring."
+            )
+        import json as _json
+
+        from sonata_groot import decode_roundtrip as RT
+
+        stats_path = Path(model_path) / "statistics.json"
+        if not stats_path.exists():
+            raise SystemExit(f"no statistics.json in {model_path}")
+        tag = E_EMB.resolve_tag(embodiment_cfg.tag).value
+        all_stats = _json.loads(stats_path.read_text())
+        if tag not in all_stats:
+            raise SystemExit(f"{stats_path} has no statistics for {tag!r}")
+        predictors.append(
+            RT.RoundTripOracle(
+                RT.build_state_action_processor(
+                    all_stats[tag],
+                    E_EMB.build_modality_config(embodiment_cfg),
+                    tag,
+                ),
+                tag,
             )
         )
 

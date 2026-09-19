@@ -59,7 +59,7 @@ training_pids() {
   printf '%s\n' ${hits[@]+"${hits[@]}"}
 }
 
-echo "=== V1 preflight ==============================================="
+echo "=== preflight: $PROFILE -> $RUN ================================"
 
 # --- the environment actually exists -------------------------------------
 [ -x "$PY" ] || fail "no python at $PY -- is the '$CONDA_ENV' env installed?"
@@ -148,11 +148,37 @@ print(f"  splits     trains on {cfg.get('include_splits')}")
 sys.exit(1 if problems else 0)
 PYCHK
 
+# --- the repo's own pose conversions are lossless -------------------------
+#
+# Tier 1 only, and seconds on CPU: `from_relative_chunk` -> `relative_to`, the
+# half of the decode written in this repo. Tier 2 -- GR00T-H's real
+# apply_action/unapply_action -- needs a checkpoint's statistics.json, which
+# this run does not have until it has written one, so it runs in
+# after_training_visual.sh against the run's OWN statistics rather than
+# against a guess here.
+echo
+$PY scripts/check_decode_roundtrip.py --synthetic --chunks 32 \
+    --config-dir "configs/profiles/$PROFILE" 2>/dev/null \
+  | sed -n 's/^  worst:/  decode    tier-1 worst:/p' \
+  || echo "  decode    tier-1 check failed to run"
+
 echo "=== preflight OK ==============================================="
 [ "$MODE" = "--check" ] && { echo "--check given; not starting."; exit 0; }
 
+# The depth the profile actually trains, read from the profile rather than
+# assumed, so the log name and the gradient-check hint below cannot describe
+# a different run than the one starting. V2's log landing under V1's name is
+# the same class of mistake as V2's weights landing in V1's directory.
+UNFREEZE_N=$(PROFILE="$PROFILE" $PY - <<'PYN'
+import os, yaml
+cfg = yaml.safe_load(open(f"configs/profiles/{os.environ['PROFILE']}/train.yaml"))
+print(int((cfg.get("visual_freeze") or {})["unfreeze_last_n"]))
+PYN
+) || fail "could not read unfreeze_last_n from configs/profiles/$PROFILE/train.yaml"
+EXPECT_BLOCKS=$(python3 -c "n=$UNFREEZE_N; print(list(range(24-n,24)))")
+
 mkdir -p runs/logs
-LOG="runs/logs/V1-visual-last4-$(date +%Y%m%d-%H%M%S).log"
+LOG="runs/logs/$(basename "$RUN")-$(date +%Y%m%d-%H%M%S).log"
 
 if [ "$MODE" = "--foreground" ]; then
   echo "running in the FOREGROUND -- closing this terminal kills the run."
@@ -176,8 +202,9 @@ WATCH IT
 
 THE ONE THING TO CHECK, ~1 MINUTE IN
   grep -m1 'gradient check step 0' $LOG
-Expect four non-zero grad norms for blocks [20, 21, 22, 23]. If it says
-FAILED, stop the run -- the blocks are not adapting and it is not V1.
+Expect $UNFREEZE_N non-zero grad norms for blocks $EXPECT_BLOCKS. If it says
+FAILED, stop the run -- the blocks are not adapting and it is not the
+experiment $PROFILE describes.
   ./scripts/train_visual.sh is safe to re-run after you fix it AND move $RUN aside.
 
 WHEN IT FINISHES (~7.6 h, then ~2.8 h of scoring)

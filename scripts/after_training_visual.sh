@@ -150,11 +150,31 @@ if [ -z "$best" ]; then
 fi
 
 echo
-echo "### 3. best V1 checkpoint: $best  -- paired against E8"
+echo "### 3. best $TAG checkpoint: $best  -- paired against E8"
 $PY scripts/compare_episodes.py \
   --a "runs/eval/$TAG-checkpoint-$best-val" --a-name "$TAG" \
   --b runs/eval/tum_wrist_us-checkpoint-20000-val      --b-name E8-frozen \
   --split val --out results/${TAG}_vs_E8 2>&1 | tail -14
+
+echo
+echo "### 3a. decode round-trip on the selected checkpoint's own statistics"
+# The floor under every per-step number printed above. `oracle` at 0.000 mm in
+# those tables proves prediction and target are ALIGNED and nothing about the
+# transformation the model's output passes through; this pushes ground truth
+# through that transformation -- GR00T-H's real apply_action/unapply_action,
+# with THIS checkpoint's statistics -- and reports what comes back. CPU,
+# seconds, no weights loaded.
+#
+# It does not gate anything. A non-zero result here is not a reason to discard
+# the run: it is the number that says which part of the error is the policy's
+# and which part was never winnable. Read it before attributing a near-field
+# error to the model.
+$PY scripts/check_decode_roundtrip.py \
+  --checkpoint "$RUN/checkpoint-$best" \
+  --config-dir "$PROFILE" \
+  --split val --chunks 400 \
+  --out "$RUN/diagnostics" 2>&1 | sed -n '/TIER 2/,$p' | head -40 \
+  || echo "  decode round-trip did not run -- see $RUN/diagnostics"
 
 echo
 echo "### 3b. chunk audit on the selected checkpoint"
