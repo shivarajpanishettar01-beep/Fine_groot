@@ -16,20 +16,27 @@ Gradient check PASS -- blocks 20-23 carried gradient at every checked step and
 nothing else in the tower did, so this measures visual adaptation and not the
 frozen control run twice.
 
-**READ THIS BEFORE QUOTING THE RESULT.** The two weightings disagree in
-direction, exactly as they did for E9. Chunk-weighted favours E8 by 0.082 mm;
-the per-episode median favours V1 by 0.374 mm with **Wilcoxon p = 0.0102**
-(better on 30 of 44 episodes). A few long episodes carry the chunk-weighted
-mean. Test breaks the tie for V1 by 0.446 mm, and the direction across splits is
-the striking part -- **V1 improves val->test (9.443 -> 9.253) where E8 degrades
-(9.361 -> 9.699)**.
+**PAIRED PER-EPISODE, BOTH SPLITS FAVOUR V1:**
 
-The conclusion is deliberately narrower than that: **four blocks of visual
-adaptation did not hurt, and the frozen backbone is not obviously the right
-default.** That justifies V2 (last-8) and V3 (last-12). It is NOT a claim that
-visual adaptation helps -- the test gap is a single read of a single checkpoint
-and is smaller than E8's own val->test swing, and the selection metric
-disagreed with it.
+| split | V1 better / worse | median delta | Wilcoxon p |
+|---|---|---|---|
+| val (44 ep) | 30 / 14 | +0.374 mm | 0.0102 |
+| **test (84 ep)** | **62 / 22** | **+0.459 mm** | **8.1e-08** |
+
+On test both weightings agree: 9.253 vs 9.699 mm (-4.6%), 0.586x copy_last vs
+0.615x, in-plane 17.629 vs 18.581 and contact 11.009 vs 11.768 -- the gain is
+not one axis carrying the other. The ONLY number favouring E8 is the
+chunk-weighted val aggregate (+0.082 mm), the same long-episode weighting
+artefact E9 showed.
+
+**Conclusion: last-4 visual adaptation reduces held-out translation error by
+4.6%, p = 8.1e-08, above this project's ~0.5% run-to-run noise floor.** Two
+qualifications: single run at a single seed, so that noise floor is inherited
+rather than measured for this comparison; and **the effect was invisible to the
+chunk-weighted metric the checkpoint was selected by** -- read only that and
+this files as a null, which is exactly what the first pass of this report did.
+A fact about the aggregate, not the effect. Per-episode pairing should be the
+default view from here, not the appendix.
 
 All three pre-registered predictions scored as written: (1) held on magnitude
 (+0.082 mm, inside the +-0.5 mm band) and FAILED on "no detectable effect";

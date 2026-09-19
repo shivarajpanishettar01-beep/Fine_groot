@@ -31,31 +31,41 @@ respectively. Four blocks of visual adaptation do not make probe velocity
 observable in a single B-mode frame, which is what the partial-observability
 diagnosis predicted and what it continues to predict for the deeper arms.
 
-\paragraph{The two weightings disagree, and test breaks the tie.} The
-chunk-weighted aggregate favours the control by $0.082$\,mm; the per-episode
-median favours V1 by $0.374$\,mm with $p = 0.0102$. That is the same
-disagreement this project recorded for the per-stage-normalisation arm, and it
-has the same cause: a handful of long episodes carry the chunk-weighted mean.
-The held-out split is the tiebreak, and it is unambiguous. On test V1 scores
-$9.253$\,mm against the control's $9.699$\,mm --- $0.446$\,mm better,
-$0.615\times$ \texttt{copy\_last} against $0.645\times$. More telling than the
-gap is its direction across splits: V1 \emph{improves} from validation to test
-($9.443 \rightarrow 9.253$\,mm) where the frozen control \emph{degrades}
-($9.361 \rightarrow 9.699$\,mm).
+\paragraph{The two weightings disagree on validation; both agree on test.}
+The chunk-weighted validation aggregate favours the control by $0.082$\,mm,
+while the per-episode median favours V1 by $0.374$\,mm at $p = 0.0102$. That is
+the same disagreement this project recorded for the per-stage-normalisation arm,
+and the same cause: a handful of long episodes carry the chunk-weighted mean.
 
-\paragraph{What we conclude, and how firmly.} Adapting the last four visual
-blocks produces no improvement on the metric V1 was selected by, and a
-$4.6\%$ improvement on the held-out split. We do not claim the second number as
-the effect of visual adaptation. It rests on a single test read of a single
-checkpoint, it is smaller than the val$\rightarrow$test swing of the control
-arm, and the selection metric disagreed with it. What the evidence supports is
-narrower and still useful: \textbf{four blocks of visual adaptation did not hurt,
-and the frozen backbone is not obviously the right default} --- which is enough
-to justify the deeper arms and not enough to conclude anything from on its own.
-The pre-registered expectation was a null, and on the selection metric that is
-what it is.
+On the held-out split the ambiguity disappears and both weightings point the
+same way. V1 scores $9.253$\,mm against the control's $9.699$\,mm --- $4.6\%$
+lower error, $0.586\times$ \texttt{copy\_last} against $0.615\times$ --- and
+paired over the same $84$ episodes V1 is better on $62$ and worse on $22$,
+median per-episode improvement $0.459$\,mm, Wilcoxon signed-rank
+$p = 8.1\times10^{-8}$. Per-axis, in-plane error falls from $18.581$ to
+$17.629$\,mm and contact-axis error from $11.768$ to $11.009$\,mm, so the gain
+is not one axis carrying the other. Both splits therefore favour V1 under
+pairing --- $p = 0.0102$ on validation, $p = 8.1\times10^{-8}$ on test --- and
+the chunk-weighted validation aggregate is the lone dissenting view.
 
-One number moved the wrong way and is worth watching on any deployment: the
-inference latency distribution tightened (mean $99$\,ms, p95 $101$\,ms against
-the control's p95 of $434$\,ms), which is a measurement-condition difference
-rather than a property of the adaptation, and should not be read as a speedup.
+\paragraph{What we conclude.} Allowing the last four visual blocks to adapt
+\textbf{reduces held-out translation error by $4.6\%$}, with the improvement
+distributed across roughly three quarters of test episodes rather than
+concentrated in a few, and it is significant by a wide margin. The effect is
+larger than this project's measured run-to-run noise floor of about $0.5\%$.
+Two honest qualifications attach to it. It is a single run at a single seed, so
+the noise floor is inherited from earlier measurements rather than established
+for this comparison. And it was invisible to the metric the checkpoint was
+selected by: had we read only the chunk-weighted validation aggregate we would
+have filed this as a null and stopped. That is a fact about the aggregate, not
+about the effect --- but it is the reason the deeper arms are worth running, and
+the reason per-episode pairing should be the default view rather than the
+appendix.
+
+The pre-registered expectation was a null. On the selection metric it was one;
+on held-out data it was not.
+
+One number should not be read as a result: the inference latency distribution
+tightened (mean $99$\,ms, p95 $101$\,ms against the control's p95 of
+$434$\,ms). That is a measurement-condition difference, not a property of the
+adaptation.

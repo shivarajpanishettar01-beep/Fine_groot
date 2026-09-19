@@ -32,18 +32,26 @@ Selected `checkpoint-18000` on val (9.443 mm); runner-up `checkpoint-20000`
    still lose to `zero_delta`'s 3.593 mm (1.23× and 1.18×). Four blocks do not
    make probe velocity observable in one B-mode frame.
 
-**The two weightings disagree and test breaks the tie.** Chunk-weighted favours
-E8 by 0.082 mm; per-episode median favours V1 by 0.374 mm at p = 0.0102 — the
-same disagreement E9 showed, same cause (a few long episodes carry the mean).
-On test V1 is 0.446 mm better, and the direction across splits is the
-interesting part: **V1 improves val→test (9.443 → 9.253) where E8 degrades
-(9.361 → 9.699).**
+**Paired per-episode, both splits favour V1:**
 
-**What this supports:** four blocks of visual adaptation did not hurt, and the
-frozen backbone is not obviously the right default. Enough to justify V2
-(last-8) and V3 (last-12); **not** enough to claim visual adaptation helps. The
-test gap rests on one read of one checkpoint and is smaller than E8's own
-val→test swing. On the selection metric this is a null, as predicted.
+| split | V1 better / worse | median delta | Wilcoxon p |
+|---|---|---|---|
+| val (44 ep) | 30 / 14 | +0.374 mm | 0.0102 |
+| **test (84 ep)** | **62 / 22** | **+0.459 mm** | **8.1e-08** |
+
+On test both weightings agree: chunk-weighted 9.253 vs 9.699 (−4.6%),
+0.586× `copy_last` vs 0.615×. Per-axis in-plane 17.629 vs 18.581 and contact
+11.009 vs 11.768 — the gain is not one axis carrying the other. Only the
+**chunk-weighted val aggregate** favours E8 (+0.082 mm), and that is the same
+long-episode weighting artefact E9 showed.
+
+**Conclusion: last-4 visual adaptation reduces held-out translation error by
+4.6%, significant at p = 8.1e-08, above this project's ~0.5% run-to-run noise
+floor.** Two qualifications: single run at a single seed, so the noise floor is
+inherited rather than measured here; and the effect was **invisible to the
+chunk-weighted metric the checkpoint was selected by** — read only that and this
+files as a null. That is a fact about the aggregate, not the effect, and it is
+why per-episode pairing should be the default view.
 
 Per-phase (val): approach 23.027 vs 23.341, contact_onset 13.789 vs 12.819,
 holding 4.413 vs 4.220, sweeping 5.499 vs 5.370 — V1 wins approach only.
