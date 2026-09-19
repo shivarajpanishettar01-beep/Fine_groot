@@ -526,6 +526,14 @@ class GrootPredictor:
         # evaluation (hence the default) and differ for transfer. Evaluating an
         # HKBU-trained head (native millimetres) on the rig (native metres) with
         # the rig's own 1.0 is a silent 1000x. See the note in __call__.
+        # Metres added to the eef_pose the MODEL is shown, without touching the
+        # data or the ground truth. Set by sonata_groot.perturbation to ask the
+        # one question open-loop scoring cannot: if the arm had drifted, would
+        # the commanded chunk come back?
+        #
+        # None on every ordinary evaluation, so the scoring path is unchanged.
+        self.state_offset_m: np.ndarray | None = None
+
         self.model_unit_scale = (
             float(self.cfg.pose_unit_scale) if model_unit_scale is None
             else float(model_unit_scale)
@@ -596,6 +604,18 @@ class GrootPredictor:
             if state_factor != 1.0 and key in translational:
                 arr = arr.copy()
                 arr[..., 0:3] *= state_factor
+            # Perturbation: applied ONLY to eef_pose, and only to translation.
+            # It goes on after state_factor for the same reason state_factor
+            # exists -- the model's normaliser expects its own training unit,
+            # and the offset is specified in metres like everything else the
+            # reader hands out. pose_delta is deliberately NOT offset: it is a
+            # velocity, and a drifted arm has the same velocity, not a
+            # different one.
+            if self.state_offset_m is not None and key == "eef_pose":
+                arr = arr.copy()
+                arr[..., 0:3] += np.asarray(
+                    self.state_offset_m, dtype=np.float32
+                ) * (state_factor / float(self.cfg.pose_unit_scale))
             observation["state"] = observation.get("state", {})
             observation["state"][key] = arr[None, :]
         for key, value in step.images.items():
