@@ -533,6 +533,12 @@ class GrootPredictor:
         #
         # None on every ordinary evaluation, so the scoring path is unchanged.
         self.state_offset_m: np.ndarray | None = None
+        # Which state key the offset lands on. `eef_pose` asks "does the policy
+        # use absolute position"; `force_torque` asks "does it use contact
+        # force", which is a different and -- given that the V1 pose answer was
+        # a clean no -- more interesting question. `pose_delta` would ask about
+        # velocity, but TUM does not carry it.
+        self.state_offset_key: str = "eef_pose"
 
         self.model_unit_scale = (
             float(self.cfg.pose_unit_scale) if model_unit_scale is None
@@ -611,11 +617,15 @@ class GrootPredictor:
             # reader hands out. pose_delta is deliberately NOT offset: it is a
             # velocity, and a drifted arm has the same velocity, not a
             # different one.
-            if self.state_offset_m is not None and key == "eef_pose":
+            if self.state_offset_m is not None and key == self.state_offset_key:
                 arr = arr.copy()
-                arr[..., 0:3] += np.asarray(
-                    self.state_offset_m, dtype=np.float32
-                ) * (state_factor / float(self.cfg.pose_unit_scale))
+                off = np.asarray(self.state_offset_m, dtype=np.float32)
+                # The unit conversion applies to POSE only. force_torque is
+                # newtons and unitless to the reader, so scaling it by a pose
+                # factor would silently change the perturbation's size.
+                if key in translational:
+                    off = off * (state_factor / float(self.cfg.pose_unit_scale))
+                arr[..., 0:3] += off
             observation["state"] = observation.get("state", {})
             observation["state"][key] = arr[None, :]
         for key, value in step.images.items():

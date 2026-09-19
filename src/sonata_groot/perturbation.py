@@ -235,8 +235,22 @@ def summarise(
     results: Sequence[PerturbationResult],
     *,
     state_visible: bool | None = None,
+    state_key: str = "eef_pose",
 ) -> dict[str, Any]:
-    """Aggregate, with the interpretation attached rather than left to the reader."""
+    """Aggregate, with the interpretation attached rather than left to the reader.
+
+    `state_key` decides which framing is reported, and getting this wrong
+    inverts the conclusion. `recovery` is only meaningful when the offset is a
+    POSE offset, because the metric divides a displacement in millimetres by an
+    offset in millimetres and because the model re-anchors its output on the
+    perturbed pose. Offset a key in any other unit -- `force_torque` is newtons
+    -- and the output does not re-anchor at all, so the residual is near zero
+    and `recovery` reads ~1.000 whether or not the policy responded. Measured:
+    a 3 N force offset gave recovery 1.000 and a commanded change of 0.042 mm.
+    For those keys the honest number is the SENSITIVITY: how far the commanded
+    path moves, in mm, per unit of offset, with no normalisation pretending the
+    units match.
+    """
     assert results, "nothing to summarise"
     rec1 = np.array([r.recovery[0] for r in results])
     recm = np.array([float(r.recovery.mean()) for r in results])
@@ -272,6 +286,37 @@ def summarise(
         "recovery_step1_by_phase": by_phase,
         "zero_response_is_expected": bool(state_visible is False),
     }
+
+    # Sensitivity: the residual itself, which is unit-honest for any key.
+    res1 = np.array([r.residual_mm[0] for r in results])
+    resf = np.array([float(r.residual_mm.mean()) for r in results])
+    offs = np.array([float(np.linalg.norm(r.offset_mm)) for r in results])
+    out["state_key"] = state_key
+    out["sensitivity_mm_step1"] = stats(res1)
+    out["sensitivity_mm_mean_over_horizon"] = stats(resf)
+    out["offset_norm"] = float(np.median(offs))
+
+    pose_like = state_key in ("eef_pose", "pose_delta")
+    out["metric"] = "recovery" if pose_like else "sensitivity"
+    if not pose_like:
+        # For a non-pose key, recovery is arithmetically near 1 by construction
+        # and must not be reported as a result.
+        out.pop("recovery_step1", None)
+        out.pop("recovery_mean_over_horizon", None)
+        out.pop("recovery_final_step", None)
+        out.pop("recovery_step1_by_offset_axis", None)
+        out.pop("recovery_step1_by_phase", None)
+        s = out["sensitivity_mm_step1"]["median"]
+        out["reading"] = (
+            f"offset on {state_key!r} ({out['offset_norm']:.3g} units) moves the "
+            f"commanded first step by {s:.4f} mm (median). RECOVERY IS NOT "
+            f"REPORTED for a non-pose key: the metric divides millimetres by "
+            f"the offset's own units and the output does not re-anchor, so it "
+            f"reads ~1.0 regardless. Compare this figure against the "
+            f"eef_pose run, where the commanded path did not move at all."
+        )
+        out["zero_response_is_expected"] = bool(state_visible is False)
+        return out
 
     med = out["recovery_step1"]["median"]
     if state_visible is False:

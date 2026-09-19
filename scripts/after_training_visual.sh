@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # V1 (last-4 visual-block adaptation) post-training: score, compare, prune.
 #
-#   ./scripts/after_training_v1.sh           score + compare, print the prune plan
-#   ./scripts/after_training_v1.sh --apply   the same, then delete all but the top 2
+#   ./scripts/after_training_visual.sh                      V1, dry-run prune
+#   ./scripts/after_training_visual.sh --apply               V1, prune for real
+#   ./scripts/after_training_visual.sh v2_visual_last8 runs/V2-visual-last8 --apply
 #
 # Waits for the training process to exit first, so it can be started at any
 # time -- including before the run, in another terminal.
@@ -25,10 +26,18 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/anaconda3/envs/sonata-groot/bin:$PATH"
 PY="$HOME/anaconda3/envs/sonata-groot/bin/python"
 
-RUN=runs/V1-visual-last4
-PROFILE=configs/profiles/v1_visual_last4
+PROFILE_NAME="${1:-v1_visual_last4}"
+RUN="${2:-runs/V1-visual-last4}"
 APPLY=""
-[ "${1:-}" = "--apply" ] && APPLY="--apply"
+case "$PROFILE_NAME" in
+  --apply) APPLY="--apply"; PROFILE_NAME=v1_visual_last4; RUN=runs/V1-visual-last4 ;;
+esac
+[ "${3:-}" = "--apply" ] && APPLY="--apply"
+PROFILE="configs/profiles/$PROFILE_NAME"
+TAG="$PROFILE_NAME"
+RESULTS="results/$(basename "$RUN")"
+[ -d "$PROFILE" ] || { echo "no profile $PROFILE"; exit 2; }
+echo "### profile=$PROFILE_NAME  run=$RUN  results=$RESULTS  ${APPLY:-(dry run)}"
 
 # Real training processes only. A bare `pgrep -f groot_entrypoint.py train`
 # also matches the shell that launched this, a grep of the log, or an editor
@@ -81,23 +90,24 @@ echo "### 1. scoring checkpoints on val"
 for c in "$RUN"/checkpoint-*; do
   [ -d "$c" ] || continue
   ck=$(basename "$c" | sed 's/checkpoint-//')
-  out="runs/eval/v1_visual_last4-checkpoint-$ck-val"
+  out="runs/eval/$TAG-checkpoint-$ck-val"
   compgen -G "$out/*/val.json" > /dev/null && { echo "  SKIP $ck (already scored)"; continue; }
   echo "--- scoring checkpoint-$ck"
   $PY scripts/run_eval.py --config-dir "$PROFILE" \
-    --model "$c" --model-name "v1_last4_ckpt$ck" \
+    --model "$c" --model-name "${TAG}_ckpt$ck" \
     --splits val --seed 0 --output-dir "$out" 2>&1 | tail -4 || echo "  FAILED $ck"
 done
 
 echo
 echo "### 2. val scores"
-$PY - <<'PY'
-import glob, json
+TAG="$TAG" $PY - <<'PY'
+import glob, json, os
+MODELTAG = os.environ["TAG"]
 rows = []
-for f in glob.glob("runs/eval/v1_visual_last4-checkpoint-*-val/*/val.json"):
+for f in glob.glob("runs/eval/" + MODELTAG + "-checkpoint-*-val/*/val.json"):
     try:
         methods = json.load(open(f))["methods"]
-        k = [x for x in methods if "v1_last4" in x]
+        k = [x for x in methods if MODELTAG in x]
         if not k:
             continue
         step = int(f.split("checkpoint-")[1].split("-val")[0])
@@ -115,13 +125,14 @@ PY
 # ---------------------------------------------------------------------------
 # 3. V1 vs E8, paired over the same episodes. The actual result.
 # ---------------------------------------------------------------------------
-best=$($PY - <<'PY'
-import glob, json
+best=$(TAG="$TAG" $PY - <<'PY'
+import glob, json, os
+MODELTAG = os.environ["TAG"]
 best, bv = None, float("inf")
-for f in glob.glob("runs/eval/v1_visual_last4-checkpoint-*-val/*/val.json"):
+for f in glob.glob("runs/eval/" + MODELTAG + "-checkpoint-*-val/*/val.json"):
     try:
         methods = json.load(open(f))["methods"]
-        k = [x for x in methods if "v1_last4" in x]
+        k = [x for x in methods if MODELTAG in x]
         if not k:
             continue
         v = methods[k[0]]["overall"]["trans_mae_mm"]
@@ -141,13 +152,13 @@ fi
 echo
 echo "### 3. best V1 checkpoint: $best  -- paired against E8"
 $PY scripts/compare_episodes.py \
-  --a "runs/eval/v1_visual_last4-checkpoint-$best-val" --a-name V1-last4 \
+  --a "runs/eval/$TAG-checkpoint-$best-val" --a-name "$TAG" \
   --b runs/eval/tum_wrist_us-checkpoint-20000-val      --b-name E8-frozen \
-  --split val --out results/V1_vs_E8 2>&1 | tail -14
+  --split val --out results/${TAG}_vs_E8 2>&1 | tail -14
 
 echo
 echo "### 3b. chunk audit on the selected checkpoint"
-$PY scripts/audit_chunks.py --run "runs/eval/v1_visual_last4-checkpoint-$best-val" \
+$PY scripts/audit_chunks.py --run "runs/eval/$TAG-checkpoint-$best-val" \
   --split val 2>&1 | tail -8
 
 # ---------------------------------------------------------------------------
@@ -157,8 +168,8 @@ $PY scripts/audit_chunks.py --run "runs/eval/v1_visual_last4-checkpoint-$best-va
 # existed and what they scored. "We kept the best" is not a result without the
 # nine numbers it beat.
 echo
-echo "### 3c. archiving all checkpoint results -> results/V1-visual-last4/"
-$PY scripts/v1_collect_results.py --run "$RUN" 2>&1 | tail -5
+echo "### 3c. archiving all checkpoint results -> $RESULTS/"
+$PY scripts/v1_collect_results.py --run "$RUN" --pattern "$TAG-checkpoint-*-val" --out "$RESULTS" 2>&1 | tail -5
 
 # ---------------------------------------------------------------------------
 # 3d. TEST -- read ONCE, on the val-selected checkpoint only.
@@ -166,28 +177,28 @@ $PY scripts/v1_collect_results.py --run "$RUN" 2>&1 | tail -5
 # Selection is complete by this point and happened entirely on val. Scoring the
 # ONE selected checkpoint on test is reporting, not selection; scoring several
 # would turn test back into a selection set, which is what spends it.
-TESTDIR="runs/eval/v1_visual_last4-checkpoint-$best-TEST"
+TESTDIR="runs/eval/$TAG-checkpoint-$best-TEST"
 echo
 echo "### 3d. test split, once, on checkpoint-$best"
 if compgen -G "$TESTDIR/*/test.json" > /dev/null; then
   echo "  SKIP (already scored -- test is read once and only once)"
 else
   $PY scripts/run_eval.py --config-dir "$PROFILE" \
-    --model "$RUN/checkpoint-$best" --model-name "v1_last4_ckpt$best" \
+    --model "$RUN/checkpoint-$best" --model-name "${TAG}_ckpt$best" \
     --splits test --seed 0 --output-dir "$TESTDIR" 2>&1 | tail -12 \
     || echo "  TEST FAILED -- val results are already archived, nothing is lost"
 fi
 
 echo
 echo "### 3e. re-archiving with the test result"
-$PY scripts/v1_collect_results.py --run "$RUN" --test-eval "$TESTDIR" 2>&1 | tail -4
+$PY scripts/v1_collect_results.py --run "$RUN" --pattern "$TAG-checkpoint-*-val" --out "$RESULTS" --test-eval "$TESTDIR" 2>&1 | tail -4
 
 # ---------------------------------------------------------------------------
 # 4. Keep the top two by val; delete the rest.
 # ---------------------------------------------------------------------------
 echo
-if [ ! -f results/V1-visual-last4/RESULTS.md ]; then
-  echo "REFUSING TO PRUNE: results/V1-visual-last4/RESULTS.md does not exist."
+if [ ! -f $RESULTS/RESULTS.md ]; then
+  echo "REFUSING TO PRUNE: $RESULTS/RESULTS.md does not exist."
   echo "Deleting eight checkpoints with no archive of what they scored turns a"
   echo "10-point curve into one number and no way to check it."
   exit 1
@@ -207,7 +218,7 @@ echo "### 4. pruning to the top 2 by val ${APPLY:-(dry run -- pass --apply to de
 # The archive already has every step's score, exactly as scored. Use it.
 SCORES=$($PY - <<'PYS'
 import json
-rows = json.load(open("results/V1-visual-last4/checkpoints_val.json"))
+rows = json.load(open("$RESULTS/checkpoints_val.json"))
 print(json.dumps({str(r["step"]): r["trans_mae_mm"] for r in rows}))
 PYS
 )

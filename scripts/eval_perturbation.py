@@ -47,6 +47,10 @@ def main() -> int:
     ap.add_argument("--max-samples", type=int, default=120)
     ap.add_argument("--offset-mm", type=float, default=5.0,
                     help="magnitude of the +/- offset on each axis")
+    ap.add_argument("--state-key", default="eef_pose",
+                    help="which state key to offset. eef_pose (metres) asks "
+                         "whether the policy uses absolute position; "
+                         "force_torque (newtons) whether it uses contact force.")
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=None)
@@ -65,10 +69,16 @@ def main() -> int:
     print(f"state_dropout_prob = {embodiment_cfg.state_dropout_prob} -> "
           f"state {'VISIBLE' if state_visible else 'MASKED (recovery must be ~0)'}")
 
+    print(f"perturbing state key: {args.state_key}")
     predictor = E.GrootPredictor(
         dataset, args.model, embodiment_cfg,
         device=args.device, name=args.model_name, seed=args.seed,
     )
+    keys = list(predictor.modality_configs["state"].modality_keys)
+    assert args.state_key in keys, (
+        f"{args.state_key!r} is not a state key of this checkpoint; it has {keys}"
+    )
+    predictor.state_offset_key = args.state_key
 
     samples = []
     for s in dataset.iter_samples(args.split, stride=args.stride,
@@ -86,23 +96,29 @@ def main() -> int:
 
     results = P.evaluate_samples(predictor, samples, offsets_mm=offsets,
                                  progress=progress)
-    summary = P.summarise(results, state_visible=state_visible)
+    summary = P.summarise(results, state_visible=state_visible,
+                          state_key=args.state_key)
     summary["model"] = args.model
     summary["split"] = args.split
     summary["offset_mm_magnitude"] = m
+    summary["state_key"] = args.state_key
 
-    print("\n=== recovery (1 = offset fully cancelled, 0 = ignored) ===")
-    for k in ("recovery_step1", "recovery_mean_over_horizon", "recovery_final_step",
-              "direction_cosine"):
-        s = summary[k]
-        print(f"  {k:28s} median {s['median']:+.3f}  mean {s['mean']:+.3f}  "
-              f"p10 {s['p10']:+.3f}  p90 {s['p90']:+.3f}")
-    print("\n  by offset axis (first step):")
-    for ax, s in summary["recovery_step1_by_offset_axis"].items():
-        print(f"    {ax:10s} median {s['median']:+.3f}")
-    print("\n  by phase (first step):")
-    for ph, s in summary["recovery_step1_by_phase"].items():
-        print(f"    {ph:14s} n={s['n']:<5d} median {s['median']:+.3f}")
+    print(f"\n=== metric: {summary['metric']} ===")
+    keys = [k for k in ("recovery_step1", "recovery_mean_over_horizon",
+                        "recovery_final_step", "sensitivity_mm_step1",
+                        "sensitivity_mm_mean_over_horizon", "direction_cosine")
+            if k in summary]
+    for k in keys:
+        st = summary[k]
+        print(f"  {k:34s} median {st['median']:+.4f}  mean {st['mean']:+.4f}  "
+              f"p10 {st['p10']:+.4f}  p90 {st['p90']:+.4f}")
+    if "recovery_step1_by_offset_axis" in summary:
+        print("\n  by offset axis (first step):")
+        for ax, st in summary["recovery_step1_by_offset_axis"].items():
+            print(f"    {ax:10s} median {st['median']:+.3f}")
+        print("\n  by phase (first step):")
+        for ph, st in summary["recovery_step1_by_phase"].items():
+            print(f"    {ph:14s} n={st['n']:<5d} median {st['median']:+.3f}")
     print(f"\n  READING: {summary['reading']}")
 
     if args.out:

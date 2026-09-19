@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# Launch the V1 run (last-4 visual-block adaptation). ~7.6 h, single GPU.
+# Launch a visual-adaptation-depth run. ~7.6 h at last-4, single GPU.
 #
-#   ./scripts/train_v1.sh              detach and return the terminal (default)
-#   ./scripts/train_v1.sh --foreground stay attached and watch it
-#   ./scripts/train_v1.sh --check      run the preflight checks and stop
+#   ./scripts/train_visual.sh                              V1 (last-4), detached
+#   ./scripts/train_visual.sh v2_visual_last8 runs/V2-visual-last8
+#   ./scripts/train_visual.sh <profile> <run> --check       preflight only
+#   ./scripts/train_visual.sh <profile> <run> --foreground  stay attached
+#
+# The profile's own `visual_freeze.unfreeze_last_n` is what gets checked, so
+# this script does not need to know which arm it is launching. What it will not
+# do is let a profile and an output directory disagree about that -- V2's
+# weights landing in V1's directory is unrecoverable confusion.
 #
 # Detached by default because the run is longer than a working day and a closed
 # terminal must not kill it: training is started with setsid + nohup, so it is
@@ -20,10 +26,12 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 REPO="$PWD"
 
-PROFILE=v1_visual_last4
-RUN=runs/V1-visual-last4
+PROFILE="${1:-v1_visual_last4}"
+RUN="${2:-runs/V1-visual-last4}"
 NEED_GB=231               # 10 x 22 GB checkpoints + the 11 GB run-root copy
-MODE="${1:-}"
+MODE="${3:-}"
+# Allow the flag in first position for the bare-V1 form.
+case "$PROFILE" in --*) MODE="$PROFILE"; PROFILE=v1_visual_last4; RUN=runs/V1-visual-last4 ;; esac
 
 export SONATA_ROOT="${SONATA_ROOT:-/home/user/workspace/shiv/fine_Gr00t/data/openh}"
 export GROOT_H_ROOT="${GROOT_H_ROOT:-$REPO/GR00T-H}"
@@ -57,7 +65,7 @@ echo "=== V1 preflight ==============================================="
 [ -x "$PY" ] || fail "no python at $PY -- is the '$CONDA_ENV' env installed?"
 [ -d "$SONATA_ROOT" ] || fail "SONATA_ROOT does not exist: $SONATA_ROOT"
 [ -d "$GROOT_H_ROOT/gr00t" ] || fail "GROOT_H_ROOT has no gr00t/: $GROOT_H_ROOT"
-[ -d "configs/profiles/$PROFILE" ] || fail "no profile configs/profiles/$PROFILE"
+[ -d "configs/profiles/$PROFILE" ] || { echo "no profile configs/profiles/$PROFILE"; ls configs/profiles; exit 1; }
 echo "  env        $CONDA_ENV  ($($PY -c 'import torch;print("torch",torch.__version__)'))"
 echo "  dataset    $SONATA_ROOT"
 echo "  GR00T-H    $GROOT_H_ROOT"
@@ -77,6 +85,7 @@ if [ -e "$RUN" ]; then
   cannot be attributed to either config. Move it aside or pick a new output dir:
       mv $RUN ${RUN}-$(date +%Y%m%d-%H%M%S)"
 fi
+echo "  profile    $PROFILE"
 echo "  output     $RUN (free)"
 
 # --- disk ----------------------------------------------------------------
@@ -100,27 +109,37 @@ fi
 echo "  GPU        ${GPU_USED} MiB used of ${GPU_TOT} MiB"
 
 # --- the config is the experiment we think it is -------------------------
-$PY - <<'PYCHK' || fail "profile check failed"
-import sys, yaml
-cfg = yaml.safe_load(open("configs/profiles/v1_visual_last4/train.yaml"))
+PROFILE="$PROFILE" RUN="$RUN" $PY - <<'PYCHK' || fail "profile check failed"
+import os, sys, yaml
+prof, run = os.environ["PROFILE"], os.environ["RUN"]
+cfg = yaml.safe_load(open(f"configs/profiles/{prof}/train.yaml"))
 vf = cfg.get("visual_freeze") or {}
+n = vf.get("unfreeze_last_n")
 problems = []
 if not cfg.get("tune_visual"):
     problems.append("tune_visual is false -- the tower would be fully frozen")
 if not vf.get("enabled"):
     problems.append("visual_freeze is not enabled -- this would be a FULL "
-                    "316 M-parameter backbone unfreeze, not V1")
-if vf.get("unfreeze_last_n") != 4:
-    problems.append(f"unfreeze_last_n is {vf.get('unfreeze_last_n')}, not 4 -- "
-                    f"that is V2/V3, and it needs its own run directory")
-if "test" in (cfg.get("include_splits") or []):
-    problems.append("include_splits contains test")
-if "val" in (cfg.get("include_splits") or []):
-    problems.append("include_splits contains val")
-for p in problems:
-    print(f"  !! {p}")
-print(f"  variable   last {vf.get('unfreeze_last_n')} of "
-      f"{vf.get('expect_blocks')} vision blocks, lr_scale {vf.get('lr_scale')}")
+                    "407 M-parameter backbone unfreeze")
+if not isinstance(n, int) or n < 1:
+    problems.append(f"visual_freeze.unfreeze_last_n is {n!r}, not a positive int")
+# The run directory must name the same depth as the config. V2 weights landing
+# in V1's directory is unrecoverable confusion, and it is one typo away.
+import re
+m = re.search(r"last(\d+)", run)
+if m and n is not None and int(m.group(1)) != n:
+    problems.append(f"output dir says last-{m.group(1)} but the profile trains "
+                    f"last-{n}. One of them is wrong.")
+if cfg.get("output_dir") and cfg["output_dir"] != run:
+    problems.append(f"profile output_dir is {cfg['output_dir']!r} but this run "
+                    f"targets {run!r}; pass the matching directory")
+for split in ("val", "test"):
+    if split in (cfg.get("include_splits") or []):
+        problems.append(f"include_splits contains {split}")
+for pr in problems:
+    print(f"  !! {pr}")
+print(f"  variable   last {n} of {vf.get('expect_blocks')} vision blocks, "
+      f"lr_scale {vf.get('lr_scale')}")
 print(f"  schedule   {cfg['max_steps']} steps, batch "
       f"{cfg['global_batch_size']} x {cfg['gradient_accumulation_steps']} "
       f"= {cfg['global_batch_size'] * cfg['gradient_accumulation_steps']}, "
@@ -159,10 +178,10 @@ THE ONE THING TO CHECK, ~1 MINUTE IN
   grep -m1 'gradient check step 0' $LOG
 Expect four non-zero grad norms for blocks [20, 21, 22, 23]. If it says
 FAILED, stop the run -- the blocks are not adapting and it is not V1.
-  ./scripts/train_v1.sh is safe to re-run after you fix it AND move $RUN aside.
+  ./scripts/train_visual.sh is safe to re-run after you fix it AND move $RUN aside.
 
 WHEN IT FINISHES (~7.6 h, then ~2.8 h of scoring)
-  ./scripts/after_training_v1.sh --apply
+  ./scripts/after_training_visual.sh "$PROFILE" "$RUN" --apply
 scores all ten checkpoints on val, compares against E8, and prunes to the
 top two. Start it now in another terminal if you like -- it waits.
 EOF

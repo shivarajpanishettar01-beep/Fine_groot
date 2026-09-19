@@ -1,3 +1,101 @@
+## 0. State as of 2026-09-19 (evening)
+
+**V1 is done and is a real 4.6% held-out gain (see below). Three follow-ups are
+now PREPARED AND NOT LAUNCHED, and two ran to completion on CPU.**
+
+### Ready to launch, one command each
+
+```bash
+export SONATA_ROOT=/home/user/workspace/shiv/fine_Gr00t/data/openh
+./scripts/train_visual.sh v2_visual_last8       runs/V2-visual-last8         # V2
+./scripts/train_visual.sh v1_visual_last4_seed43 runs/V1-visual-last4-seed43 # noise floor
+```
+
+`train_v1.sh` and `after_training_v1.sh` are now `train_visual.sh` and
+`after_training_visual.sh`, taking `<profile> <run>` with the V1 pair as the
+default, so V2 needs no new scripts. The preflight reads
+`visual_freeze.unfreeze_last_n` from the profile instead of hard-coding 4, and
+**refuses when the profile and the output directory disagree about depth** --
+V2's weights landing in V1's directory is one typo away and unrecoverable.
+
+**Judge V2 on VALIDATION, per-episode, paired.** Test is spent (read once for
+E8/E7, once for V1). And val's chunk-weighted aggregate is the exact lens that
+hid V1's effect -- it favoured E8 by 0.082 mm while the paired per-episode test
+favoured V1 at p = 0.0102. Use `scripts/compare_episodes.py`; read the
+chunk-weighted number last and least.
+
+### Completed: image-only contact detection, and it transfers
+
+`sonata_groot.contact_detect` + `scripts/eval_contact_detect.py`. Force LABELS,
+image PREDICTS; force never appears at inference.
+
+| domain | n | best feature | AUC (oriented) | ep-relative | TPR / FPR |
+|---|---|---|---|---|---|
+| TUM val | 299 frames, 8 ep | `mean_confidence` | 0.866 | **0.965** | 0.905 / 0.036 |
+| **rig_force_18hz_v2** | 369 frames, 2 ep | `mean_confidence` | **1.000** | 0.992 | 1.000 / 0.000 |
+
+**It transfers, and the polarity is the same in both domains.** That was the
+open question and it is answered: `lower mean_confidence means contact` on TUM
+and on the rig.
+
+**THE POLARITY IS BACKWARDS FROM `confidence.py`'s OWN DOCSTRING.** It says
+coupling collapses when uncoupled; measured, `mean_confidence` and `near_field`
+are HIGHER in air. Mechanism: the attenuation model decays confidence with
+signal absorbed above it, and an in-air frame is nearly empty, so nothing is
+absorbed and confidence stays high. Reading TUM's AUC of 0.134 as a failure
+would have discarded an 0.866 detector. `roc()` now MEASURES orientation
+instead of assuming it, and sweeps the cut in the direction the data has -- the
+first version maximised Youden's J at a degenerate TPR=FPR=1.0 endpoint.
+
+Also: `coupling_score` on a full TUM frame saturates at median 0.9989 in air as
+well as in contact, because the frame is never dark. The documented "non-black
+pixels" mask does not help -- the offender is permanently BRIGHT (ruler,
+overlay), not black. `contact_detect.variance_sector_mask` keeps pixels whose
+TEMPORAL std exceeds the median; that took `near_field` from 0.377 to 0.795.
+
+### Completed: perturbation recovery, and what it found
+
+`sonata_groot.perturbation` + `scripts/eval_perturbation.py`. Show the policy
+the real observation but a perturbed state, and measure whether the commanded
+path responds.
+
+| perturbed | magnitude | commanded response |
+|---|---|---|
+| `eef_pose` | 5 mm, and 50 mm | **0.000 mm** -- bit-identical relative chunk |
+| `force_torque` | 3 N | 0.001 mm first step, 0.043 mm over the horizon |
+
+**Absolute position: the policy ignores it completely.** Verified not to be a
+harness bug -- the `eef_pose` array reaching `get_action` differs by exactly
+0.050000 while the model's delta does not move at all. **Force: a small but
+non-zero response.** So the policy does read the wrench and does not read where
+it is.
+
+Caveat that must travel with the pose result: the offset says where the policy
+IS, never where it SHOULD BE, so a relative-action policy can only respond by
+inferring that a base-frame position is improbable given the image. Near-zero
+may be correct for the architecture rather than a training failure. What it
+does establish: **drift is not self-correcting.** The executor's replanning
+rate has to absorb it; nothing in the policy will, which makes the replanning
+table below load-bearing rather than informational.
+
+**A trap in this metric, now guarded.** `recovery` divides millimetres by the
+offset's own units and assumes the output re-anchors on the perturbed value.
+Both hold for a pose offset and NEITHER holds for force, so a 3 N offset
+reported `recovery 1.000` -- which looks like perfect correction and is an
+artefact. `summarise(state_key=...)` now reports `sensitivity` in mm for
+non-pose keys and refuses to print recovery at all.
+
+### Still the binding constraint, and unchanged by any of the above
+
+**Mount a wrist camera on the UR7e.** E8 and V1 both require `wrist_camera`;
+the rig records `us_image`, `tcp_pose`, `tcp_wrench` and no camera. The best
+model this project has cannot run on its own target hardware, and no amount of
+training changes that.
+
+575 tests. Disk 387 GB free.
+
+---
+
 ## 0. State as of 2026-09-19
 
 **V1 (last-4 visual-block adaptation) is COMPLETE. It is a null on the metric it
@@ -114,7 +212,7 @@ no CUDA context, and has always reported 0.0 GiB for a torchrun job.
 V2 (last 8) and V3 (last 12) are `unfreeze_last_n` in a new profile and a new
 run directory. Do NOT widen V1 in response to its own result.
 
-**After the run: `./scripts/after_training_v1.sh --apply`.** It waits for
+**After the run: `./scripts/after_training_visual.sh --apply`.** It waits for
 training to exit, REFUSES to read a single score unless
 `diagnostics/gradient_check.json` passes, scores all ten checkpoints on val,
 pairs the best against E8, then prunes to the **top two by validation** and

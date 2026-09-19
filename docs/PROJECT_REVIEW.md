@@ -594,7 +594,7 @@ in `tests/test_visual_freeze.py`.
 necessary and neither is sufficient.** Only a non-zero gradient shows the graph
 reaches a parameter. Any scheme that unfreezes a middle slice of a
 checkpointed network has this failure mode. Every run now writes
-`diagnostics/gradient_check.json`, and `after_training_v1.sh` refuses to read a
+`diagnostics/gradient_check.json`, and `after_training_visual.sh` refuses to read a
 single score until it passes.
 
 ### Protocol

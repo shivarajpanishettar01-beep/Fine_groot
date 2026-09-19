@@ -289,10 +289,10 @@ needed.
 
 ```bash
 cd /home/user/workspace/shiv/fine_Gr00t/sonata-groot
-./scripts/train_v1.sh
+./scripts/train_visual.sh
 ```
 
-`train_v1.sh` sets `SONATA_ROOT` and `GROOT_H_ROOT`, runs the preflight, and
+`train_visual.sh` sets `SONATA_ROOT` and `GROOT_H_ROOT`, runs the preflight, and
 starts training **detached** via `setsid nohup` — the run is longer than a
 working day and a closed terminal must not kill it. `--foreground` stays
 attached; `--check` runs the preflight and stops.
@@ -357,8 +357,8 @@ One command does the whole chain. It waits for training to exit, so start it
 whenever you like — including before the run, in another terminal:
 
 ```bash
-./scripts/after_training_v1.sh            # score + compare, print the prune plan
-./scripts/after_training_v1.sh --apply    # the same, then delete all but the top 2
+./scripts/after_training_visual.sh            # score + compare, print the prune plan
+./scripts/after_training_visual.sh --apply    # the same, then delete all but the top 2
 ```
 
 In order it: (0) **refuses to go further unless `gradient_check.json` passes** —
