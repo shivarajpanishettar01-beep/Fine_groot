@@ -33,6 +33,8 @@ case "$PROFILE_NAME" in
   --apply) APPLY="--apply"; PROFILE_NAME=v1_visual_last4; RUN=runs/V1-visual-last4 ;;
 esac
 [ "${3:-}" = "--apply" ] && APPLY="--apply"
+fail() { echo "REFUSING TO CONTINUE: $*" >&2; exit 1; }
+
 PROFILE="configs/profiles/$PROFILE_NAME"
 TAG="$PROFILE_NAME"
 RESULTS="results/$(basename "$RUN")"
@@ -181,6 +183,31 @@ echo "### 3b. chunk audit on the selected checkpoint"
 $PY scripts/audit_chunks.py --run "runs/eval/$TAG-checkpoint-$best-val" \
   --split val 2>&1 | tail -8
 
+echo
+echo "### 3b2. ground truth, per episode: actions and poses (val)"
+# The chunk-weighted aggregate has concealed the deciding fact twice on this
+# project. These two views are the ones that did not:
+#
+#   ACTIONS -- episode_report.py reads <eval>/<model>/val/episodes.csv and
+#   reports the DISTRIBUTION: win rate against zero_delta (the equal-footing
+#   bar), median and IQR rather than a tail-dragged mean, and the worst episode
+#   BY NAME so it can be watched rather than averaged away.
+#
+#   POSES -- check_ground_truth_episodes.py composes the 3D path from those
+#   same chunks and scores it against the recorded path, with endpoint error
+#   split into the in-plane and contact axes, per episode and per phase, and
+#   the chunk-weighted and episode-weighted aggregates printed side by side.
+#   That is pose space; the chunk tables above are action space. run_eval does
+#   NOT write this -- only one trajectory_3d file existed on disk before now,
+#   produced by hand for E8.
+$PY scripts/episode_report.py --eval "runs/eval/$TAG-checkpoint-$best-val" \
+  --split val --json-out "$RESULTS/episodes_val.json" 2>&1 | tail -25 \
+  || echo "  episode report failed -- aggregates above are unaffected"
+
+$PY scripts/check_ground_truth_episodes.py \
+  --eval "runs/eval/$TAG-checkpoint-$best-val" --split val --out "$RESULTS" \
+  2>&1 | tail -32 || echo "  pose-space check failed -- action-space tables above stand"
+
 # ---------------------------------------------------------------------------
 # 3c. ARCHIVE EVERYTHING, before a single checkpoint is deleted.
 # ---------------------------------------------------------------------------
@@ -210,6 +237,16 @@ else
 fi
 
 echo
+echo "### 3d2. ground truth, per episode: actions and poses (test)"
+$PY scripts/episode_report.py --eval "$TESTDIR" \
+  --split test --json-out "$RESULTS/episodes_test.json" 2>&1 | tail -25 \
+  || echo "  episode report failed -- aggregates above are unaffected"
+
+$PY scripts/check_ground_truth_episodes.py \
+  --eval "$TESTDIR" --split test --out "$RESULTS" \
+  2>&1 | tail -32 || echo "  pose-space check failed -- action-space tables above stand"
+
+echo
 echo "### 3e. re-archiving with the test result"
 $PY scripts/v1_collect_results.py --run "$RUN" --pattern "$TAG-checkpoint-*-val" --out "$RESULTS" --test-eval "$TESTDIR" 2>&1 | tail -4
 
@@ -236,12 +273,23 @@ echo "### 4. pruning to the top 2 by val ${APPLY:-(dry run -- pass --apply to de
 #      then correctly KEEPS every checkpoint rather than guessing -- so the
 #      prune silently does nothing at all.
 # The archive already has every step's score, exactly as scored. Use it.
-SCORES=$($PY - <<'PYS'
-import json
-rows = json.load(open("$RESULTS/checkpoints_val.json"))
+# RESULTS travels through the ENVIRONMENT, not through the heredoc. The
+# heredoc stays quoted so that nothing in this python -- or in the JSON it
+# prints -- is expanded by the shell; with it unquoted a `$` or a backtick in a
+# checkpoint name would be executed. An earlier version had a quoted heredoc
+# AND "$RESULTS" inside it, which the shell therefore did NOT expand: the
+# script died with FileNotFoundError on the literal path '$RESULTS/...', left
+# SCORES empty, and the prune did nothing. That is why V1 had to be pruned by
+# hand. Pinned by a --check run before launch.
+SCORES=$(RESULTS="$RESULTS" $PY - <<'PYS'
+import json, os
+rows = json.load(open(os.environ["RESULTS"] + "/checkpoints_val.json"))
 print(json.dumps({str(r["step"]): r["trans_mae_mm"] for r in rows}))
 PYS
-)
+) || fail "could not read $RESULTS/checkpoints_val.json -- refusing to prune
+  without the scores that justify it"
+[ -n "$SCORES" ] || fail "empty score map from $RESULTS/checkpoints_val.json --
+  refusing to prune without the scores that justify it"
 $PY scripts/prune_checkpoints.py --run "$RUN" \
   --scores-json "$SCORES" \
   --keep-best 2 --keep-last 0 $APPLY --strip-optimizer 2>&1 | tail -30
