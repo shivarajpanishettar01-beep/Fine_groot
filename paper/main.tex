@@ -793,36 +793,136 @@ well-behaved optimisation curve is not evidence about the task.
 
 \chapter{Discussion}
 
-\section{The first-step deficit is sampling noise, not missing state}
+\section{The first-step deficit, and what it is not}
 \label{sec:step1}
 
-At the first step of the chunk the policy records $3.277$~mm against
-\texttt{zero\_delta}'s $2.774$~mm: it is \emph{worse than predicting no motion},
-at exactly the step a real controller would execute. This is uncomfortable, and
-it was previously suspected to be a consequence of removing proprioception.
+At the first step of the chunk the vision-only policy records $3.277$~mm
+against \texttt{zero\_delta}'s $2.774$~mm: it is \emph{worse than predicting no
+motion}, at exactly the step a real controller would execute. This is
+uncomfortable, and it was previously suspected to be a consequence of removing
+proprioception.
 
 The control rules that out. The state-enabled arm records $3.281$~mm --- the
 same value to three decimals. Removing proprioception moves this quantity by
 $0.004$~mm, so proprioception was never what produced it.
 
-The mechanism we propose instead is that true first-step displacement is smaller
-than one unit of the diffusion sampler's residual noise. At 20~Hz the probe
-moves roughly a millimetre between frames, which is the same order as the
-stochastic component of a single denoising draw; the signal is simply beneath
-the noise. This is testable, and averaging multiple draws confirms it: error
-falls as $\sqrt{K}$ (Figure~\ref{fig:ksweep}), approximately $2\%$ per doubling.
-A $\sqrt{K}$ improvement is the signature of averaging down noise, not of
-correcting a bias.
+\subsection{Two explanations were proposed, and neither survives measurement}
+
+The first was diffusion sampling noise: true first-step displacement is smaller
+than one unit of the sampler's residual noise, so the signal sits beneath it.
+That predicts a $\sqrt{K}$ fall under draw averaging, and the $K$-sweep
+(Figure~\ref{fig:ksweep}; the underlying table is in the supplementary
+material) does not show one. Four draws move the first step from
+$3.232$ to $3.068$~mm --- $5.1\%$ for $4\times$ the compute, where $\sqrt{K}$
+predicts $50\%$. Averaging reduces \emph{variance}; a quantity that barely
+moves under it is not variance-dominated. An earlier version of this section
+claimed $\sqrt{K}$ behaviour and then quoted $2\%$ per doubling as its
+evidence, which are incompatible readings of the same table.
+
+The second was a decode fault: that the reference anchoring in
+\texttt{unapply\_action}, which converts the model's \texttt{REL\_XYZ\_ROT6D}
+output back to absolute poses, introduces a constant offset at the chunk start.
+This was plausible because it was untested. The evaluation harness scores an
+\texttt{oracle} row at exactly $0.000$~mm, and that row was read as evidence the
+decode is sound --- but \texttt{oracle} returns the ground-truth chunk
+unchanged, so it demonstrates that prediction and target are \emph{aligned} and
+exercises no part of the conversion. The suspected fault lay in the one path
+the wiring check skips.
+
+\subsection{Measuring the decode directly}
+
+We therefore push ground truth through the decode itself: encode a recorded
+chunk with the processor's own \texttt{apply\_action}, decode it with
+\texttt{unapply\_action} under the checkpoint's own statistics, and measure what
+returns. Over $400$ TUM validation chunks the reconstruction is exact to
+$\sim\!10^{-5}$~mm for ordinary motion. \textbf{The decode is lossless, and the
+anchoring explanation is dead.}
+
+What the same apparatus does reveal is an asymmetry in the action
+representation. The shipped action statistics for this embodiment have shape
+$(50, 3)$ --- fifty horizon steps, three columns. Translation is normalised
+\emph{per horizon step}; rotation is not normalised at all, because
+\texttt{unapply\_action} passes the \texttt{rot6d} block through unchanged.
+Perturbing the normalised chunk by $0.01$ and decoding gives:
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+step & translation block & rotation block \\
+\midrule
+1  & $0.0235$~mm & $0.9777^\circ$ \\
+50 & $0.8151$~mm & $0.9785^\circ$ \\
+\midrule
+growth & $34.7\times$ & $1.0\times$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The per-step standard deviation shrinks a translation error by roughly
+$35\times$ at the first step and leaves it untouched at the fiftieth. Rotation
+receives no such protection at any step. A model with a uniform output noise
+floor must therefore produce a translation error that grows across the chunk
+and a rotation error that is \emph{flat} --- and that is what is measured. On
+E8's test split the rotation error runs $0.75$, $0.79$, $0.83$, $0.93^\circ$ at
+steps $1, 2, 3, 5$, against \texttt{copy\_last}'s $0.04^\circ$ and
+\texttt{zero\_delta}'s $0.15^\circ$ at the first step. A near-constant error is
+an offset, not accumulation, and it is a property of the representation rather
+than of the policy or of the sampler.
 
 \begin{figure}[h]\centering
 \includegraphics[width=\linewidth]{k_sweep.pdf}
-\caption{Averaging $K$ diffusion draws. Left, error falls as $\sqrt{K}$,
-identifying the first-step deficit as sampler noise. Right, latency grows
-linearly in $K$, and already at $K{=}2$ exceeds the per-timestep budget at
-18~Hz --- so this particular remedy does not survive contact with the real-time
-constraint.}
+\caption{Averaging $K$ diffusion draws. Left, the aggregate improves by
+$\approx\!2\%$ per doubling --- far short of the $29\%$ per doubling that
+variance averaging would give, which is why the first-step deficit is not
+attributable to the sampler. Right, latency grows linearly in $K$, and already
+at $K{=}2$ exceeds the per-timestep budget at 18~Hz, so this remedy would not
+survive the real-time constraint even if it worked.}
 \label{fig:ksweep}
 \end{figure}
+
+\section{The decode is not the floor; the clip on the targets is}
+\label{sec:clip}
+
+The round-trip apparatus of Section~\ref{sec:step1} answers a second question
+it was not built for. Reconstruction is exact for ordinary motion, but it is
+not exact for all motion: over the same $400$ validation chunks the worst
+reconstruction error is $39.56$~mm, and it is concentrated in a small minority
+of chunks.
+
+The cause is a truncation in the normaliser. \texttt{normalize\_values\_meanstd}
+ends by clipping the $z$-scored action to $[-5, 5]$. The clip is unconditional
+--- the processor's \texttt{clip\_outliers} flag does not gate it, and
+disabling that flag produces numerically identical output --- and it is applied
+to the \emph{training target}, not merely to inputs. On the validation split
+the normalised action reaches $|z| = 7.13$, so:
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+chunks containing a clipped step & $14$ of $400$ ($3.50\%$) \\
+travel removed from the target, worst & $39.56$~mm \\
+travel removed, mean over clipped chunks & $5.224$~mm \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Those chunks are presented to the model truncated and scored against the
+untruncated recording. The model is therefore trained never to reach them, and
+the resulting error is a floor that no training recipe moves: it is not a
+property of capacity, of adaptation depth, or of the sampler.
+
+This is consistent with three observations recorded independently elsewhere in
+this report and not previously connected. E8's \texttt{magnitude\_ratio} is
+$0.868$, a systematic $13\%$ under-travel. Error concentrates in the
+\texttt{approach} phase, which carries the largest motions. And per-chunk error
+correlates with true path length at Spearman $\rho = 0.83$. A clip that removes
+travel from exactly the largest-motion targets predicts all three.
+
+The practical consequence is a change to how the error tables are read. The
+\texttt{oracle} row establishes alignment; a second row, \texttt{roundtrip\_oracle},
+establishes the decode floor, and any per-step error at or below it belongs to
+the processor rather than to the policy. Both are reported from this point
+onward.
 
 \section{Drift at rest, on every dataset}
 \label{sec:holding}
