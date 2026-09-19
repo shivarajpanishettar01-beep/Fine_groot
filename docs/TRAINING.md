@@ -172,9 +172,9 @@ is AdamW moments + fp32 master weights that only `resume` needs.
 
 ```bash
 python scripts/prune_checkpoints.py --run runs/cotrain-... \
-    --eval-root runs/eval --eval-suffix -val                  # preview
+    --eval-root runs/eval --eval-suffix=-val                  # preview
 python scripts/prune_checkpoints.py --run runs/cotrain-... \
-    --eval-root runs/eval --eval-suffix -val --apply --strip-optimizer
+    --eval-root runs/eval --eval-suffix=-val --apply --strip-optimizer
 ```
 
 Keeps the best-by-val (stripped to ~6 GB) plus the most recent (left resumable),

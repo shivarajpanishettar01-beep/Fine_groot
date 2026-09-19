@@ -193,8 +193,26 @@ if [ ! -f results/V1-visual-last4/RESULTS.md ]; then
   exit 1
 fi
 echo "### 4. pruning to the top 2 by val ${APPLY:-(dry run -- pass --apply to delete)}"
+# Scores come from the ARCHIVE, not from --eval-root. Two reasons, both
+# measured on this run:
+#   1. `--eval-suffix -val` is parsed by argparse as another OPTION, because the
+#      value begins with a dash. Every documented invocation of this tool in the
+#      repo had that form and died with `expected one argument`. The `=` form
+#      works, but:
+#   2. `_scores_from_eval_root` looks for
+#      <eval_root>/checkpoint-<step><suffix>/val.json, and these eval dirs are
+#      <profile>-checkpoint-<step>-val/<model>/val.json. It finds nothing, and
+#      then correctly KEEPS every checkpoint rather than guessing -- so the
+#      prune silently does nothing at all.
+# The archive already has every step's score, exactly as scored. Use it.
+SCORES=$($PY - <<'PYS'
+import json
+rows = json.load(open("results/V1-visual-last4/checkpoints_val.json"))
+print(json.dumps({str(r["step"]): r["trans_mae_mm"] for r in rows}))
+PYS
+)
 $PY scripts/prune_checkpoints.py --run "$RUN" \
-  --eval-root runs/eval --eval-suffix -val \
+  --scores-json "$SCORES" \
   --keep-best 2 --keep-last 0 $APPLY --strip-optimizer 2>&1 | tail -30
 
 if [ -n "$APPLY" ]; then

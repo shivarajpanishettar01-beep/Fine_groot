@@ -33,8 +33,18 @@ E8_TEST = {"mm": 9.699, "x_cl": 0.645, "x_zd": 0.521}
 
 
 def w(name: str, body: str) -> None:
+    """Write a table fragment, WITHOUT a trailing row separator.
+
+    main.tex supplies the final `\\\\` after `\\inputtable{...}`; a second one
+    here opens an empty row and LaTeX then reports `Misplaced \\noalign` on the
+    following `\\bottomrule`. Every existing fragment in paper/tables/ follows
+    the same convention.
+    """
     TABLES.mkdir(parents=True, exist_ok=True)
-    (TABLES / f"{name}.tex").write_text(body.rstrip() + "\n")
+    body = body.rstrip()
+    if body.endswith("\\\\"):
+        body = body[:-2].rstrip()
+    (TABLES / f"{name}.tex").write_text(body + "\n")
     print(f"  wrote tables/{name}.tex")
 
 
@@ -70,7 +80,7 @@ def main() -> int:
         else:
             lines.append(f"{step} & {mm:.3f} & {xcl:.3f}$\\times$ & "
                          f"{xzd:.3f}$\\times$ & {r['sign_agreement']:.3f} \\\\")
-    w("v1_checkpoints", "\n".join(lines).rstrip(" \\\\"))
+    w("v1_checkpoints", "\n".join(lines))
 
     # ---- headline: V1 vs the frozen-vision control -------------------------
     body = [
@@ -120,7 +130,7 @@ def main() -> int:
             f"{(tower - 24 * 12.6e6) / 1e6:.1f} \\\\",
             "Language model & frozen & 1{,}200.0 \\\\",
             f"Projector and action expert & trained & "
-            f"{(d['trainable_params'] - vf.get('tower_trainable_params', 0)) / 1e6:.1f} \\\\",
+            f"{num(round((d['trainable_params'] - vf.get('tower_trainable_params', 0)) / 1e6, 1))} \\\\",
         ]))
 
     print(f"\nselected checkpoint-{best['step']} at {best['trans_mae_mm']:.3f} mm "

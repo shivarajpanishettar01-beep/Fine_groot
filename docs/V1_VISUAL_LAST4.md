@@ -1,7 +1,55 @@
 # V1 — last-4 visual-block adaptation
 
-**Status: implemented and validated. NOT LAUNCHED.** Every gate below passed on
-real weights and real data; the long run is yours to start.
+**Status: COMPLETE, 2026-09-19.** Trained 20,000 steps in 7 h 50 m, all ten
+checkpoints scored on validation, test read once on the selected checkpoint,
+pruned to the top two. Results in §0 below; the archive is
+`results/V1-visual-last4/`.
+
+## 0. Result
+
+**The blocks moved, and the effect is a null on the selection metric.**
+
+| | trans MAE | × `copy_last` | × `zero_delta` |
+|---|---|---|---|
+| E8 frozen vision — **val** | 9.361 mm | 0.623 | 0.494 |
+| **V1 blocks 20–23 — val** | **9.443 mm** | 0.629 | 0.498 |
+| E8 frozen vision — **test** | 9.699 mm | 0.645 | 0.521 |
+| **V1 blocks 20–23 — test** | **9.253 mm** | **0.615** | 0.497 |
+
+Selected `checkpoint-18000` on val (9.443 mm); runner-up `checkpoint-20000`
+(9.474 mm). Both retained, other eight deleted after archiving.
+
+**Pre-registered predictions, scored as written:**
+
+1. *"val within ±0.5 mm of 9.361, i.e. no detectable effect"* — **HELD on the
+   aggregate (+0.082 mm), FAILED on the claim.** Paired over the same 44
+   episodes V1 is better on 30, worse on 14, median +0.374 mm, **Wilcoxon
+   p = 0.0102**. Right about the magnitude, wrong about detectability.
+2. *"train loss falls further than val improves"* — **HELD, weakly.** Train
+   loss 0.0736 → 0.0716 (−2.7%); chunk-weighted val +0.9% worse. Both small
+   enough to be noise.
+3. *"holding does not improve"* — **HELD.** 4.413 mm vs E8's 4.220 mm, and both
+   still lose to `zero_delta`'s 3.593 mm (1.23× and 1.18×). Four blocks do not
+   make probe velocity observable in one B-mode frame.
+
+**The two weightings disagree and test breaks the tie.** Chunk-weighted favours
+E8 by 0.082 mm; per-episode median favours V1 by 0.374 mm at p = 0.0102 — the
+same disagreement E9 showed, same cause (a few long episodes carry the mean).
+On test V1 is 0.446 mm better, and the direction across splits is the
+interesting part: **V1 improves val→test (9.443 → 9.253) where E8 degrades
+(9.361 → 9.699).**
+
+**What this supports:** four blocks of visual adaptation did not hurt, and the
+frozen backbone is not obviously the right default. Enough to justify V2
+(last-8) and V3 (last-12); **not** enough to claim visual adaptation helps. The
+test gap rests on one read of one checkpoint and is smaller than E8's own
+val→test swing. On the selection metric this is a null, as predicted.
+
+Per-phase (val): approach 23.027 vs 23.341, contact_onset 13.789 vs 12.819,
+holding 4.413 vs 4.220, sweeping 5.499 vs 5.370 — V1 wins approach only.
+Per-axis contact/in-plane ratio 0.61× for both arms, unchanged.
+
+
 
 The question: *does letting only the final four blocks of the Qwen3-VL vision
 tower adapt to ultrasound improve validation action prediction, with nothing
@@ -238,7 +286,7 @@ Standalone, if you want to drive it by hand:
 
 ```bash
 python scripts/prune_checkpoints.py --run runs/V1-visual-last4 \
-    --eval-root runs/eval --eval-suffix -val \
+    --eval-root runs/eval --eval-suffix=-val \
     --keep-best 2 --keep-last 0 --apply --strip-optimizer
 ```
 

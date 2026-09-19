@@ -13,15 +13,15 @@ checkpoint). A checkpoint with no val score is KEPT, never guessed.
 
     # preview what would be deleted (keeps best + latest):
     python scripts/prune_checkpoints.py --run runs/cotrain-... \
-        --eval-root runs/eval --eval-suffix -val
+        --eval-root runs/eval --eval-suffix=-val
 
     # actually delete the worse ones:
     python scripts/prune_checkpoints.py --run runs/cotrain-... \
-        --eval-root runs/eval --eval-suffix -val --apply
+        --eval-root runs/eval --eval-suffix=-val --apply
 
     # keep the top TWO by validation and nothing else:
     python scripts/prune_checkpoints.py --run runs/V1-visual-last4 \
-        --eval-root runs/eval --eval-suffix -val \
+        --eval-root runs/eval --eval-suffix=-val \
         --keep-best 2 --keep-last 0 --apply --strip-optimizer
 
 Alternatively pass scores directly:

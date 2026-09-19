@@ -1,4 +1,61 @@
-\emph{Pending: the V1 run is in progress. This paragraph is written once the
-ten checkpoints have been scored on validation and the selected one read on
-test, and it will state the outcome against the pre-registered predictions in
-\texttt{configs/profiles/v1\_visual\_last4/train.yaml} before interpreting it.}
+The blocks moved. \texttt{diagnostics/gradient\_check.json} records non-zero
+gradient norms on blocks $20$--$23$ at the first three optimiser steps and none
+anywhere else in the tower or the language model, and the run completed
+$20{,}000$ steps in $7$\,h\,$50$\,m at a peak of $35.0$\,GiB reserved. Whatever
+else follows, this is a measurement of visual adaptation and not of the frozen
+control run twice.
+
+\paragraph{Scoring the pre-registered predictions.} Three were written into the
+profile before the run and are scored here before anything is interpreted.
+
+\emph{Prediction 1 --- ``validation MAE lands within $\pm0.5$\,mm of
+$9.361$\,mm, i.e.\ no detectable effect'' --- HELD on the aggregate and FAILED
+on the claim.} The selected checkpoint scores $9.443$\,mm against the control's
+$9.361$\,mm, a difference of $+0.082$\,mm, well inside the predicted band and
+$0.9\%$ in the \emph{wrong} direction. But ``no detectable effect'' does not
+survive pairing: over the same $44$ episodes V1 is better on $30$ and worse on
+$14$, median per-episode improvement $0.374$\,mm, Wilcoxon signed-rank
+$p = 0.0102$. The prediction was right about the magnitude and wrong about
+detectability.
+
+\emph{Prediction 2 --- ``train loss falls further than validation error
+improves'' --- HELD, and too small to lean on.} Final training loss moved from
+$0.0736$ to $0.0716$, a $2.7\%$ reduction, while chunk-weighted validation error
+got $0.9\%$ worse. The direction is as predicted; both numbers are small enough
+that the observation is consistent with noise.
+
+\emph{Prediction 3 --- ``the holding phase does not improve'' --- HELD.}
+Holding is $4.413$\,mm for V1 against $4.220$\,mm for the control, and both lose
+to \texttt{zero\_delta}'s $3.593$\,mm --- $1.23\times$ and $1.18\times$
+respectively. Four blocks of visual adaptation do not make probe velocity
+observable in a single B-mode frame, which is what the partial-observability
+diagnosis predicted and what it continues to predict for the deeper arms.
+
+\paragraph{The two weightings disagree, and test breaks the tie.} The
+chunk-weighted aggregate favours the control by $0.082$\,mm; the per-episode
+median favours V1 by $0.374$\,mm with $p = 0.0102$. That is the same
+disagreement this project recorded for the per-stage-normalisation arm, and it
+has the same cause: a handful of long episodes carry the chunk-weighted mean.
+The held-out split is the tiebreak, and it is unambiguous. On test V1 scores
+$9.253$\,mm against the control's $9.699$\,mm --- $0.446$\,mm better,
+$0.615\times$ \texttt{copy\_last} against $0.645\times$. More telling than the
+gap is its direction across splits: V1 \emph{improves} from validation to test
+($9.443 \rightarrow 9.253$\,mm) where the frozen control \emph{degrades}
+($9.361 \rightarrow 9.699$\,mm).
+
+\paragraph{What we conclude, and how firmly.} Adapting the last four visual
+blocks produces no improvement on the metric V1 was selected by, and a
+$4.6\%$ improvement on the held-out split. We do not claim the second number as
+the effect of visual adaptation. It rests on a single test read of a single
+checkpoint, it is smaller than the val$\rightarrow$test swing of the control
+arm, and the selection metric disagreed with it. What the evidence supports is
+narrower and still useful: \textbf{four blocks of visual adaptation did not hurt,
+and the frozen backbone is not obviously the right default} --- which is enough
+to justify the deeper arms and not enough to conclude anything from on its own.
+The pre-registered expectation was a null, and on the selection metric that is
+what it is.
+
+One number moved the wrong way and is worth watching on any deployment: the
+inference latency distribution tightened (mean $99$\,ms, p95 $101$\,ms against
+the control's p95 of $434$\,ms), which is a measurement-condition difference
+rather than a property of the adaptation, and should not be read as a speedup.

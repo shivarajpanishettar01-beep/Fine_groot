@@ -1,3 +1,68 @@
+## 0. State as of 2026-09-19
+
+**V1 (last-4 visual-block adaptation) is COMPLETE. It is a null on the metric it
+was selected by, and it wins on the held-out split.** Full record
+`docs/V1_VISUAL_LAST4.md` §0; archive `results/V1-visual-last4/`; paper chapter
+"Visual-backbone adaptation depth" (`paper/main.pdf`, 55 pp).
+
+| | val | test |
+|---|---|---|
+| E8 frozen vision | 9.361 mm (0.623x copy_last) | 9.699 mm (0.645x) |
+| **V1 blocks 20-23** | **9.443 mm (0.629x)** | **9.253 mm (0.615x)** |
+
+20,000 steps in 7 h 50 m, peak 35.0 GiB, `checkpoint-18000` selected on val,
+`checkpoint-20000` runner-up, both kept, other eight deleted after archiving.
+Gradient check PASS -- blocks 20-23 carried gradient at every checked step and
+nothing else in the tower did, so this measures visual adaptation and not the
+frozen control run twice.
+
+**READ THIS BEFORE QUOTING THE RESULT.** The two weightings disagree in
+direction, exactly as they did for E9. Chunk-weighted favours E8 by 0.082 mm;
+the per-episode median favours V1 by 0.374 mm with **Wilcoxon p = 0.0102**
+(better on 30 of 44 episodes). A few long episodes carry the chunk-weighted
+mean. Test breaks the tie for V1 by 0.446 mm, and the direction across splits is
+the striking part -- **V1 improves val->test (9.443 -> 9.253) where E8 degrades
+(9.361 -> 9.699)**.
+
+The conclusion is deliberately narrower than that: **four blocks of visual
+adaptation did not hurt, and the frozen backbone is not obviously the right
+default.** That justifies V2 (last-8) and V3 (last-12). It is NOT a claim that
+visual adaptation helps -- the test gap is a single read of a single checkpoint
+and is smaller than E8's own val->test swing, and the selection metric
+disagreed with it.
+
+All three pre-registered predictions scored as written: (1) held on magnitude
+(+0.082 mm, inside the +-0.5 mm band) and FAILED on "no detectable effect";
+(2) held weakly -- train loss 0.0736 -> 0.0716, val 0.9% worse; (3) held --
+holding 4.413 vs 4.220 mm and both still lose to `zero_delta`'s 3.593 mm, so
+four blocks do not make probe velocity observable in one B-mode frame.
+
+**Two latent bugs surfaced while running the post-training chain, both fixed:**
+
+1. **`--eval-suffix -val` has never worked.** argparse treats a value beginning
+   with `-` as another option, so EVERY documented invocation of
+   `prune_checkpoints.py` in this repo -- its own docstring, `train_profile.sh`'s
+   closing hint, `docs/TRAINING.md` -- died with `expected one argument`. All
+   rewritten to `--eval-suffix=-val`.
+2. **`_scores_from_eval_root` cannot see this project's eval directories.** It
+   looks for `<eval_root>/checkpoint-<step><suffix>/val.json`; the dirs are
+   `<profile>-checkpoint-<step>-val/<model>/val.json`. It found no scores and
+   correctly KEPT every checkpoint rather than guessing -- the safe failure, but
+   it means the documented prune command has never actually pruned. V1 was
+   pruned with `--scores-json` built from the archive.
+
+Disk: 387 GB free. V1 keeps 33 GB (checkpoint-18000 stripped to weights,
+checkpoint-20000 resumable); the 11 GB run-root copy was sha256-verified
+identical to checkpoint-20000 and removed.
+
+Next, in order: (1) V2 = the same profile with `unfreeze_last_n: 8` and a new
+run directory -- do not reuse V1's; (2) mount a wrist camera on the UR7e, still
+the binding constraint for anything deployable; (3) a closed-loop or
+perturbation-recovery metric, since open-loop MAE on smooth demos cannot
+separate image from momentum and that limitation now bounds three experiments.
+
+---
+
 ## 0. State as of 2026-09-18
 
 **V1 (last-4 visual-block adaptation) is IMPLEMENTED AND VALIDATED, NOT

@@ -628,12 +628,43 @@ pipeline's own proof the comparison is wired to the labels and not to itself.
 `copy_last`, `zero_delta` and `constant_velocity` are the no-model bars, and
 `constant_velocity` uses no image at all.
 
-### Status
+### Result
 
-Training launched 2026-09-18 21:53. Results pending; this section states the
-protocol, not the outcome. An earlier launch at 21:42 was killed by SIGTERM at
-step ~175 with no checkpoints written and is preserved at
+Completed 2026-09-19. 20,000 steps in 7 h 50 m, peak 35.0 GiB, gradient check
+PASS. Selected `checkpoint-18000` on val.
+
+| | val | test |
+|---|---|---|
+| E8 frozen vision | 9.361 mm (0.623x) | 9.699 mm (0.645x) |
+| **V1 blocks 20-23** | **9.443 mm (0.629x)** | **9.253 mm (0.615x)** |
+
+**A null on the selection metric** (+0.082 mm), but the per-episode paired test
+disagrees with the chunk-weighted aggregate: V1 better on 30 of 44 episodes,
+median +0.374 mm, **Wilcoxon p = 0.0102**. Test breaks the tie in V1's favour
+(0.446 mm better), and V1 *improves* val->test where E8 *degrades*. All three
+pre-registered predictions scored in `docs/V1_VISUAL_LAST4.md` §0: 1 held on
+magnitude and failed on detectability, 2 held weakly, 3 held.
+
+Conclusion held deliberately narrow: four blocks did not hurt, the frozen
+backbone is not obviously right, V2/V3 are justified. Not a claim that visual
+adaptation helps — the test gap is one read of one checkpoint and is smaller
+than E8's own val->test swing.
+
+An earlier launch at 21:42 on 2026-09-18 was killed by SIGTERM at step ~175 with
+no checkpoints written; preserved at
 `runs/V1-visual-last4-killed-20260918-2147` for its gradient check.
+
+**Two bugs found while running the chain, both now fixed:**
+
+`--eval-suffix -val` has NEVER worked. argparse reads a value beginning with `-`
+as another option, so every documented invocation of `prune_checkpoints.py` in
+this repository -- its own docstring, `train_profile.sh`'s closing hint,
+`docs/TRAINING.md` -- would have failed with `expected one argument`. All are
+now the `=` form. And `_scores_from_eval_root` looks for
+`<eval_root>/checkpoint-<step><suffix>/val.json`, which does not match eval
+directories named `<profile>-checkpoint-<step>-val/<model>/val.json`; it found
+no scores and correctly kept every checkpoint rather than guessing. V1's prune
+was driven by `--scores-json` from the archive instead.
 
 ## 9. Command reference
 

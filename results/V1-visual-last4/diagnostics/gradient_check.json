@@ -1,0 +1,471 @@
+{
+  "pass": true,
+  "unfreeze_last_n": 4,
+  "steps": [
+    {
+      "vision_module_path": "backbone.model.model.visual",
+      "n_blocks": 24,
+      "per_block": [
+        {
+          "block": 0,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 1,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 2,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 3,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 4,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 5,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 6,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 7,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 8,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 9,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 10,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 11,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 12,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 13,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 14,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 15,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 16,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 17,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 18,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 19,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 20,
+          "requires_grad": true,
+          "grad_norm": 0.014094351774469903
+        },
+        {
+          "block": 21,
+          "requires_grad": true,
+          "grad_norm": 0.014526540378938373
+        },
+        {
+          "block": 22,
+          "requires_grad": true,
+          "grad_norm": 0.015304200582580047
+        },
+        {
+          "block": 23,
+          "requires_grad": true,
+          "grad_norm": 0.02539863655497181
+        }
+      ],
+      "other_modules": {
+        "language_model": {
+          "requires_grad_any": false,
+          "grad_norm": null
+        },
+        "action_head": {
+          "requires_grad_any": true,
+          "grad_norm": 0.9993547738583094
+        }
+      },
+      "checks": {
+        "frozen_blocks_have_no_grad": true,
+        "trainable_blocks_have_grad": true,
+        "expected_trainable_blocks": [
+          20,
+          21,
+          22,
+          23
+        ],
+        "observed_trainable_blocks": [
+          20,
+          21,
+          22,
+          23
+        ],
+        "blocks_as_configured": true,
+        "pass": true
+      },
+      "global_step": 0
+    },
+    {
+      "vision_module_path": "backbone.model.model.visual",
+      "n_blocks": 24,
+      "per_block": [
+        {
+          "block": 0,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 1,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 2,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 3,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 4,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 5,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 6,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 7,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 8,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 9,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 10,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 11,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 12,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 13,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 14,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 15,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 16,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 17,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 18,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 19,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 20,
+          "requires_grad": true,
+          "grad_norm": 0.008483492113384455
+        },
+        {
+          "block": 21,
+          "requires_grad": true,
+          "grad_norm": 0.009915876938031637
+        },
+        {
+          "block": 22,
+          "requires_grad": true,
+          "grad_norm": 0.009752884059117619
+        },
+        {
+          "block": 23,
+          "requires_grad": true,
+          "grad_norm": 0.01463004310464491
+        }
+      ],
+      "other_modules": {
+        "language_model": {
+          "requires_grad_any": false,
+          "grad_norm": null
+        },
+        "action_head": {
+          "requires_grad_any": true,
+          "grad_norm": 0.9997596535739154
+        }
+      },
+      "checks": {
+        "frozen_blocks_have_no_grad": true,
+        "trainable_blocks_have_grad": true,
+        "expected_trainable_blocks": [
+          20,
+          21,
+          22,
+          23
+        ],
+        "observed_trainable_blocks": [
+          20,
+          21,
+          22,
+          23
+        ],
+        "blocks_as_configured": true,
+        "pass": true
+      },
+      "global_step": 1
+    },
+    {
+      "vision_module_path": "backbone.model.model.visual",
+      "n_blocks": 24,
+      "per_block": [
+        {
+          "block": 0,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 1,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 2,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 3,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 4,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 5,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 6,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 7,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 8,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 9,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 10,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 11,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 12,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 13,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 14,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 15,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 16,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 17,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 18,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 19,
+          "requires_grad": false,
+          "grad_norm": null
+        },
+        {
+          "block": 20,
+          "requires_grad": true,
+          "grad_norm": 0.04521241940346446
+        },
+        {
+          "block": 21,
+          "requires_grad": true,
+          "grad_norm": 0.051975527683049416
+        },
+        {
+          "block": 22,
+          "requires_grad": true,
+          "grad_norm": 0.05966535911887357
+        },
+        {
+          "block": 23,
+          "requires_grad": true,
+          "grad_norm": 0.08284174108268053
+        }
+      ],
+      "other_modules": {
+        "language_model": {
+          "requires_grad_any": false,
+          "grad_norm": null
+        },
+        "action_head": {
+          "requires_grad_any": true,
+          "grad_norm": 0.9923864232298214
+        }
+      },
+      "checks": {
+        "frozen_blocks_have_no_grad": true,
+        "trainable_blocks_have_grad": true,
+        "expected_trainable_blocks": [
+          20,
+          21,
+          22,
+          23
+        ],
+        "observed_trainable_blocks": [
+          20,
+          21,
+          22,
+          23
+        ],
+        "blocks_as_configured": true,
+        "pass": true
+      },
+      "global_step": 2
+    }
+  ]
+}
