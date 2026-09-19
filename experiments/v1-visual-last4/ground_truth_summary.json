@@ -1,0 +1,132 @@
+{
+  "eval_dir": "runs/eval/v1_visual_last4-checkpoint-18000-TEST",
+  "split": "test",
+  "model_method": "v1_last4_ckpt18000",
+  "baseline_method": "copy_last",
+  "n_episodes": 84,
+  "n_chunks": 9383,
+  "horizon": 50,
+  "translation_per_axis_mae_mm": {
+    "dx": {
+      "n": 9383,
+      "mean": 3.3181078442502705,
+      "median": 1.363891363143921,
+      "p90": 7.756436824798587,
+      "max": 85.4072618484497,
+      "std": 6.209892937925754
+    },
+    "dy": {
+      "n": 9383,
+      "mean": 5.6217108171185215,
+      "median": 2.7419298887252808,
+      "p90": 11.478310003876691,
+      "max": 157.3196655511856,
+      "std": 9.836890567296967
+    },
+    "dz": {
+      "n": 9383,
+      "mean": 4.320254249669564,
+      "median": 0.7874375581741333,
+      "p90": 9.998977601528175,
+      "max": 166.65103554725647,
+      "std": 12.639879848675863
+    }
+  },
+  "translation_per_axis_bias_mm": {
+    "dx": {
+      "n": 9383,
+      "mean": 0.36799747622700424,
+      "median": -0.027630329132080078,
+      "p90": 3.5281155109405518,
+      "max": 85.4072618484497,
+      "std": 6.743449091142232
+    },
+    "dy": {
+      "n": 9383,
+      "mean": 0.9184474900789503,
+      "median": 0.385168194770813,
+      "p90": 7.369669929146773,
+      "max": 132.66770724207163,
+      "std": 11.132177129854464
+    },
+    "dz": {
+      "n": 9383,
+      "mean": -0.8237013015604269,
+      "median": 0.08666008710861206,
+      "p90": 3.1788838505744983,
+      "max": 133.736372590065,
+      "std": 13.219879672144115
+    }
+  },
+  "euclidean_position_error_mm": {
+    "n": 9383,
+    "mean": 9.253353120840618,
+    "median": 3.8554819511109013,
+    "p90": 21.36910931661439,
+    "max": 198.0064249654659,
+    "std": 16.81879166026432
+  },
+  "euclidean_endpoint_error_mm": {
+    "n": 9383,
+    "mean": 16.401639586452916,
+    "median": 6.521602152721489,
+    "p90": 36.34772475120582,
+    "max": 291.0463350657706,
+    "std": 31.645946265160863
+  },
+  "rotation_geodesic_error_deg": {
+    "n": 9383,
+    "mean": 2.1277493463878083,
+    "median": 0.9543992298968706,
+    "p90": 5.140761555087133,
+    "max": 46.01063615073411,
+    "std": 3.31721586302778
+  },
+  "trajectory_endpoint_deviation_mm": {
+    "n": 9383,
+    "mean": 16.401639586452916,
+    "median": 6.521602152721489,
+    "p90": 36.34772475120582,
+    "max": 291.0463350657706,
+    "std": 31.645946265160863
+  },
+  "per_dimension_action_mae": {
+    "x_m": 3.3181078442502705,
+    "y_m": 5.621710817118521,
+    "z_m": 4.320254249669564,
+    "r6_0": 0.0048079126641165405,
+    "r6_1": 0.02167057404586009,
+    "r6_2": 0.014266270473946761,
+    "r6_3": 0.021781990082860917,
+    "r6_4": 0.0050815016073191156,
+    "r6_5": 0.016847619144753037
+  },
+  "per_dimension_action_units": {
+    "x_m": "mm",
+    "y_m": "mm",
+    "z_m": "mm",
+    "r6_0": "unitless (rot6d component)",
+    "r6_1": "unitless (rot6d component)",
+    "r6_2": "unitless (rot6d component)",
+    "r6_3": "unitless (rot6d component)",
+    "r6_4": "unitless (rot6d component)",
+    "r6_5": "unitless (rot6d component)"
+  },
+  "baseline_euclidean_mae_mm": {
+    "n": 9383,
+    "mean": 15.045144620559768,
+    "median": 4.4747109382531045,
+    "p90": 46.37362947324472,
+    "max": 257.4437663974123,
+    "std": 26.70448994161299
+  },
+  "baseline_rotation_mae_deg": {
+    "n": 9383,
+    "mean": 3.0360185572952836,
+    "median": 0.6273273141553188,
+    "p90": 10.808274806632308,
+    "max": 58.100766789638776,
+    "std": 5.745219380566098
+  },
+  "notes": "Rotation is the GEODESIC angle on SO(3) via metrics.rotation_error_deg, not a component-wise rot6d difference. Per-axis translation is signed before the absolute value, so `bias` shows systematic offset and `mae` shows magnitude; a large mae with near-zero bias is noise, the reverse is a calibration error. Ground truth was read, never written."
+}
