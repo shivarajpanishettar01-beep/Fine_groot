@@ -65,6 +65,92 @@ else in GR00T-H changed?*
 
 ---
 
+## 0b. The contact (z) axis, and per-episode deviation from ground truth
+
+### The z axis is the EASIER axis, and two independent measurements now agree
+
+The original framing was a raw-millimetre disparity of roughly 17:1 — per-step
+`state_delta` std 0.021 / 0.036 / 0.368 mm for x / y / z, so the probe moves an
+order of magnitude further along the contact axis per step. `docs/EVAL_PITFALLS`
+and the E9 work already recorded that the per-dimension temporal z-score removes
+this before the objective sees it. V1 confirms it from both directions, and the
+two agree closely:
+
+| measurement | contact / in-plane |
+|---|---|
+| flow-matching loss, median over 16,000 logged steps (normalised space) | **0.609** |
+| translation error on test, median per episode (raw mm) | **0.591** |
+
+E9's loss ratio for comparison: 0.720. So the normalised objective and the
+raw-millimetre measurement tell the same story — **contact-axis error is ~40%
+lower than in-plane**, and contact exceeds in-plane on only 10 of 84 test
+episodes (E8: 12 of 84). Median per-episode on test: in-plane 15.110 mm,
+contact 9.018 mm.
+
+The remaining error is therefore predominantly **in-plane (x, y)**, not z. Any
+intervention aimed at the contact axis is aimed at the smaller half of the
+problem.
+
+### Where V1's gain came from, by axis
+
+| axis | median improvement | episodes improved |
+|---|---|---|
+| in-plane | **+0.620 mm** | 59 / 84 |
+| contact | +0.310 mm | 52 / 84 |
+
+The gain is ~2x larger in-plane. That is the expected direction if adapted
+visual features help in-plane localisation more than contact depth — contact
+depth is force-mediated and the wrench is already a state input, so vision has
+less to add there.
+
+### Per-episode deviation from ground truth (test, 84 episodes)
+
+| | min | p25 | median | p75 | p90 | max | mean |
+|---|---|---|---|---|---|---|---|
+| **V1 last-4** | 3.29 | 8.21 | **12.55** | 17.89 | 24.93 | 36.73 | 13.79 |
+| E8 frozen | 3.48 | 8.39 | 12.83 | 18.93 | 26.45 | 39.57 | 14.49 |
+| `copy_last` | 5.16 | 13.46 | 19.63 | 36.75 | 58.31 | 99.36 | 27.24 |
+
+**V1 improves most in the tail** — p90 by 1.52 mm and the worst episode by
+2.84 mm — which matters more for deployment than the median does. The spread is
+the thing to keep in view: p90 is about twice the median, so the headline
+9.253 mm is a chunk-weighted aggregate over a very non-uniform set.
+
+**Episodes still losing to the no-model bar: 2 of 84** for V1 (1954, 2040)
+against 3 of 84 for E8 (V1 fixed 2121). Both survivors are the same sub-task:
+
+```
+ep 1954  basilic vein - upper arm - transverse  n=161  V1 11.43  E8 12.66  copy_last 10.37
+ep 2040  basilic vein - upper arm - transverse  n=136  V1 25.24  E8 27.79  copy_last 18.20
+```
+
+On those two the policy is worse than repeating the last pose. V1 improves both
+but does not close either.
+
+### By sub-task (test, median per-episode mm)
+
+| sub_task | n | V1 | E8 | `copy_last` | V1 delta |
+|---|---|---|---|---|---|
+| wrist | 7 | 27.45 | 28.52 | 72.36 | +1.07 |
+| middle of the forearm | 6 | 21.56 | 21.33 | 55.06 | **-0.23** |
+| basilic vein | 13 | 17.09 | 17.73 | 20.09 | +0.64 |
+| brachial artery | 6 | 16.16 | 19.97 | 38.70 | **+3.81** |
+| elbow | 3 | 15.73 | 16.71 | 37.09 | +0.98 |
+| medial side of the upper arm | 5 | 13.97 | 16.73 | 35.72 | **+2.76** |
+| lateral side of the upper arm | 3 | 12.79 | 15.13 | 29.15 | **+2.34** |
+| cephalic vein | 17 | 8.88 | 9.08 | 15.41 | +0.19 |
+| ulnar artery | 14 | 6.19 | 6.85 | 12.11 | +0.65 |
+| radial artery | 10 | 5.92 | 6.61 | 9.27 | +0.70 |
+
+A **4.6x spread** across sub-tasks, far larger than the V1-vs-E8 effect. `wrist`
+is the hardest by a wide margin and `basilic vein` has the thinnest margin over
+`copy_last` (17.09 vs 20.09) — which is why both remaining no-model losses sit
+there. V1 regresses on exactly one sub-task, `middle of the forearm`, by
+0.23 mm on n=6.
+
+Source: `results/V1_vs_E8_TEST/episode_comparison.csv`,
+`results/V1-visual-last4/per_episode_selected.csv`.
+
 ## 1. The one variable
 
 `configs/profiles/v1_visual_last4/` is `tum_wrist_us` (E8) with one thing
