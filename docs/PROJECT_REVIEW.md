@@ -638,17 +638,22 @@ PASS. Selected `checkpoint-18000` on val.
 | E8 frozen vision | 9.361 mm (0.623x) | 9.699 mm (0.645x) |
 | **V1 blocks 20-23** | **9.443 mm (0.629x)** | **9.253 mm (0.615x)** |
 
-**A null on the selection metric** (+0.082 mm), but the per-episode paired test
-disagrees with the chunk-weighted aggregate: V1 better on 30 of 44 episodes,
-median +0.374 mm, **Wilcoxon p = 0.0102**. Test breaks the tie in V1's favour
-(0.446 mm better), and V1 *improves* val->test where E8 *degrades*. All three
-pre-registered predictions scored in `docs/V1_VISUAL_LAST4.md` §0: 1 held on
-magnitude and failed on detectability, 2 held weakly, 3 held.
+**Held-out error falls 4.6%.** Paired per-episode: val 30/44 better, median
++0.374 mm, p = 0.0102; **test 62/84 better, median +0.459 mm, p = 8.1e-08**. On
+test both weightings agree (9.253 vs 9.699 mm, 0.586x vs 0.615x copy_last;
+in-plane 17.629 vs 18.581, contact 11.009 vs 11.768 — the gain is not one axis
+carrying the other). The only number favouring E8 is the chunk-weighted val
+aggregate (+0.082 mm), the same long-episode weighting artefact E9 showed.
 
-Conclusion held deliberately narrow: four blocks did not hurt, the frozen
-backbone is not obviously right, V2/V3 are justified. Not a claim that visual
-adaptation helps — the test gap is one read of one checkpoint and is smaller
-than E8's own val->test swing.
+Qualifications: single run at a single seed, so the ~0.5% noise floor is
+inherited rather than measured here; and **the effect was invisible to the
+chunk-weighted val metric the checkpoint was selected by** — reading only that
+aggregate files a real 4.6% improvement as a null, which is what the first pass
+of this report did. Per-episode pairing is the default view from here.
+
+All three pre-registered predictions scored in `docs/V1_VISUAL_LAST4.md` §0:
+1 held on magnitude and failed on detectability, 2 held weakly, 3 held.
+
 
 An earlier launch at 21:42 on 2026-09-18 was killed by SIGTERM at step ~175 with
 no checkpoints written; preserved at
