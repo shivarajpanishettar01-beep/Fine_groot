@@ -2218,6 +2218,139 @@ coarse schedule could have reported 16k as the plateau and stopped. After
 scoring, nine checkpoints were deleted and $236$~GB recovered.
 
 %=====================================================================
+\chapter{Auditing the instrument}
+\label{sec:audit}
+
+Four times in the course of this work a number that looked like a property of
+the policy turned out to be a property of the thing measuring it. Three had
+already been written up as findings before the error surfaced. This chapter
+records all four together, because the pattern they share is more useful than
+any of them individually, and because two conclusions elsewhere in this report
+were withdrawn as a result.
+
+\section{The four failures}
+
+\begin{center}\small
+\begin{tabular}{p{0.28\linewidth}p{0.30\linewidth}p{0.30\linewidth}}
+\toprule
+assumed & actually & produced \\
+\midrule
+\texttt{oracle} scoring $0.000$\,mm validates the decode &
+it returns the target unchanged and never enters the decode &
+an untested conversion, wrongly blamed for the step-1 bias \\
+\addlinespace
+the executor replay has a zero floor &
+ground truth scores $22.229$\,mm through it &
+``the policy's advantage collapses under a controller'' --- false \\
+\addlinespace
+the safety envelope is neutral on this data &
+rig-calibrated limits clamp $81.2\%$ of chunks and halt $15.1\%$ &
+the $22$\,mm floor above \\
+\addlinespace
+the chunk-weighted aggregate is a reliable estimator &
+its bootstrap $95\%$ interval is $\pm 48\%$ of the mean &
+a ``decisive'' $6.4\%$ win that pairs at $p = 0.513$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{One rule catches three of them}
+
+\textbf{Every metric must report a measured zero: push ground truth through
+the identical path a prediction takes, and assert it scores approximately
+zero.} Failures one, two and three are the same omission in three places.
+
+The fourth needs a second rule --- \emph{every number carries a bootstrap
+interval} --- and a third: \emph{comparisons are paired}. Unpaired means over
+different episode sets are not differences.
+
+The first rule deserves emphasis precisely because this harness already had an
+oracle row scoring exactly $0.000$\,mm, and it was read as validating the
+decode. It did not. That row returns the ground-truth array unchanged; it
+establishes that prediction and target are \emph{aligned} and exercises no
+part of the conversion it was taken to validate.
+
+\section{What was withdrawn}
+
+Two conclusions in this report are withdrawn and have been rewritten in place
+rather than deleted, so that the record shows what was claimed.
+
+First, \textbf{``depth 8 wins validation decisively''}. Paired over the same
+episodes it is $26$ better, $18$ worse, median $+0.081$\,mm, $p = 0.513$. The
+$6.4\%$ was a chunk-weighted aggregate, and a few long episodes carry it ---
+the same artefact already recorded for E9 and V1, and warned about in this
+project's own handoff.
+
+Second, \textbf{``depth 8 overfits''}. That rested on unpaired
+validation-to-test differences of $2$--$5\%$ against confidence intervals
+$28$--$48\%$ wide. It is also not monotone in depth: the \emph{frozen} arm
+degrades by $3.6\%$, which no capacity account explains.
+
+What survives is narrower and, we believe, correct: adapting the vision tower
+helps, at $p \le 10^{-7}$ paired from two independent arms against the frozen
+control; doubling the adapted depth does not; and the executed benefit is
+concentrated in the contact axis.
+
+\section{What the audit did \emph{not} find}
+
+The training pipeline is clean, and this was checked directly rather than
+assumed. Episode indices are disjoint across splits ($0$ overlap on all three
+pairs). No duplicate group spans two assigned splits. SonATA's known state leak
+--- \texttt{eef\_pose} being read from the action column --- is neutralised:
+the key is a pass-through reference and is never embedded. Action indices are
+future-only; state and video indices are contemporaneous. Normalisation
+statistics are fitted on the training split alone. Evaluation applies no
+augmentation. The six evaluations compared in this report share an identical
+stride, horizon, seed, sample count and episode set.
+
+\section{Structural findings}
+
+Three things are wrong in scope rather than in isolation.
+
+\textbf{Training and evaluation see different distributions.} Training loads
+the corpus with no phantom filter --- the run log records $1{,}629$ episodes
+across all phantoms --- while evaluation filters to the arm phantom, $44$
+validation and $84$ test episodes. There is no reference to the filter in any
+training code path. This is not leakage, but every number in this report
+describes arm-phantom performance of a multi-phantom model.
+
+\textbf{Rotation augmentation on ultrasound is unresolved.} A $\pm 5^\circ$
+image rotation is active in every arm. The transform is built once and applied
+to every video stream including B-mode ultrasound, where the image plane
+\emph{is} the probe frame, so a rotated image corresponds to no probe motion
+--- yet the action label is unchanged. The experiment built to test turning it
+off terminated at step $594$ of $20{,}000$ and was never scored. This may not
+be a constant that cancels across arms: a frozen tower cannot adapt to a false
+invariance, an unfrozen one can, so the augmentation may penalise adaptation
+depth specifically.
+
+\textbf{The noise floor has never been measured.} The figure of
+``$\approx 0.5\%$ run-to-run'' is inherited rather than observed; the seeded
+replicate profile exists and has not been run. Every significance claim here
+is judged against an unverified constant.
+
+\section{A result nobody had read}
+
+The held-out-instruction split has been scored by every evaluation in this
+project and never once examined. On test ($15$ episodes, $2{,}556$ chunks) the
+policy's ratio to \texttt{copy\_last} degrades from $0.645$ to $0.706$ for the
+frozen arm, $0.615$ to $0.664$ at depth~4 and $0.622$ to $0.678$ at depth~8 ---
+roughly $8$--$10\%$ worse against momentum on unseen instructions. The language
+pathway is therefore \emph{not} inert, contradicting a working assumption
+stated elsewhere in this report. The sample is small and no paired test against
+a seen-instruction subset has been run, so this is an observation rather than a
+result.
+
+\section{The pattern}
+
+None of the four failures presented as a malfunction. Two presented as
+findings. One presented as a disagreement between metrics, which invited
+arbitration rather than audit. That is what made them expensive, and it is the
+most transferable thing in this chapter.
+
+The full audit record, the corrected numbers, the required code changes and the
+experiment roadmap are in \texttt{docs/AUDIT\_AND\_ROADMAP.md}.
+
 \chapter{Limitations}
 \label{sec:limits}
 

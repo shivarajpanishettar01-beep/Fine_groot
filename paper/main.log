@@ -828,17 +828,17 @@ LaTeX Font Info:    External font `lmex10' loaded for size
  [1] (main.toc
 [1
 
-])
+] [2])
 \tf@toc=\write5
 \openout5 = `main.toc'.
 
- [2] (main.lof)
+ [3] (main.lof)
 \tf@lof=\write6
 \openout6 = `main.lof'.
 
- [3
+ [4
 
-] [4] (main.lot [5
+] [5] (main.lot [6
 
 ]
 Underfull \hbox (badness 1354) in paragraph at lines 34--34
@@ -850,25 +850,25 @@ Underfull \hbox (badness 1354) in paragraph at lines 34--34
 \tf@lot=\write7
 \openout7 = `main.lot'.
 
- [6]
+ [7]
 Chapter 1.
-[7
+[8
 
-] [8] [9]
+] [9] [10]
 Chapter 2.
-[10
+[11
 
-] [11]
+] [12]
 Chapter 3.
 LaTeX Font Info:    Font shape `T1/lmtt/bx/n' in size <14.4> not available
 (Font)              Font shape `T1/lmtt/b/n' tried instead on input line 317.
 LaTeX Font Info:    Font shape `T1/lmtt/bx/n' in size <10.95> not available
 (Font)              Font shape `T1/lmtt/b/n' tried instead on input line 334.
-[12
+[13
 
-] [13]
+] [14]
 Chapter 4.
-[14
+[15
 
 ]
 File: figures//probe_geometry.pdf Graphic file (type pdf)
@@ -885,18 +885,18 @@ File: figures//probe_trajectory.pdf Graphic file (type pdf)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[15]
+[16]
 File: figures//chunk_flow.pdf Graphic file (type pdf)
 <use figures//chunk_flow.pdf>
 
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[16] [17]
+[17] [18]
 Chapter 5.
-(figures/architecture.tex) [18
+(figures/architecture.tex) [19
 
-] [19]
+] [20]
 Chapter 6.
 (tables/hkbu_headline_meta.tex) (tables/hkbu_headline_meta.tex)
 (tables/hkbu_headline.tex) (tables/tum_headline_meta.tex)
@@ -909,9 +909,9 @@ File: figures//arms_comparison.pdf Graphic file (type pdf)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[20
+[21
 
-] [21] (tables/tum_phases.tex)
+] [22] (tables/tum_phases.tex)
 File: figures//phase_breakdown.pdf Graphic file (type pdf)
 <use figures//phase_breakdown.pdf>
 File: figures//per_step_error.pdf Graphic file (type pdf)
@@ -924,10 +924,10 @@ File: figures//plateau.pdf Graphic file (type pdf)
 <use figures//plateau.pdf>
 File: figures//loss_curve.pdf Graphic file (type pdf)
 <use figures//loss_curve.pdf>
-(tables/plateau_spread.tex) (tables/plateau_spread.tex) [22]
-(v1_visual_adaptation.tex [23]
+(tables/plateau_spread.tex) (tables/plateau_spread.tex) [23]
+(v1_visual_adaptation.tex [24]
 Chapter 7.
-(tables/v1_params.tex) [24
+(tables/v1_params.tex) [25
 
 ]
 Underfull \hbox (badness 1320) in paragraph at lines 78--84
@@ -937,36 +937,36 @@ st op-ti-miser steps, and the post-training
 
 (tables/v1_headline_meta.tex) (tables/v1_headline_meta.tex)
 (tables/v1_headline.tex) (tables/v1_checkpoints.tex) (v1_results_prose.tex
-[25] [26]) (tables/depth_params.tex) (tables/depth_series_meta.tex)
+[26] [27]) (tables/depth_params.tex) (tables/depth_series_meta.tex)
 (tables/depth_series_meta.tex) (tables/depth_series.tex)
 Overfull \hbox (48.8548pt too wide) in paragraph at lines 183--190
  [][] 
  []
 
-(tables/v2_checkpoints.tex) [27]
+(tables/v2_checkpoints.tex) [28]
 File: figures//depth_series.pdf Graphic file (type pdf)
 <use figures//depth_series.pdf>
- [28] (tables/depth_fidelity.tex)
-Overfull \hbox (68.13751pt too wide) in paragraph at lines 292--299
+ [29] [30] (tables/depth_fidelity.tex)
+Overfull \hbox (68.13751pt too wide) in paragraph at lines 327--334
  [][] 
  []
 
 File: figures//depth_fidelity.pdf Graphic file (type pdf)
 <use figures//depth_fidelity.pdf>
-[29] (tables/depth_executor.tex) [30] [31] (tables/executor_selection.tex)
-Underfull \hbox (badness 1728) in paragraph at lines 445--449
+[31] (tables/depth_executor.tex) [32] [33] (tables/executor_selection.tex)
+Underfull \hbox (badness 1728) in paragraph at lines 480--484
 []\T1/lmr/m/n/10.95 Under the cor-rected en-ve-lope depth $\OT1/lmr/m/n/10.95 4
 $ \T1/lmr/m/n/10.95 is unan-i-mous --- all four quan-ti-ties name
  []
 
-[32] (tables/selection_spread.tex) [33]) [34]
+(tables/selection_spread.tex) [34]) [35] [36]
 Chapter 8.
-[35
+[37
 
 ]
 File: figures//k_sweep.pdf Graphic file (type pdf)
 <use figures//k_sweep.pdf>
- [36] [37]
+ [38] [39]
 File: figures//rig_finetune.pdf Graphic file (type pdf)
 <use figures//rig_finetune.pdf>
  (tables/rig_v2_usonly_headline_meta.tex)
@@ -974,7 +974,7 @@ File: figures//rig_finetune.pdf Graphic file (type pdf)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[38] (tables/rig_v2_usonly_checkpoints.tex)
+[40] (tables/rig_v2_usonly_checkpoints.tex)
 File: figures//rig_v2_checkpoints.pdf Graphic file (type pdf)
 <use figures//rig_v2_checkpoints.pdf>
 
@@ -985,7 +985,7 @@ LaTeX Warning: `h' float specifier changed to `ht'.
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[39] (tables/rig_v2_episodes.tex)
+[41] (tables/rig_v2_episodes.tex)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
@@ -994,7 +994,7 @@ File: figures//rig_v2_episodes.pdf Graphic file (type pdf)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[40]
+[42]
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
@@ -1007,40 +1007,40 @@ File: figures//rig_v2_zaxis.pdf Graphic file (type pdf)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[41] (tables/rig_v2_chunks.tex
+[43] (tables/rig_v2_chunks.tex
 LaTeX Font Info:    Font shape `T1/lmtt/bx/n' in size <10> not available
 (Font)              Font shape `T1/lmtt/b/n' tried instead on input line 7.
 )
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[42] [43]
+[44] [45]
 File: figures//data_and_latency.pdf Graphic file (type pdf)
 <use figures//data_and_latency.pdf>
- (tables/latency.tex) [44] [45]
+ (tables/latency.tex) [46] [47]
 Chapter 9.
-(tables/embodiment_slots.tex) [46
+(tables/embodiment_slots.tex) [48
 
-] [47]
+] [49]
 Underfull \hbox (badness 1354) in paragraph at lines 1508--1511
 []\T1/lmr/bx/n/10.95 A \T1/lmtt/b/n/10.95 modality.json \T1/lmr/m/n/10.95 map-p
 ing par-quet columns onto named groups, re-pro-duced in
  []
 
-[48]
+[50]
 Overfull \hbox (40.27621pt too wide) in paragraph at lines 1598--1606
  [][] 
  []
 
-[49] [50]
+[51] [52]
 Chapter 10.
-[51
+[53
 
 ]
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[52] [53] [54] [55]
+[54] [55] [56] [57]
 Chapter 11.
 
 Overfull \hbox (28.81436pt too wide) in paragraph at lines 1981--1985
@@ -1050,7 +1050,7 @@ lity_wrist\T1/lmr/m/n/10.95 , \T1/lmtt/m/n/10.95 modality_us\T1/lmr/m/n/10.95 ,
  \T1/lmtt/m/n/10.95 modality_tpv_wrist\T1/lmr/m/n/10.95 ,
  []
 
-[56
+[58
 
 ]
 LaTeX Font Info:    External font `lmex10' loaded for size
@@ -1064,35 +1064,65 @@ Package hyperref Warning: Token not allowed in a PDF string (Unicode):
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
 (hyperref)                removing `math shift' on input line 2026.
 
-[57] [58] [59] [60]
+[59] [60] [61] [62]
 Chapter 12.
-[61
 
-]
+Underfull \hbox (badness 10000) in paragraph at lines 2240--2241
+[]|\T1/lmr/m/n/10 an untested con-ver-sion,
+ []
+
+
+Underfull \hbox (badness 3701) in paragraph at lines 2244--2245
+[]|\T1/lmr/m/n/10 ``the pol-icy's ad-van-tage col-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 2247--2247
+[]|\T1/lmr/m/n/10 rig-calibrated lim-its clamp
+ []
+
+
+Underfull \hbox (badness 5622) in paragraph at lines 2247--2247
+\OT1/lmr/m/n/10 81\OML/lmm/m/it/10 :\OT1/lmr/m/n/10 2%$ \T1/lmr/m/n/10 of chunk
+s and halt
+ []
+
+
+Underfull \hbox (badness 7012) in paragraph at lines 2250--2250
+[]|\T1/lmr/m/n/10 the chunk-weighted ag-gre-
+ []
+
+[63
+
+] [64] [65]
 Chapter 13.
-[62
-
-] [63]
-Chapter 14.
-[64
+[66
 
 ]
-Overfull \hbox (35.97382pt too wide) in paragraph at lines 2356--2363
+Chapter 14.
+[67
+
+] [68]
+Chapter 15.
+[69
+
+]
+Overfull \hbox (35.97382pt too wide) in paragraph at lines 2489--2496
 \T1/lmtt/m/n/10.95 runs/eval/**/val.json \T1/lmr/m/n/10.95 by \T1/lmtt/m/n/10.9
 5 scripts/make_paper_figures.py \T1/lmr/m/n/10.95 and \T1/lmtt/m/n/10.95 script
 s/make_paper_tables.py\T1/lmr/m/n/10.95 ;
  []
 
-(main.bbl [65]
+(main.bbl [70]
 Underfull \hbox (badness 10000) in paragraph at lines 85--92
 []\T1/lmr/m/n/10.95 NVIDIA.  GR00T-H-N1.7 model check-point.  Hug-ging-Face mod
 el hub,
  []
 
-[66
+[71
 
-]) [67] (main.aux)
+]) [72] (main.aux)
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: 1EF6032BDDD024D52AC76868707A8D2A;18478.
+(rerunfilecheck)             Checksum: 99E4ECAD414460736F7B89E6065506E7;19833.
  )
-Output written on main.xdv (69 pages, 376940 bytes).
+Output written on main.xdv (74 pages, 394848 bytes).

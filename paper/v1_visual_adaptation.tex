@@ -203,13 +203,20 @@ Step & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & $\times$\,\texttt{zero
 \end{tabular}
 \end{table}
 
-On validation the result is emphatic and in the expected direction. V2 reaches
-$8.839$~mm, $0.588\times$ \texttt{copy\_last} --- better than the frozen
-control by $0.522$~mm ($5.6\%$) and better than V1 by $0.604$~mm. Paired over
-the same $44$ episodes it beats the control on $30$ and loses on $14$, median
-delta $+0.572$~mm, Wilcoxon $p = 0.00156$. Unlike V1, it wins on the
-chunk-weighted aggregate as well as per-episode, so the weighting artefact that
-concealed V1's effect does not arise here.
+On validation V2 reaches $8.839$~mm, $0.588\times$ \texttt{copy\_last}. Against
+the \emph{frozen control} that is a real effect: paired over the same $44$
+episodes it wins on $30$ and loses on $14$, median delta $+0.572$~mm, Wilcoxon
+$p = 0.00156$.
+
+Against \emph{depth 4} it is not. The chunk-weighted aggregate suggests a
+$0.604$~mm improvement, and the paired test over the same episodes returns
+\textbf{26 better, 18 worse, median delta $+0.081$~mm, $p = 0.513$}. The
+aggregate gap is carried by a handful of long episodes. This is the third time
+chunk weighting has produced a conclusion the per-episode test does not
+support in this project, after E9 and V1, and the first draft of this chapter
+reported the aggregate as the headline anyway. The lesson does not appear to
+transfer by being written down; see Section~\ref{sec:audit} for the standing
+rule that replaced it.
 
 The validation curve is also the first in this series to look converged:
 $9.220$, $8.852$, $8.839$~mm at steps $16{,}000$, $18{,}000$, $20{,}000$. The
@@ -246,21 +253,49 @@ adapted arms clear the frozen control on test at $p < 10^{-7}$.}
 
 Adapting the visual backbone helps, and the evidence for it is now strong from
 two independent arms at $p \approx 10^{-8}$ and $10^{-9}$. \textbf{Doubling the
-adapted stack from four blocks to eight buys nothing measurable.} Depth~8
+adapted stack from four blocks to eight buys nothing measurable, on either
+split.} Depth 8 against depth 4 is a null on test ($p = 0.665$) and a null on
+validation ($p = 0.513$). Depth~8
 records $9.322$~mm on test against depth~4's $9.253$ --- a gap of $0.069$~mm,
 $0.7\%$, at the edge of the noise floor and in the \emph{wrong} direction from
 what validation predicted --- and the paired test over the same episodes is a
 clean null, better on $40$ and worse on $44$.
 
-The generalisation gap is where the two arms differ, and it is worth stating
-numerically. Depth~8 degrades from $8.839$~mm on validation to $9.322$ on test,
-$+5.5\%$. Depth~4 \emph{improves}, $9.443 \rightarrow 9.253$, $-2.0\%$. The
-frozen control degrades $+3.6\%$. So the extra $50.4$\,M trainable vision
-parameters bought a better fit to the validation episodes and did not carry it
-across the split --- which is the ordinary signature of capacity exceeding what
-$1{,}629$ training episodes can support, and is the answer to the ambiguity
-one depth could not resolve. Four blocks was not too small a lever. Four
-blocks was enough.
+It is tempting to explain this with a generalisation gap. Depth~8 moves from
+$8.839$~mm on validation to $9.352$ on test ($+5.5\%$); depth~4 moves the other
+way, $9.443 \rightarrow 9.253$ ($-2.0\%$); the frozen control degrades $+3.6\%$.
+An earlier draft read that as capacity overfitting and built a set of
+recommendations on it.
+
+That reading does not survive its own error bars, and the pattern should have
+warned us: it is not monotone in depth. If additional trainable capacity caused
+the gap, the \emph{frozen} arm would generalise best, and it does not.
+
+Bootstrapping the aggregate over episodes gives the reason.
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+ & mean (mm) & 95\% CI & width \\
+\midrule
+depth 4, validation & $9.443$ & $[7.587,\ 12.157]$ & $48.4\%$ of the mean \\
+depth 8, validation & $8.839$ & $[7.248,\ 11.123]$ & $43.8\%$ \\
+depth 4, test & $9.253$ & $[8.083,\ 10.694]$ & $28.2\%$ \\
+depth 8, test & $9.352$ & $[8.158,\ 10.914]$ & $29.5\%$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The confidence interval on a validation aggregate is about $4.6$~mm wide. The
+gaps being interpreted are $0.2$--$0.5$~mm. \textbf{Every unpaired comparison of
+aggregates in this chapter is below the resolution of the instrument that
+produced it}, and the generalisation-gap argument is withdrawn.
+
+Paired comparisons are unaffected, because pairing removes the between-episode
+variance that dominates these intervals: depth~4 and depth~8 each beat the
+frozen control at $p \le 10^{-7}$ on $84$ paired episodes, and are
+indistinguishable from each other on both splits. Those are the results that
+stand.
 
 One qualification travels with this. Test has now been read for three arms in
 this chapter, and each reading makes the split slightly less held-out than the
