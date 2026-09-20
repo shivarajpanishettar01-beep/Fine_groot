@@ -18,9 +18,67 @@ predictions disagree about whether the effect exists.**
 
 **The policy's margin over momentum is also far smaller than reported.**
 Open-loop it is 38% better than `copy_last`; executed it is 4.8% better, and at
-stride 10 marginally WORSE (18.232 vs 18.214). What survives is one axis and it
-is the right one: **executed contact-axis error 2.7 mm vs momentum's 4.6, a 41%
-reduction**, consistent across all three arms. That is probe pressure.
+stride 10 marginally WORSE (18.232 vs 18.214).
+
+### THE CONTACT AXIS IS WHERE THIS POLICY ACTUALLY WORKS
+
+The one result that survives every reframing, and the one worth carrying
+forward. Executed, test split, stride 5:
+
+| arm | contact (mm) | vs `copy_last` | vs `zero_delta` |
+|---|---|---|---|
+| `zero_delta` (no motion) | 6.781 | -- | -- |
+| `copy_last` (momentum) | 4.633 | -- | -31.7% |
+| E8 frozen (depth 0) | 2.701 | **-41.7%** | -60.2% |
+| **V1 depth 4** | **2.692** | **-41.9%** | **-60.3%** |
+| V2 depth 8 | 2.716 | -41.4% | -59.9% |
+
+**~42% below momentum and ~60% below standing still, consistent across all
+three arms.** This is the probe-pressure axis -- how hard the transducer is
+pushed into tissue -- so it is the axis that governs both image quality and
+patient safety, and it is the axis a momentum extrapolator has no way to model
+because contact force is not a smooth continuation of recent motion.
+
+**And it is almost the only thing training improves.** Across the ten
+checkpoints of a run, executed error by axis:
+
+| arm | in-plane | contact |
+|---|---|---|
+| V1, ckpt 2000 -> 20000 | 18.043 -> 17.635 (**-2.3%**) | 3.733 -> 2.857 (**-23.5%**) |
+| V2, ckpt 2000 -> 20000 | 18.102 -> 17.640 (**-2.6%**) | 4.164 -> 2.895 (**-30.5%**) |
+
+Twenty thousand steps of training buy ~2.5% on the in-plane axes and 24-30% on
+the contact axis. **The ultrasound image is teaching the policy about contact,
+not about where to sweep.** That is consistent with everything else measured
+here: `direction_cosine` never beats `copy_last` by much (0.819 vs 0.808), and
+the in-plane path is close to what momentum would have produced anyway.
+
+**A warning about the new selection metric, and it already bit.** Executed
+error is a 3D norm, so it is dominated by in-plane magnitude (~17.6 mm against
+contact's ~2.9). The contact axis moves 1.286 mm across V2's checkpoints while
+the total moves only 0.949 -- **the metric now used for selection partially
+DILUTES the one axis that is actually improving.**
+
+Ranking V2's ten checkpoints three ways gives three different winners:
+
+| metric | V2 picks | V1 picks |
+|---|---|---|
+| open-loop chunk MAE | `checkpoint-20000` | `checkpoint-18000` |
+| executed total (now selects) | `checkpoint-18000` | `checkpoint-18000` |
+| **executed CONTACT axis** | **`checkpoint-16000`** | `checkpoint-18000` |
+
+V1 is unanimous. V2 is not, and **`checkpoint-16000` has been deleted** -- the
+prune kept the top two by executed total, and 16000 was third. Its scores
+survive in `results/V2-visual-last8/` (contact 2.878 against 18000's 2.893 and
+20000's 2.895), the weights do not. The margin is 0.015 mm, well inside the
+noise floor, so nothing of value was probably lost -- but the retention policy
+is one metric wide and there are demonstrably three, which is the structural
+problem rather than this instance of it.
+
+**Do not re-prune future runs to the top two of a single axis.** Either keep
+the union of the top-two by each metric, or decide deliberately that contact is
+the selection axis and rank by it. Neither has been done; this is the open
+question and it is now a concrete one rather than a suggestion.
 
 ### Selection changed
 
