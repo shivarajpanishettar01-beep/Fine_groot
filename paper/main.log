@@ -838,15 +838,15 @@ LaTeX Font Info:    External font `lmex10' loaded for size
 
  [3
 
-] [4] (main.lot
-Underfull \hbox (badness 1354) in paragraph at lines 33--33
+] [4] (main.lot [5
+
+]
+Underfull \hbox (badness 1354) in paragraph at lines 34--34
  [][] [][]\T1/lmr/m/n/10.95 E8 against ev-ery prior model on iden-ti-cal eval-u
 -a-tion data. \T1/lmtt/m/n/10.95 copy_last 
  []
 
-[5
-
-])
+)
 \tf@lot=\write7
 \openout7 = `main.lot'.
 
@@ -954,13 +954,7 @@ Overfull \hbox (68.13751pt too wide) in paragraph at lines 292--299
 File: figures//depth_fidelity.pdf Graphic file (type pdf)
 <use figures//depth_fidelity.pdf>
 [29] (tables/depth_executor.tex) [30] (tables/executor_selection.tex)
-Underfull \hbox (badness 1242) in paragraph at lines 405--411
-[]\T1/lmr/m/n/10.95 The two agree on depth $\OT1/lmr/m/n/10.95 4$ \T1/lmr/m/n/1
-0.95 and dis-agree on depth $\OT1/lmr/m/n/10.95 8$\T1/lmr/m/n/10.95 , where the
- ex-ecu-tor prefers
- []
-
-[31] [32]) [33]
+(tables/selection_spread.tex) [31] [32]) [33]
 Chapter 8.
 [34
 
@@ -1094,6 +1088,6 @@ el hub,
 
 ]) [66] (main.aux)
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: BCFB34662DA5AD5A9B9EFF8B8585CD36;17508.
+(rerunfilecheck)             Checksum: 2579DE009C08D96512A4D05BECDA9173;18025.
  )
-Output written on main.xdv (68 pages, 366668 bytes).
+Output written on main.xdv (68 pages, 371408 bytes).

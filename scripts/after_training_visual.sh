@@ -142,15 +142,35 @@ PY
 # archived and printed -- it is the comparable number against every earlier
 # experiment in this project -- but it no longer decides.
 echo
-echo "### 2b. selecting on EXECUTED error (open-loop reported, not decisive)"
+echo "### 2b. selecting on the EXECUTED CONTACT axis"
+# Contact, not the 3D executed total, and not the chunk mean. Measured reasons,
+# in order of weight:
+#
+#   It is the axis that learns. Over ten checkpoints the in-plane component
+#   moves 2.3% (V1) and 2.6% (V2); contact moves 23.5% and 30.5%.
+#
+#   It is the axis that discriminates. Spread across V2's checkpoints: contact
+#   44.7% of its best, executed total 5.1%, in-plane 2.7%. A metric with a 5%
+#   spread is close to not selecting at all.
+#
+#   It is the axis that matters. Contact is probe pressure -- acoustic
+#   coupling, image quality, patient safety -- and the one a momentum
+#   extrapolator cannot model, since contact force is not a smooth
+#   continuation of recent motion. Executed, the policy sits ~42% below
+#   `copy_last` there and ~60% below `zero_delta`.
+#
+# The 3D total is a norm dominated by in-plane magnitude (~17.6 mm against
+# contact's ~2.9), so selecting on it dilutes the only axis that is moving by
+# roughly six to one. All four rankings are printed; only this one decides.
 $PY scripts/select_by_executor.py --pattern "$TAG-checkpoint-*-val" \
-  --split val --stride "${EXEC_STRIDE:-5}" --out "$RESULTS" 2>&1 | tail -20 \
+  --split val --stride "${EXEC_STRIDE:-5}" --rank-by "${SELECT_AXIS:-contact}" \
+  --out "$RESULTS" 2>&1 | tail -24 \
   || echo "  executor selection failed -- falling back to the chunk metric below"
 
 best=$(RESULTS="$RESULTS" $PY - <<'PY'
 import json, os, pathlib
 f = pathlib.Path(os.environ["RESULTS"]) / "executor_selection_val.json"
-print(json.load(open(f))["selected_by_executor"] if f.exists() else "")
+print(json.load(open(f))["selected"] if f.exists() else "")
 PY
 )
 
@@ -305,6 +325,24 @@ if [ ! -f $RESULTS/RESULTS.md ]; then
   exit 1
 fi
 echo "### 4. pruning to the top 2 by val ${APPLY:-(dry run -- pass --apply to delete)}"
+# The retention policy is ONE metric wide and there are four. On V2 the contact
+# axis, the executed total, the in-plane axis and the chunk mean each picked a
+# DIFFERENT checkpoint, and the contact winner (16000) had already been deleted
+# by a prune ranked on the executed total. The margin was 0.015 mm so nothing
+# of value was lost, but the structure allows losing something. If a run's four
+# winners disagree and the margins are not inside the noise floor, widen
+# --keep-best or keep the union by hand BEFORE running this with --apply.
+RESULTS="$RESULTS" $PY - <<'PY' || true
+import json, os, pathlib
+f = pathlib.Path(os.environ["RESULTS"]) / "executor_selection_val.json"
+if f.exists():
+    sel = json.load(open(f)).get("selected_by") or {}
+    if len(set(v for v in sel.values() if v)) > 1:
+        print("  !! the four metrics disagree: " +
+              ", ".join(f"{k}={v}" for k, v in sel.items()))
+        print("     the prune below keeps the top two by the SELECTING axis "
+              "only; check the margins before --apply.")
+PY
 # Scores come from the ARCHIVE, not from --eval-root. Two reasons, both
 # measured on this run:
 #   1. `--eval-suffix -val` is parsed by argparse as another OPTION, because the
@@ -332,8 +370,10 @@ import json, os, pathlib
 root = pathlib.Path(os.environ["RESULTS"])
 ex = root / "executor_selection_val.json"
 if ex.exists():
-    rows = json.load(open(ex))["checkpoints"]
-    print(json.dumps({str(r["step"]): r["executed_mm"] for r in rows}))
+    d = json.load(open(ex))
+    field = {"contact": "contact_mm", "executed": "executed_mm",
+             "inplane": "inplane_mm"}[d.get("rank_by", "contact")]
+    print(json.dumps({str(r["step"]): r[field] for r in d["checkpoints"]}))
 else:
     rows = json.load(open(root / "checkpoints_val.json"))
     print(json.dumps({str(r["step"]): r["trans_mae_mm"] for r in rows}))

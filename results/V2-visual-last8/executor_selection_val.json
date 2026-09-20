@@ -2,8 +2,16 @@
   "stride": 5,
   "fps": 30.0,
   "split": "val",
-  "selected_by_executor": 18000,
+  "rank_by": "contact",
+  "selected": 16000,
+  "selected_by_executor": 16000,
   "selected_by_open_loop": 20000,
+  "selected_by": {
+    "contact": 16000,
+    "executed": 18000,
+    "inplane": 12000,
+    "open-loop": 20000
+  },
   "checkpoints": [
     {
       "executed_mm": 19.403489613635795,

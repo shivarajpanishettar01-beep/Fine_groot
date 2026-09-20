@@ -444,6 +444,58 @@ scored with.
 - **If V1 does not win:** that is the V1 result. Record it. **Do not widen to
   last-8 inside this run**, and do not change a second variable in response.
 
+## 7b. Superseded: V1 re-scored under the executor (2026-09-20)
+
+**The selection rule in §7 above is the one this run was judged by. It is no
+longer the project's rule.** Kept as written, because it is what actually
+decided V1's checkpoint; §7c records what changed and why. See
+`docs/V2_VISUAL_LAST8.md` for the full argument and
+`scripts/select_by_executor.py` for the implementation.
+
+V1 replayed through `RecedingHorizonExecutor` at stride 5, test split, 84
+episodes, against the recorded path:
+
+| | executed | in-plane | contact |
+|---|---|---|---|
+| `zero_delta` | 26.276 | 23.662 | 6.781 |
+| `copy_last` | 24.199 | 22.673 | 4.633 |
+| E8 frozen (depth 0) | 23.037 | 22.274 | 2.701 |
+| **V1 (depth 4)** | **23.033** | 22.279 | **2.692** |
+| V2 (depth 8) | 23.044 | 22.274 | 2.716 |
+
+**V1 is the best of the three arms on both executed total and the contact
+axis** — by 0.004 mm and 0.009 mm respectively, which is to say the three arms
+are indistinguishable. The chunk metric separates them by 0.446 mm and reaches
+p = 4.4e-08 for V1 against the frozen control. Two metrics from identical
+predictions disagree about whether the effect exists.
+
+V1's contact-axis error is **41.9% below `copy_last` and 60.3% below
+`zero_delta`** — the largest margin of any arm, and the one number in this
+chapter that survives every reframing of the metric.
+
+## 7c. The selection rule that replaced §7
+
+Selection is now the **executed contact-axis error** on val. Under it V1's
+checkpoint is unchanged:
+
+| axis | V1 selects |
+|---|---|
+| **contact (now decides)** | **checkpoint-18000** |
+| executed total | checkpoint-18000 |
+| in-plane | checkpoint-20000 |
+| open-loop chunk MAE (the old rule) | checkpoint-18000 |
+
+Three of four agree, so **V1's reported checkpoint and every number in §0 stand
+unchanged.** V2 was not so lucky — its four axes name four different
+checkpoints and the contact winner had already been pruned.
+
+Spread across V1's ten checkpoints, which is what says whether a quantity
+selects at all: contact 0.916 mm (32.5% of its best), executed total 0.798 mm
+(4.3%), in-plane 0.408 mm (2.3%), chunk MAE 4.814 mm (51.0%). The executed
+total and the in-plane component barely discriminate; the contact axis does.
+
+Record: `results/V1-visual-last4/executor_selection_val.json`.
+
 ## 8. Remaining warnings and risks
 
 1. **`loss_axes` is on in V1 and was off in E8.** Weights are 1/1/1, and

@@ -265,23 +265,55 @@ def main() -> int:
             f"{d['executed_contact_mm_mean']:.3f} \\\\")
     w("depth_executor", "\n".join(lines))
 
-    # ---- executor vs chunk-metric selection, per arm ----------------------
-    lines = []
+    # ---- which checkpoint each axis selects, and how much each one
+    # ---- discriminates at all --------------------------------------------
+    AXES = (("contact", "contact_mm", "Contact"),
+            ("executed", "executed_mm", "Executed (3D)"),
+            ("inplane", "inplane_mm", "In-plane"),
+            ("open-loop", "open_loop_mm", "Chunk MAE"))
+
+    sel_rows, spread = [], {}
     for label, arch in (("depth 4 (V1)", args.v1), ("depth 8 (V2)", args.v2)):
         f = arch / "executor_selection_val.json"
         if not f.exists():
-            lines.append(f"{label} & --- & --- & --- \\\\")
+            sel_rows.append(f"{label} & --- & --- & --- & --- \\\\")
             continue
         d = json.loads(f.read_text())
-        ex, ol = d["selected_by_executor"], d["selected_by_open_loop"]
-        rows_ = {r["step"]: r for r in d["checkpoints"]}
-        spread = (max(r["executed_mm"] for r in d["checkpoints"])
-                  - min(r["executed_mm"] for r in d["checkpoints"]))
-        agree = "same" if ex == ol else f"\\textbf{{differ}}"
-        lines.append(
-            f"{label} & \\texttt{{{num(ex)}}} & \\texttt{{{num(ol)}}} & "
-            f"{agree} & {spread:.3f} \\\\")
-    w("executor_selection", "\n".join(lines))
+        picks = d.get("selected_by") or {}
+        cells = []
+        for name, _, _ in AXES:
+            step = picks.get(name)
+            txt = f"\\texttt{{{num(step)}}}" if step else "---"
+            # Bold the SELECTING axis, not every axis that happens to agree
+            # with it -- on V1 three of four agree and bolding all three would
+            # read as though three metrics were deciding.
+            if name == "contact":
+                txt = f"\\textbf{{{txt}}}"
+            cells.append(txt)
+        sel_rows.append(f"{label} & " + " & ".join(cells) + " \\\\")
+
+        ck = d["checkpoints"]
+        for name, field, _ in AXES:
+            vals = [r[field] for r in ck if r.get(field) is not None]
+            if vals:
+                lo = min(vals)
+                spread.setdefault(name, {})[label] = (max(vals) - lo,
+                                                      100 * (max(vals) - lo) / lo)
+    w("executor_selection", "\n".join(sel_rows))
+
+    lines = []
+    for name, _, pretty in AXES:
+        v1 = spread.get(name, {}).get("depth 4 (V1)")
+        v2 = spread.get(name, {}).get("depth 8 (V2)")
+        bold = name == "contact"
+        lab = f"\\textbf{{{pretty}}}" if bold else pretty
+        def cell(x):
+            if x is None:
+                return "---"
+            t = f"{x[0]:.3f} ({x[1]:.1f}\\%)"
+            return f"\\textbf{{{t}}}" if bold else t
+        lines.append(f"{lab} & {cell(v1)} & {cell(v2)} \\\\")
+    w("selection_spread", "\n".join(lines))
 
     # ---- trainable parameters across the series ---------------------------
     def trainable(results: Path) -> str:

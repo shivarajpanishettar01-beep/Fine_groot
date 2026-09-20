@@ -379,41 +379,91 @@ $18.214$). What survives is one axis, and it is the one that matters for a
 probe in contact: \textbf{executed contact-axis error is $2.7$\,mm against
 momentum's $4.6$, a $41\%$ reduction}, consistent across all three arms.
 
-\subsection{Selection}
+\subsection{Selection, and the axis that carries it}
 \label{sec:executorselection}
 
-Because the two metrics disagree, the one that selects checkpoints matters.
-Both are computed for every checkpoint --- the replay needs no GPU, only the
-per-episode arrays the evaluation already writes --- and selection now uses the
-executed error, with the chunk mean retained and reported because it is the
-quantity comparable to every earlier experiment in this report.
+Because the metrics disagree, the one that selects checkpoints matters. Both
+are computed for every checkpoint --- the replay needs no GPU, only the
+per-episode arrays the evaluation already writes --- but the choice turns out
+not to be between two metrics. It is between four, and they disagree with each
+other.
 
 \begin{table}[t]\centering
-\caption[Executor selection]{Which checkpoint each metric selects, on
-validation. ``Spread'' is the executed-error range across all ten checkpoints
-of that run.}
+\caption[Selection by axis]{Which checkpoint each quantity selects, on
+validation. Bold is the axis that now decides.}
 \label{tab:executorselection}
-\begin{tabular}{lllrr}
+\begin{tabular}{lllll}
 \toprule
-Arm & Executor picks & Chunk metric picks & Agreement & Spread (mm) \\
+Arm & Contact & Executed (3D) & In-plane & Chunk MAE \\
 \midrule
 \inputtable{executor_selection} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The two agree on depth $4$ and disagree on depth $8$, where the executor
-prefers \texttt{checkpoint-18000} to the chunk metric's
-\texttt{checkpoint-20000}. The practical consequence here is nil --- the
-retention policy keeps the top two, and both survive --- but it is a selection
-made on the wrong quantity, and on a run whose top two were further apart it
-would not have been recoverable.
+Depth $4$ is nearly unanimous. Depth $8$ is not: four quantities computed from
+one set of predictions name four different checkpoints.
 
-The more informative number is the spread. Executed error varies by $0.949$\,mm
-across V2's ten checkpoints, $5.1\%$ of the best; the chunk metric varies by
-$5.390$\,mm, $61\%$. \textbf{The chunk metric discriminates about twelve times
-more strongly between checkpoints than the controller does.} Most of what it is
-measuring is invisible once the prediction is executed.
+\textbf{Selection is now the executed contact-axis error}, for three measured
+reasons.
+
+\emph{It is the axis that learns.} Across the ten checkpoints of a run the
+in-plane component of executed error improves by $2.3\%$ (depth 4) and $2.6\%$
+(depth 8). The contact component improves by $23.5\%$ and $30.5\%$. Twenty
+thousand training steps buy almost nothing in the plane of the sweep and a
+quarter to a third of the contact error.
+
+\emph{It is the axis that discriminates.} A selector that cannot separate
+checkpoints is not selecting.
+
+\begin{table}[t]\centering
+\caption[Selector spread]{Range of each quantity across a run's ten
+checkpoints, absolute and as a percentage of that quantity's best value. A
+metric with a few per cent of spread is close to choosing at random.}
+\label{tab:selectionspread}
+\begin{tabular}{lrr}
+\toprule
+Quantity & Depth 4 (V1) & Depth 8 (V2) \\
+\midrule
+\inputtable{selection_spread} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The 3D executed total spans $5.1\%$ of its best across V2's checkpoints and the
+in-plane component $2.7\%$; the contact axis spans $44.7\%$. The total is a
+Euclidean norm dominated by in-plane magnitude --- roughly $17.6$\,mm against
+contact's $2.9$ --- so selecting on it dilutes the only component that is
+moving by about six to one. The chunk mean spans more still ($61.0\%$), but
+Section~\ref{sec:executor} has already shown what that spread is measuring: a
+part of the prediction the controller never executes.
+
+\emph{It is the axis that matters.} Contact is probe pressure. It governs
+acoustic coupling and therefore image quality, and it is the axis on which a
+scan can injure. It is also the axis momentum cannot model, because contact
+force is not a smooth continuation of recent motion --- which is why the
+policy's margin there ($\approx 42\%$ below \texttt{copy\_last}, $\approx 60\%$
+below \texttt{zero\_delta}) is the one result in this chapter that survives
+every reframing of the metric.
+
+\subsection{What this cost, and a defect in the retention policy}
+
+Moving the selector had a consequence that is worth recording rather than
+tidying away. On depth $8$ the contact axis selects
+\texttt{checkpoint-16000}, and that checkpoint no longer exists: the run was
+pruned to the top two by the \emph{executed total}, on which 16000 ranked
+third, and the other eight were deleted after their scores were archived. Its
+numbers survive --- contact $2.878$\,mm against 18000's $2.893$ and 20000's
+$2.895$ --- and the weights do not.
+
+The margin is $0.015$\,mm, far inside this project's run-to-run noise floor, so
+in all likelihood nothing of value was lost. The structure is the finding: the
+retention policy is one metric wide and there are four, so a run whose winners
+disagree by more than the noise floor would lose the selected checkpoint
+permanently. The post-training script now prints a warning when the four
+disagree, before any deletion. The reported depth-8 result is therefore the
+best \emph{surviving} checkpoint on the selecting axis,
+\texttt{checkpoint-18000}, and that is the checkpoint carried to test.
 
 \subsection{What this does not license}
 

@@ -1,8 +1,28 @@
 #!/usr/bin/env python3
-"""Rank checkpoints by what the CONTROLLER executes, not by open-loop chunk MAE.
+"""Rank checkpoints by what the CONTROLLER executes on the CONTACT axis.
 
     python scripts/select_by_executor.py --pattern 'v2_visual_last8-checkpoint-*-val' \
         --split val --out results/V2-visual-last8
+
+Why contact, and not the 3D executed error
+-------------------------------------------
+Executed error is a Euclidean norm over three axes, and on this task it is
+dominated by in-plane magnitude -- roughly 17.6 mm against the contact axis's
+2.9. That makes it a poor selector here, because in-plane is not what training
+moves. Over the ten checkpoints of a run the in-plane component improves 2.3%
+(V1) and 2.6% (V2) while the contact component improves 23.5% and 30.5%. The
+total therefore dilutes, by a factor of roughly six, the only axis that is
+actually learning.
+
+Contact is also the axis that matters. It is probe pressure -- how hard the
+transducer is pushed into tissue -- which governs acoustic coupling, image
+quality and patient safety, and it is the axis a momentum extrapolator cannot
+model, because contact force is not a smooth continuation of recent motion.
+Executed, the policy sits ~42% below `copy_last` and ~60% below `zero_delta`
+there, and that margin is the one result in this project that survives every
+reframing of the metric.
+
+All three rankings are always computed and printed. Only `--rank-by` decides.
 
 Why selection should not use the chunk metric
 ---------------------------------------------
@@ -110,6 +130,11 @@ def main() -> int:
     ap.add_argument("--pattern", required=True,
                     help="glob under runs/eval/, e.g. 'v2_*-checkpoint-*-val'")
     ap.add_argument("--split", default="val")
+    ap.add_argument("--rank-by", choices=("contact", "executed", "inplane"),
+                    default="contact",
+                    help="which executed component selects. Default contact: "
+                         "the 3D total is dominated by in-plane magnitude and "
+                         "dilutes the axis training actually moves.")
     ap.add_argument("--stride", type=int, default=5,
                     help="controller replan interval in frames (5 = 167 ms at 30 Hz)")
     ap.add_argument("--fps", type=float, default=30.0)
@@ -131,42 +156,64 @@ def main() -> int:
         print(f"  checkpoint-{step:<6} executed {r['executed_mm']:7.3f} mm  "
               f"(in-plane {r['inplane_mm']:6.3f}, contact {r['contact_mm']:5.3f})")
 
-    by_exec = sorted(rows, key=lambda r: r["executed_mm"])
+    FIELD = {"contact": "contact_mm", "executed": "executed_mm",
+             "inplane": "inplane_mm"}
+    key = FIELD[args.rank_by]
+
+    ranks = {n: sorted(rows, key=lambda r: r[f]) for n, f in FIELD.items()}
     scored = [r for r in rows if r["open_loop_mm"] is not None]
-    by_open = sorted(scored, key=lambda r: r["open_loop_mm"]) if scored else []
+    ranks["open-loop"] = sorted(scored, key=lambda r: r["open_loop_mm"])
 
-    print(f"\n{'rank':>5}  {'by EXECUTED':<34}{'by open-loop chunk MAE':<34}")
+    order = ("contact", "executed", "inplane", "open-loop")
+    print(f"\n{'rank':>5}  " + "".join(
+        f"{('by ' + n.upper() + (' *' if n == args.rank_by else '')):<26}"
+        for n in order))
     for i in range(len(rows)):
-        a = by_exec[i]
-        left = f"checkpoint-{a['step']:<6} {a['executed_mm']:7.3f} mm"
-        right = ""
-        if i < len(by_open):
-            b = by_open[i]
-            right = f"checkpoint-{b['step']:<6} {b['open_loop_mm']:7.3f} mm"
-        print(f"{i + 1:>5}  {left:<34}{right:<34}")
+        cells = []
+        for n in order:
+            lst = ranks[n]
+            if i >= len(lst):
+                cells.append(" " * 26); continue
+            r = lst[i]
+            f = "open_loop_mm" if n == "open-loop" else FIELD[n]
+            cells.append(f"{r['step']:<7}{r[f]:8.3f}".ljust(26))
+        print(f"{i + 1:>5}  " + "".join(cells))
+    print("\n  * = the axis that selects")
 
-    best_e, best_o = by_exec[0], (by_open[0] if by_open else None)
-    print()
-    if best_o and best_e["step"] != best_o["step"]:
-        print(f"SELECTION DIFFERS: executor picks checkpoint-{best_e['step']}, "
-              f"the chunk metric picks checkpoint-{best_o['step']}.")
-        alt = next(r for r in rows if r["step"] == best_o["step"])
-        print(f"  executed:  {best_e['executed_mm']:.3f} vs "
-              f"{alt['executed_mm']:.3f} mm "
-              f"({alt['executed_mm'] - best_e['executed_mm']:+.3f})")
-    elif best_o:
-        print(f"Both metrics select checkpoint-{best_e['step']}.")
-    spread = by_exec[-1]["executed_mm"] - by_exec[0]["executed_mm"]
-    print(f"  executed spread across checkpoints: {spread:.3f} mm "
-          f"({100 * spread / by_exec[0]['executed_mm']:.1f}% of the best)")
+    best = ranks[args.rank_by][0]
+    print(f"\nSELECTED: checkpoint-{best['step']} "
+          f"({args.rank_by} {best[key]:.3f} mm)")
+    for n in order:
+        alt = ranks[n][0] if ranks[n] else None
+        if alt is None or n == args.rank_by:
+            continue
+        mark = "same" if alt["step"] == best["step"] else "DIFFERS"
+        print(f"  {n:<10} would pick checkpoint-{alt['step']:<7} {mark}")
+
+    # The spread is what says how much a metric discriminates at all.
+    for n in order:
+        lst = ranks[n]
+        if not lst:
+            continue
+        f = "open_loop_mm" if n == "open-loop" else FIELD[n]
+        sp = lst[-1][f] - lst[0][f]
+        print(f"  spread by {n:<10} {sp:7.3f} mm "
+              f"({100 * sp / lst[0][f]:5.1f}% of its best)")
+    best_e, best_o = best, (ranks["open-loop"][0] if ranks["open-loop"] else None)
 
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         p = args.out / f"executor_selection_{args.split}.json"
         p.write_text(json.dumps({
             "stride": args.stride, "fps": args.fps, "split": args.split,
+            "rank_by": args.rank_by,
+            "selected": best_e["step"],
+            # Kept under the old name so anything already reading this file
+            # keeps working; it is now whatever --rank-by chose.
             "selected_by_executor": best_e["step"],
             "selected_by_open_loop": best_o["step"] if best_o else None,
+            "selected_by": {n: (lst[0]["step"] if lst else None)
+                            for n, lst in ranks.items()},
             "checkpoints": rows,
         }, indent=2))
         print(f"\nwrote {p}")
