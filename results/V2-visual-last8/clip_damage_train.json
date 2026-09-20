@@ -1,0 +1,30 @@
+{
+  "split": "train",
+  "n_chunks": 4000,
+  "incidence": {
+    "limit_sigma": 5.0,
+    "n_chunks": 4000,
+    "max_abs_z": 9.591727443891166,
+    "fraction_components_clipped": 0.0020616666666666665,
+    "fraction_chunks_clipped": 0.02125,
+    "n_chunks_clipped": 85,
+    "cost_mm": {
+      "mean_over_all": 0.0929283638457855,
+      "max": 79.56281211227177,
+      "mean_over_clipped_chunks": 4.373099475095788
+    }
+  },
+  "n_clipped": 85,
+  "n_artefact_like": 0,
+  "artefact_fraction": 0.0,
+  "spike_ratio_threshold": 0.5,
+  "largest_step_mm_median": 10.832123606383622,
+  "per_frame_mm_p99_9": 11.087436320747196,
+  "per_frame_mm_max": 17.068897100131878,
+  "by_phase": {
+    "approach": 72,
+    "sweeping": 9,
+    "contact_onset": 4
+  },
+  "n_distinct_episodes": 17
+}

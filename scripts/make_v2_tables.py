@@ -242,16 +242,18 @@ def main() -> int:
         return json.loads(Path(hits[0]).read_text()) if hits else None
 
     TRAJ = {
+        "\\texttt{oracle} --- ground truth (floor)":
+            "runs/eval/v2_visual_last8-checkpoint-20000-TEST/*/test/trajectory_tum/*oracle*.json",
         "\\texttt{zero\\_delta} (no motion)":
-            "runs/eval/v2_visual_last8-checkpoint-20000-TEST/*/test/trajectory/*zero_delta*.json",
+            "runs/eval/v2_visual_last8-checkpoint-20000-TEST/*/test/trajectory_tum/*zero_delta*.json",
         "\\texttt{copy\\_last} (momentum)":
-            "runs/eval/v2_visual_last8-checkpoint-20000-TEST/*/test/trajectory/*copy_last*.json",
+            "runs/eval/v2_visual_last8-checkpoint-20000-TEST/*/test/trajectory_tum/*copy_last*.json",
         "depth 0 --- frozen vision (E8)":
-            "runs/eval/TEST-e8-wrist-us-ckpt20000/*/test/trajectory/*e8*.json",
+            "runs/eval/TEST-e8-wrist-us-ckpt20000/*/test/trajectory_tum/*e8*.json",
         "depth 4 --- blocks 20--23 (V1)":
-            "runs/eval/v1_visual_last4-checkpoint-18000-TEST/*/test/trajectory/*v1*.json",
+            "runs/eval/v1_visual_last4-checkpoint-18000-TEST/*/test/trajectory_tum/*v1*.json",
         "depth 8 --- blocks 16--23 (V2)":
-            "runs/eval/v2_visual_last8-checkpoint-20000-TEST/*/test/trajectory/*v2*.json",
+            "runs/eval/v2_visual_last8-checkpoint-18000-TEST/*/test/trajectory_tum/*v2*.json",
     }
     lines = []
     for label, pat in TRAJ.items():

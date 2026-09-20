@@ -66,7 +66,7 @@ import sys
 import numpy as np
 
 from sonata_groot import safety as S
-from eval_trajectory import replay_episode
+from eval_trajectory import _limits, replay_episode
 
 BASELINES = ("zero_delta", "copy_last", "constant_velocity", "oracle")
 
@@ -88,11 +88,20 @@ def discover(pattern: str, split: str) -> list[tuple[int, Path, str]]:
 
 
 def executed_error(
-    split_dir: Path, method: str, *, stride: int, fps: float
+    split_dir: Path, method: str, *, stride: int, fps: float,
+    envelope: str = "tum",
 ) -> dict[str, float]:
-    """Mean executed error over every episode in the split."""
+    """Mean executed error over every episode in the split.
+
+    `envelope` is load-bearing. Under the class defaults -- which are the
+    measured RIG limits -- the in-plane cap binds on 81% of TUM chunks and the
+    force stop halts 15%, and ground truth itself scores 22.2 mm of "executed
+    error". Selecting on that ranks checkpoints by how they interact with a
+    safety envelope calibrated for another robot. Under `tum` the same ground
+    truth scores 0.214 mm.
+    """
     episodes = json.loads((split_dir / "manifest.json").read_text())["episodes"]
-    limits = S.EnvelopeLimits()
+    limits = _limits(envelope)
     tot, ip, cz = [], [], []
     for e in episodes:
         try:
@@ -130,6 +139,9 @@ def main() -> int:
     ap.add_argument("--pattern", required=True,
                     help="glob under runs/eval/, e.g. 'v2_*-checkpoint-*-val'")
     ap.add_argument("--split", default="val")
+    ap.add_argument("--envelope", choices=("tum", "rig", "none"), default="tum",
+                    help="safety envelope to replay under. Default tum; the "
+                         "rig defaults clamp 81%% of TUM chunks.")
     ap.add_argument("--rank-by", choices=("contact", "executed", "inplane"),
                     default="contact",
                     help="which executed component selects. Default contact: "
@@ -149,7 +161,8 @@ def main() -> int:
 
     rows = []
     for step, sd, method in found:
-        r = executed_error(sd, method, stride=args.stride, fps=args.fps)
+        r = executed_error(sd, method, stride=args.stride, fps=args.fps,
+                           envelope=args.envelope)
         r["step"], r["method"] = step, method
         r["open_loop_mm"] = open_loop(sd, method, args.split)
         rows.append(r)
@@ -206,6 +219,7 @@ def main() -> int:
         p = args.out / f"executor_selection_{args.split}.json"
         p.write_text(json.dumps({
             "stride": args.stride, "fps": args.fps, "split": args.split,
+            "envelope": args.envelope,
             "rank_by": args.rank_by,
             "selected": best_e["step"],
             # Kept under the old name so anything already reading this file

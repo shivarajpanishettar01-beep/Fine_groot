@@ -87,6 +87,51 @@ class EnvelopeLimits:
     #: Absolute z bounds in the robot base frame, metres. None disables.
     z_workspace_m: tuple[float, float] | None = None
 
+    @classmethod
+    def for_tum(cls) -> "EnvelopeLimits":
+        """Limits calibrated on TUM's own demonstrated motion, not the rig's.
+
+        **Read this before quoting any executed-error number.** The defaults on
+        this class are the measured *rig* values -- a UR7e on a vascular
+        phantom, where the probe barely moves. Applied to TUM, which is a
+        Franka performing full abdominal sweeps, they clamp the demonstrations
+        themselves:
+
+            in-plane chunk cap  6.0 mm   binds on 81.2% of TUM chunks
+            |z| chunk cap       2.0 mm   binds on 47.5%
+            |z| step cap        0.5 mm   binds on 14.1% of steps
+            force stop         10.0 N    HALTS the command on 15.1% of chunks
+
+        Replaying TUM through the rig envelope therefore measures the envelope,
+        not the policy. It was doing exactly that: ground truth itself, fed
+        through the executor under rig limits, scored 22.2 mm of "executed
+        error" -- 98.7% of the in-plane figure -- and with these limits it
+        scores **0.000 mm on every episode checked**. Every executor number
+        produced before 2026-09-20 with the rig defaults is a measurement of
+        this clamping.
+
+        The values below follow the rig's own rule: set each cap at the p99 of
+        demonstrated motion, so it binds about 1% of the time and still stops a
+        blow-up. Measured over the 9,383 test chunks:
+
+            in-plane per chunk   p99 246.88 mm, max 318.31
+            |z| per chunk        p99 163.03 mm, max 234.64
+            |z| per step         p99   3.57 mm in contact, 5.25 in approach
+            force                p99  17.19 N,  max  21.03
+
+        These are an OFFLINE EVALUATION envelope for a recorded Franka dataset.
+        They are not safety limits for a robot and must never be loaded onto
+        one: a 250 mm in-plane allowance on the UR7e would be a collision.
+        """
+        return cls(
+            inplane_chunk_mm=250.0,
+            z_chunk_mm=165.0,
+            z_step_mm=3.6,
+            z_step_free_mm=5.3,
+            force_stop_n=25.0,
+            contact_release_n=3.0,
+        )
+
     def __post_init__(self) -> None:
         assert self.z_chunk_mm > 0 and self.z_step_mm > 0, "caps must be positive"
         assert self.z_step_mm <= self.z_chunk_mm, (

@@ -43,6 +43,29 @@ from sonata_groot import safety as S           # noqa: E402
 from sonata_groot.runtime import RecedingHorizonExecutor  # noqa: E402
 
 
+def _limits(which: str):
+    """The envelope to replay under. NOT a cosmetic choice.
+
+    `rig` is the class default: limits measured on the UR7e and a vascular
+    phantom. Replaying TUM under them clamps the demonstrations themselves --
+    the in-plane cap binds on 81% of TUM chunks and the force stop halts 15%
+    -- so the number produced describes the envelope, not the policy. Ground
+    truth under `rig` scores 22.2 mm of executed error; under `tum` it scores
+    0.000. Use `tum` for TUM, `rig` for the rig.
+
+    `none` releases every cap and is a diagnostic only: it makes the executor
+    a pure replay with no safety semantics at all.
+    """
+    if which == "tum":
+        return S.EnvelopeLimits.for_tum()
+    if which == "none":
+        BIG = 1e6
+        return S.EnvelopeLimits(inplane_chunk_mm=BIG, z_chunk_mm=BIG,
+                                z_step_mm=BIG, z_step_free_mm=BIG,
+                                force_stop_n=BIG, contact_release_n=BIG / 2)
+    return S.EnvelopeLimits()
+
+
 def replay_episode(
     split_dir: Path,
     episode_index: int,
@@ -141,6 +164,9 @@ def main() -> int:
                     help="a recorded split directory (holds manifest.json)")
     ap.add_argument("--method", required=True)
     ap.add_argument("--episodes", type=int, nargs="*", default=None)
+    ap.add_argument("--envelope", choices=("tum", "rig", "none"), default="tum",
+
+                      help="which safety envelope to replay under. Default tum: the rig defaults clamp 81%% of TUM chunks and halt 15%%.")
     ap.add_argument("--stride", type=int, default=5,
                     help="steps between replans; 5 is the measured sweet spot")
     ap.add_argument("--fps", type=float, default=18.0)
@@ -158,7 +184,7 @@ def main() -> int:
 
     manifest = json.loads((args.split_dir / "manifest.json").read_text())
     episodes = args.episodes or [int(e) for e in manifest["episodes"]]
-    limits = S.EnvelopeLimits()
+    limits = _limits(args.envelope)
     out_dir = args.out or (args.split_dir / "trajectory")
     out_dir.mkdir(parents=True, exist_ok=True)
 

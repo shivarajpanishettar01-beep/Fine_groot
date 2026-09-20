@@ -953,15 +953,20 @@ Overfull \hbox (68.13751pt too wide) in paragraph at lines 292--299
 
 File: figures//depth_fidelity.pdf Graphic file (type pdf)
 <use figures//depth_fidelity.pdf>
-[29] (tables/depth_executor.tex) [30] (tables/executor_selection.tex)
-(tables/selection_spread.tex) [31] [32]) [33]
+[29] (tables/depth_executor.tex) [30] [31] (tables/executor_selection.tex)
+Underfull \hbox (badness 1728) in paragraph at lines 445--449
+[]\T1/lmr/m/n/10.95 Under the cor-rected en-ve-lope depth $\OT1/lmr/m/n/10.95 4
+$ \T1/lmr/m/n/10.95 is unan-i-mous --- all four quan-ti-ties name
+ []
+
+[32] (tables/selection_spread.tex) [33]) [34]
 Chapter 8.
-[34
+[35
 
 ]
 File: figures//k_sweep.pdf Graphic file (type pdf)
 <use figures//k_sweep.pdf>
- [35] [36]
+ [36] [37]
 File: figures//rig_finetune.pdf Graphic file (type pdf)
 <use figures//rig_finetune.pdf>
  (tables/rig_v2_usonly_headline_meta.tex)
@@ -969,7 +974,7 @@ File: figures//rig_finetune.pdf Graphic file (type pdf)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[37] (tables/rig_v2_usonly_checkpoints.tex)
+[38] (tables/rig_v2_usonly_checkpoints.tex)
 File: figures//rig_v2_checkpoints.pdf Graphic file (type pdf)
 <use figures//rig_v2_checkpoints.pdf>
 
@@ -980,7 +985,7 @@ LaTeX Warning: `h' float specifier changed to `ht'.
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[38] (tables/rig_v2_episodes.tex)
+[39] (tables/rig_v2_episodes.tex)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
@@ -989,7 +994,7 @@ File: figures//rig_v2_episodes.pdf Graphic file (type pdf)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[39]
+[40]
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
@@ -1002,40 +1007,40 @@ File: figures//rig_v2_zaxis.pdf Graphic file (type pdf)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[40] (tables/rig_v2_chunks.tex
+[41] (tables/rig_v2_chunks.tex
 LaTeX Font Info:    Font shape `T1/lmtt/bx/n' in size <10> not available
 (Font)              Font shape `T1/lmtt/b/n' tried instead on input line 7.
 )
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[41] [42]
+[42] [43]
 File: figures//data_and_latency.pdf Graphic file (type pdf)
 <use figures//data_and_latency.pdf>
- (tables/latency.tex) [43] [44]
+ (tables/latency.tex) [44] [45]
 Chapter 9.
-(tables/embodiment_slots.tex) [45
+(tables/embodiment_slots.tex) [46
 
-] [46]
+] [47]
 Underfull \hbox (badness 1354) in paragraph at lines 1508--1511
 []\T1/lmr/bx/n/10.95 A \T1/lmtt/b/n/10.95 modality.json \T1/lmr/m/n/10.95 map-p
 ing par-quet columns onto named groups, re-pro-duced in
  []
 
-[47]
+[48]
 Overfull \hbox (40.27621pt too wide) in paragraph at lines 1598--1606
  [][] 
  []
 
-[48] [49]
+[49] [50]
 Chapter 10.
-[50
+[51
 
 ]
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[51] [52] [53] [54]
+[52] [53] [54] [55]
 Chapter 11.
 
 Overfull \hbox (28.81436pt too wide) in paragraph at lines 1981--1985
@@ -1045,7 +1050,7 @@ lity_wrist\T1/lmr/m/n/10.95 , \T1/lmtt/m/n/10.95 modality_us\T1/lmr/m/n/10.95 ,
  \T1/lmtt/m/n/10.95 modality_tpv_wrist\T1/lmr/m/n/10.95 ,
  []
 
-[55
+[56
 
 ]
 LaTeX Font Info:    External font `lmex10' loaded for size
@@ -1059,17 +1064,17 @@ Package hyperref Warning: Token not allowed in a PDF string (Unicode):
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
 (hyperref)                removing `math shift' on input line 2026.
 
-[56] [57] [58] [59]
+[57] [58] [59] [60]
 Chapter 12.
-[60
+[61
 
 ]
 Chapter 13.
-[61
+[62
 
-] [62]
+] [63]
 Chapter 14.
-[63
+[64
 
 ]
 Overfull \hbox (35.97382pt too wide) in paragraph at lines 2356--2363
@@ -1078,16 +1083,16 @@ Overfull \hbox (35.97382pt too wide) in paragraph at lines 2356--2363
 s/make_paper_tables.py\T1/lmr/m/n/10.95 ;
  []
 
-(main.bbl [64]
+(main.bbl [65]
 Underfull \hbox (badness 10000) in paragraph at lines 85--92
 []\T1/lmr/m/n/10.95 NVIDIA.  GR00T-H-N1.7 model check-point.  Hug-ging-Face mod
 el hub,
  []
 
-[65
+[66
 
-]) [66] (main.aux)
+]) [67] (main.aux)
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: 2579DE009C08D96512A4D05BECDA9173;18025.
+(rerunfilecheck)             Checksum: 1EF6032BDDD024D52AC76868707A8D2A;18478.
  )
-Output written on main.xdv (68 pages, 371408 bytes).
+Output written on main.xdv (69 pages, 376940 bytes).

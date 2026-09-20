@@ -1,3 +1,78 @@
+## 0. State as of 2026-09-20 (evening) -- CONTACT IS THE SELECTION AXIS
+
+**Selection is now the executed CONTACT-axis error on val.** Not the open-loop
+chunk mean (which this project used for every experiment before V2), and not
+the 3D executed total (which it used for about an hour). `--rank-by contact` is
+the default in `scripts/select_by_executor.py`; `after_training_visual.sh`
+selects on it and ranks the prune by the same field.
+
+### Why contact, measured rather than asserted
+
+**It is the axis that learns.** Executed error across a run's ten checkpoints:
+
+| arm | in-plane | contact |
+|---|---|---|
+| V1, ckpt 2000 -> 20000 | 18.043 -> 17.635 (**-2.3%**) | 3.733 -> 2.857 (**-23.5%**) |
+| V2, ckpt 2000 -> 20000 | 18.102 -> 17.640 (**-2.6%**) | 4.164 -> 2.895 (**-30.5%**) |
+
+20,000 steps buy ~2.5% in the plane of the sweep and 24-30% on contact.
+
+**It is the axis that discriminates.** Spread over the ten checkpoints -- what
+says whether a quantity selects at all:
+
+| quantity | V1 | V2 |
+|---|---|---|
+| **contact** | **0.916 mm (32.5%)** | **1.286 mm (44.7%)** |
+| executed 3D total | 0.798 mm (4.3%) | 0.949 mm (5.1%) |
+| in-plane | 0.408 mm (2.3%) | 0.471 mm (2.7%) |
+| open-loop chunk MAE | 4.814 mm (51.0%) | 5.390 mm (61.0%) |
+
+The 3D total is a norm dominated by in-plane magnitude (~17.6 mm vs contact's
+~2.9), so it dilutes the only moving component ~6:1. In-plane barely
+discriminates. The chunk mean spreads widest and measures a part of the
+prediction the controller never executes.
+
+**It is the axis that matters.** Probe pressure: acoustic coupling, image
+quality, patient safety -- and the one momentum cannot model, because contact
+force is not a smooth continuation of recent motion. ~42% below `copy_last`,
+~60% below `zero_delta`, on all three arms.
+
+### Four quantities, four winners
+
+| axis | V2 selects | V1 selects |
+|---|---|---|
+| **contact (decides)** | **checkpoint-16000** | **checkpoint-18000** |
+| executed total | checkpoint-18000 | checkpoint-18000 |
+| in-plane | checkpoint-12000 | checkpoint-20000 |
+| open-loop chunk MAE | checkpoint-20000 | checkpoint-18000 |
+
+**V1 is nearly unanimous, so every V1 number stands unchanged.**
+
+**V2's contact winner, `checkpoint-16000`, was already deleted** -- the prune
+kept the top two by executed total, where it ranked third. Scores survive
+(contact 2.878 vs 18000's 2.893 and 20000's 2.895), weights do not. Margin
+0.015 mm, well inside the noise floor, so nothing of value was probably lost.
+**The structure is the finding:** the retention policy is one metric wide and
+there are four. `after_training_visual.sh` now WARNS when the four disagree,
+before any deletion. Widen `--keep-best` or keep the union by hand for a run
+whose winners disagree by more than the noise floor.
+
+### V2's reported checkpoint changed, and so did its test number
+
+The depth-8 result is now the best **surviving** checkpoint on the selecting
+axis: **`checkpoint-18000`**, not `checkpoint-20000`. The test eval on disk was
+for 20000, so a matched test eval for 18000 was run
+(`runs/eval/v2_visual_last8-checkpoint-18000-TEST`). See the entry below for
+the number.
+
+**This is the 5th read of the test split in this chapter** (E7, E8, V1-18000,
+V2-20000, V2-18000). Selection happened entirely on val each time and no
+checkpoint was ever chosen on test, so each read is reporting rather than
+selecting -- but the split is thoroughly spent and **a further arm needs a
+fresh one.**
+
+---
+
 ## 0. State as of 2026-09-20 (late) -- SELECTION IS NOW THE EXECUTOR
 
 **The adaptation-depth effect does not survive the controller.** Replayed
