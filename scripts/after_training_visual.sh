@@ -125,9 +125,40 @@ print("\n  E8 control: 9.361 mm, 0.623x copy_last (44 episodes / 4,309 chunks)")
 PY
 
 # ---------------------------------------------------------------------------
-# 3. V1 vs E8, paired over the same episodes. The actual result.
+# 2b. SELECTION, by what the controller executes.
 # ---------------------------------------------------------------------------
-best=$(TAG="$TAG" $PY - <<'PY'
+# Selection used to be the open-loop chunk mean. It should not be, and this
+# project has now measured why twice. A receding-horizon controller at stride 5
+# plays the first five steps of a chunk and replans; the policy loses to
+# `copy_last` on translation until step 14 and to `zero_delta` on ROTATION
+# until step 7, so the chunk mean is dominated by a part of the prediction the
+# robot never executes. On test the chunk metric separates the frozen-vision
+# control from depth 8 by 0.377 mm at p = 4.4e-09 and the executor separates
+# them by 0.007 mm.
+#
+# `select_by_executor.py` replays every scored checkpoint through the same
+# RecedingHorizonExecutor the rig loop uses, from the arrays run_eval already
+# wrote. No GPU, no re-inference. The open-loop number is still computed,
+# archived and printed -- it is the comparable number against every earlier
+# experiment in this project -- but it no longer decides.
+echo
+echo "### 2b. selecting on EXECUTED error (open-loop reported, not decisive)"
+$PY scripts/select_by_executor.py --pattern "$TAG-checkpoint-*-val" \
+  --split val --stride "${EXEC_STRIDE:-5}" --out "$RESULTS" 2>&1 | tail -20 \
+  || echo "  executor selection failed -- falling back to the chunk metric below"
+
+best=$(RESULTS="$RESULTS" $PY - <<'PY'
+import json, os, pathlib
+f = pathlib.Path(os.environ["RESULTS"]) / "executor_selection_val.json"
+print(json.load(open(f))["selected_by_executor"] if f.exists() else "")
+PY
+)
+
+# Fall back to the chunk metric only if the executor pass produced nothing, so
+# a missing arrays.npz degrades to the old behaviour instead of to no run.
+if [ -z "$best" ]; then
+  echo "  !! no executor selection; falling back to open-loop chunk MAE"
+  best=$(TAG="$TAG" $PY - <<'PY'
 import glob, json, os
 MODELTAG = os.environ["TAG"]
 best, bv = None, float("inf")
@@ -146,12 +177,15 @@ for f in glob.glob("runs/eval/" + MODELTAG + "-checkpoint-*-val/*/val.json"):
 print(best or "")
 PY
 )
+fi
 if [ -z "$best" ]; then
-  echo "NO V1 SCORES -- stopping before any comparison or pruning"
+  echo "NO SCORES AT ALL -- stopping before any comparison or pruning"
   exit 1
 fi
 
-echo
+# ---------------------------------------------------------------------------
+# 3. This arm vs E8, paired over the same episodes.
+# ---------------------------------------------------------------------------
 echo "### 3. best $TAG checkpoint: $best  -- paired against E8"
 $PY scripts/compare_episodes.py \
   --a "runs/eval/$TAG-checkpoint-$best-val" --a-name "$TAG" \
@@ -292,9 +326,17 @@ echo "### 4. pruning to the top 2 by val ${APPLY:-(dry run -- pass --apply to de
 # SCORES empty, and the prune did nothing. That is why V1 had to be pruned by
 # hand. Pinned by a --check run before launch.
 SCORES=$(RESULTS="$RESULTS" $PY - <<'PYS'
-import json, os
-rows = json.load(open(os.environ["RESULTS"] + "/checkpoints_val.json"))
-print(json.dumps({str(r["step"]): r["trans_mae_mm"] for r in rows}))
+import json, os, pathlib
+# Rank by the metric that SELECTED, or the kept pair can disagree with the
+# chosen checkpoint. Executed error where it exists, chunk MAE otherwise.
+root = pathlib.Path(os.environ["RESULTS"])
+ex = root / "executor_selection_val.json"
+if ex.exists():
+    rows = json.load(open(ex))["checkpoints"]
+    print(json.dumps({str(r["step"]): r["executed_mm"] for r in rows}))
+else:
+    rows = json.load(open(root / "checkpoints_val.json"))
+    print(json.dumps({str(r["step"]): r["trans_mae_mm"] for r in rows}))
 PYS
 ) || fail "could not read $RESULTS/checkpoints_val.json -- refusing to prune
   without the scores that justify it"

@@ -1,0 +1,99 @@
+{
+  "stride": 5,
+  "fps": 30.0,
+  "split": "val",
+  "selected_by_executor": 18000,
+  "selected_by_open_loop": 18000,
+  "checkpoints": [
+    {
+      "executed_mm": 19.27804828934464,
+      "inplane_mm": 18.043342991483936,
+      "contact_mm": 3.7326857088901018,
+      "n_episodes": 44,
+      "step": 2000,
+      "method": "v1_last4_ckpt2000",
+      "open_loop_mm": 14.256704530212774
+    },
+    {
+      "executed_mm": 18.92635315078242,
+      "inplane_mm": 17.787877766428267,
+      "contact_mm": 3.4770805806130864,
+      "n_episodes": 44,
+      "step": 4000,
+      "method": "v1_last4_ckpt4000",
+      "open_loop_mm": 12.224637657529575
+    },
+    {
+      "executed_mm": 18.846636393791414,
+      "inplane_mm": 17.73153377015107,
+      "contact_mm": 3.5007388618427133,
+      "n_episodes": 44,
+      "step": 6000,
+      "method": "v1_last4_ckpt6000",
+      "open_loop_mm": 11.268982420795606
+    },
+    {
+      "executed_mm": 18.670827982808984,
+      "inplane_mm": 17.741671927791618,
+      "contact_mm": 3.06889257509752,
+      "n_episodes": 44,
+      "step": 8000,
+      "method": "v1_last4_ckpt8000",
+      "open_loop_mm": 10.155509346037359
+    },
+    {
+      "executed_mm": 18.580749080843365,
+      "inplane_mm": 17.668009096001036,
+      "contact_mm": 2.8984796147321874,
+      "n_episodes": 44,
+      "step": 10000,
+      "method": "v1_last4_ckpt10000",
+      "open_loop_mm": 9.84589388474326
+    },
+    {
+      "executed_mm": 18.553859023087867,
+      "inplane_mm": 17.671427830073583,
+      "contact_mm": 2.949233011238882,
+      "n_episodes": 44,
+      "step": 12000,
+      "method": "v1_last4_ckpt12000",
+      "open_loop_mm": 9.803695773118493
+    },
+    {
+      "executed_mm": 18.67223177444907,
+      "inplane_mm": 17.685392796842773,
+      "contact_mm": 3.071762243377584,
+      "n_episodes": 44,
+      "step": 14000,
+      "method": "v1_last4_ckpt14000",
+      "open_loop_mm": 9.683950263101941
+    },
+    {
+      "executed_mm": 18.545634040410764,
+      "inplane_mm": 17.651892568504536,
+      "contact_mm": 2.9549060357704025,
+      "n_episodes": 44,
+      "step": 16000,
+      "method": "v1_last4_ckpt16000",
+      "open_loop_mm": 9.7769304517798
+    },
+    {
+      "executed_mm": 18.47977524818231,
+      "inplane_mm": 17.637316373179246,
+      "contact_mm": 2.8162574665917357,
+      "n_episodes": 44,
+      "step": 18000,
+      "method": "v1_last4_ckpt18000",
+      "open_loop_mm": 9.442602471596908
+    },
+    {
+      "executed_mm": 18.506605617730134,
+      "inplane_mm": 17.634934303634655,
+      "contact_mm": 2.857004944593731,
+      "n_episodes": 44,
+      "step": 20000,
+      "method": "v1_last4_ckpt20000",
+      "open_loop_mm": 9.47377390923798
+    }
+  ]
+}

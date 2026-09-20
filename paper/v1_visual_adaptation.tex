@@ -332,6 +332,110 @@ $3.5\%$ of training targets, and those are the largest-motion chunks. A ceiling
 below $1.000$ is therefore expected regardless of adaptation depth, and the
 distance from $0.895$ to $1.000$ should not be read entirely as headroom.
 
+\section{Under the controller, the series is flat}
+\label{sec:executor}
+
+Every number to this point is open-loop chunk error: the mean error of a
+50-step prediction measured from a fresh anchor. A receding-horizon controller
+never consumes a chunk that way. At a replan stride of five frames it plays the
+first five steps and then replans on a new observation --- and those are
+precisely the steps where this policy is weakest. It loses to
+\texttt{copy\_last} on translation until step $14$ and to \texttt{zero\_delta}
+on \emph{rotation} until step $7$ (Section~\ref{sec:step1}). The chunk mean is
+therefore dominated by a part of the prediction the robot never executes.
+
+We replayed all three arms through \texttt{RecedingHorizonExecutor}, the same
+object the rig control loop uses, fed from the recorded chunks rather than from
+a GPU. Ground truth is the recorded path; the metric is the error of what the
+controller actually commanded.
+
+\begin{table}[t]\centering
+\caption[Executed error]{Executed error against the recorded path, test split,
+84 episodes, replan stride $5$ ($167$\,ms at 30\,Hz). This is the same
+prediction data as Table~\ref{tab:depthseries}, consumed the way a controller
+consumes it.}
+\label{tab:depthexecutor}
+\begin{tabular}{lrrr}
+\toprule
+Arm & Executed (mm) & In-plane (mm) & Contact (mm) \\
+\midrule
+\inputtable{depth_executor} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The adaptation-depth effect disappears.} The three arms span
+$0.011$\,mm --- $23.037$, $23.033$ and $23.044$\,mm for depths $0$, $4$ and
+$8$. On the chunk metric the same three arms span $0.446$\,mm and the
+frozen-to-depth-8 comparison reaches $p = 4.4\times10^{-9}$. Two metrics
+computed from the identical predictions disagree about whether an effect
+exists.
+
+Nor is the policy's advantage over momentum what the chunk metric implies.
+Open-loop it is $38\%$ better than \texttt{copy\_last} ($9.322$ against
+$15.045$\,mm). Executed, it is $4.8\%$ better ($23.044$ against $24.199$), and
+at a stride of ten frames it is marginally \emph{worse} ($18.232$ against
+$18.214$). What survives is one axis, and it is the one that matters for a
+probe in contact: \textbf{executed contact-axis error is $2.7$\,mm against
+momentum's $4.6$, a $41\%$ reduction}, consistent across all three arms.
+
+\subsection{Selection}
+\label{sec:executorselection}
+
+Because the two metrics disagree, the one that selects checkpoints matters.
+Both are computed for every checkpoint --- the replay needs no GPU, only the
+per-episode arrays the evaluation already writes --- and selection now uses the
+executed error, with the chunk mean retained and reported because it is the
+quantity comparable to every earlier experiment in this report.
+
+\begin{table}[t]\centering
+\caption[Executor selection]{Which checkpoint each metric selects, on
+validation. ``Spread'' is the executed-error range across all ten checkpoints
+of that run.}
+\label{tab:executorselection}
+\begin{tabular}{lllrr}
+\toprule
+Arm & Executor picks & Chunk metric picks & Agreement & Spread (mm) \\
+\midrule
+\inputtable{executor_selection} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two agree on depth $4$ and disagree on depth $8$, where the executor
+prefers \texttt{checkpoint-18000} to the chunk metric's
+\texttt{checkpoint-20000}. The practical consequence here is nil --- the
+retention policy keeps the top two, and both survive --- but it is a selection
+made on the wrong quantity, and on a run whose top two were further apart it
+would not have been recoverable.
+
+The more informative number is the spread. Executed error varies by $0.949$\,mm
+across V2's ten checkpoints, $5.1\%$ of the best; the chunk metric varies by
+$5.390$\,mm, $61\%$. \textbf{The chunk metric discriminates about twelve times
+more strongly between checkpoints than the controller does.} Most of what it is
+measuring is invisible once the prediction is executed.
+
+\subsection{What this does not license}
+
+Replay is not closed loop, and no quantity of logged data makes it so. The
+chunks were conditioned on observations recorded along the demonstrated path;
+once the executed path diverges, the correct next observation is one nobody
+recorded. This measures executor mechanics --- temporal ensembling, the
+deadband, the envelope, chunk staleness --- against ground truth. That is
+strictly more than the chunk metric measures and strictly less than a robot
+would tell you, and the flat result above should be read as ``the depth
+difference does not survive the controller's mechanics'', not as ``the arms
+would behave identically on hardware''.
+
+One consequence is worth stating plainly for anyone continuing this work: the
+temporal ensembling the executor performs already averages across overlapping
+chunks, which is itself a partial remedy for the near-field deficit. Splicing
+\texttt{copy\_last} into the first eight steps of each chunk improves the
+open-loop figure by $7.7\%$ ($9.322 \rightarrow 8.601$\,mm, replicated on three
+arms and both splits, with a \texttt{zero\_delta} placebo that makes it
+$1.340$\,mm worse) and improves the \emph{executed} figure by under $1.2\%$.
+The open-loop gain is largely a gain against a metric, not against the robot.
+
 \section{What this chapter cannot settle}
 \label{sec:v1cannot}
 
@@ -346,11 +450,16 @@ frozen control is real at $p \approx 10^{-9}$, and the second doubling adds
 nothing on held-out data (Section~\ref{sec:saturation}). The remaining
 uncertainty is not about lever size.
 
-\textbf{Still open.} This is an open-loop chunk metric on smooth demonstrations. The
-project's own measurements show that a constant-velocity baseline, which reads
-no image whatsoever, already beats \texttt{copy\_last} on this task. A metric
-that momentum can score well on is a weak instrument for detecting a change in
-\emph{visual} features, whichever direction the result falls.
+\textbf{Partly answered, and worse than feared.} The concern was that an
+open-loop chunk metric on smooth demonstrations is a weak instrument: a
+constant-velocity baseline that reads no image already beats
+\texttt{copy\_last} on this task. Section~\ref{sec:executor} measures it
+rather than worrying about it, and the finding is sharper than the worry. Under
+the controller the three arms span $0.011$\,mm where the chunk metric spans
+$0.446$, and the chunk metric discriminates between checkpoints roughly twelve
+times more strongly than the executor does. Selection has been moved onto the
+executed error. What remains open is that replay is still not closed loop, so
+neither metric has been validated against a robot.
 
 \textbf{Still open.} Nothing here is a claim about the robot. The adaptation changes
 \texttt{requires\_grad} on existing parameters and leaves the action

@@ -1,3 +1,82 @@
+## 0. State as of 2026-09-20 (late) -- SELECTION IS NOW THE EXECUTOR
+
+**The adaptation-depth effect does not survive the controller.** Replayed
+through `RecedingHorizonExecutor` at stride 5 on the test split, all three arms
+land within **0.011 mm**:
+
+| arm | executed | in-plane | contact |
+|---|---|---|---|
+| `zero_delta` (no motion) | 26.276 | 23.662 | 6.781 |
+| `copy_last` (momentum) | 24.199 | 22.673 | 4.633 |
+| E8 frozen (depth 0) | 23.037 | 22.274 | 2.701 |
+| V1 depth 4 | **23.033** | 22.279 | **2.692** |
+| V2 depth 8 | 23.044 | 22.274 | 2.716 |
+
+The chunk metric spans 0.446 mm across those same three arms and reaches
+p = 4.4e-09 frozen-vs-depth-8. **Two metrics computed from identical
+predictions disagree about whether the effect exists.**
+
+**The policy's margin over momentum is also far smaller than reported.**
+Open-loop it is 38% better than `copy_last`; executed it is 4.8% better, and at
+stride 10 marginally WORSE (18.232 vs 18.214). What survives is one axis and it
+is the right one: **executed contact-axis error 2.7 mm vs momentum's 4.6, a 41%
+reduction**, consistent across all three arms. That is probe pressure.
+
+### Selection changed
+
+`scripts/select_by_executor.py` replays every scored checkpoint through the
+executor from the arrays `run_eval` already writes -- no GPU, no re-inference
+-- and `after_training_visual.sh` now selects on executed error. The open-loop
+mean is still computed, archived and printed: it is the number comparable to
+every earlier experiment here, and it no longer decides. `--scores-json` for
+the prune ranks by the same metric that selected, so the kept pair cannot
+disagree with the chosen checkpoint. Falls back to the chunk metric if arrays
+are missing.
+
+| arm | executor picks | chunk metric picks | executed spread over 10 ckpts |
+|---|---|---|---|
+| V1 depth 4 | checkpoint-18000 | checkpoint-18000 | 0.798 mm (4.3%) |
+| V2 depth 8 | **checkpoint-18000** | **checkpoint-20000** | 0.949 mm (5.1%) |
+
+They disagree on V2. No harm done -- the top-two policy kept both -- but it was
+a selection made on the wrong quantity. **The spread is the more useful
+number: the chunk metric discriminates between checkpoints ~12x more strongly
+than the controller does (61% vs 5.1% of the best).** Most of what it measures
+is invisible once the prediction is executed.
+
+**No re-pruning needed:** the executor's top two for V2 are {18000, 20000} --
+the same pair already on disk, in the other order.
+
+### Near-field blend: big on the metric, small on the robot
+
+Splicing `copy_last` into steps 1-8 (continuous join) and `zero_delta` into
+rotation steps 1-7 (hard join) gives **-7.7% open-loop** (9.322 -> 8.601 mm),
+replicated on V2 val -6.1%, V1 test -7.9%, E8 test -8.9%, with a `zero_delta`
+placebo that makes it 1.340 mm WORSE -- so the gain is momentum's information,
+not splice mechanics. **Executed, it is worth under 1.2%**, because the
+executor's temporal ensembling already averages away most of what it fixes.
+`scripts/eval_near_field_blend.py`, `results/V2-visual-last8/near_field_blend.json`.
+
+**Read that gap as the lesson:** an open-loop gain of 7.7% was worth ~1% to the
+controller. The same discount should be assumed for any future open-loop
+number until it is replayed.
+
+### Caveat that must travel with all of it
+
+Replay is NOT closed loop. The chunks were conditioned on observations along
+the demonstrated path; once the executed path diverges the correct next
+observation is one nobody recorded. This measures executor MECHANICS against
+ground truth -- more than the chunk metric, less than a robot. "The depth
+difference does not survive the controller's mechanics" is the claim; "the arms
+would behave identically on hardware" is not.
+
+Paper: chapter 7 gains §7.9 (`sec:executor`) with both V1 and V2 reported,
+§7.9.1 on selection, §7.9.2 on what replay cannot license, and §7.10 rewritten
+because the executor answers its second stated limit. 66 -> 68 pp, no
+undefined references. 589 tests.
+
+---
+
 ## 0. State as of 2026-09-20
 
 **V2 (last-8) is COMPLETE. It wins validation and is a NULL against V1 on the

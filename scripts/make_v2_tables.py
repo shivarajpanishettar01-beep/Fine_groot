@@ -233,6 +233,56 @@ def main() -> int:
              + ", ".join("\\texttt{checkpoint-" + num(s) + "}" for s in keep) + ".")
     w("depth_series_meta", meta)
 
+    # ---- what the CONTROLLER executes -------------------------------------
+    # The metric that now selects. Read from the trajectory replays rather
+    # than recomputed, so the table cannot drift from the runs it names.
+    def traj(pat: str) -> dict | None:
+        import glob as _g
+        hits = [h for h in _g.glob(pat) if "blended" not in h]
+        return json.loads(Path(hits[0]).read_text()) if hits else None
+
+    TRAJ = {
+        "\\texttt{zero\\_delta} (no motion)":
+            "runs/eval/v2_visual_last8-checkpoint-20000-TEST/*/test/trajectory/*zero_delta*.json",
+        "\\texttt{copy\\_last} (momentum)":
+            "runs/eval/v2_visual_last8-checkpoint-20000-TEST/*/test/trajectory/*copy_last*.json",
+        "depth 0 --- frozen vision (E8)":
+            "runs/eval/TEST-e8-wrist-us-ckpt20000/*/test/trajectory/*e8*.json",
+        "depth 4 --- blocks 20--23 (V1)":
+            "runs/eval/v1_visual_last4-checkpoint-18000-TEST/*/test/trajectory/*v1*.json",
+        "depth 8 --- blocks 16--23 (V2)":
+            "runs/eval/v2_visual_last8-checkpoint-20000-TEST/*/test/trajectory/*v2*.json",
+    }
+    lines = []
+    for label, pat in TRAJ.items():
+        d = traj(pat)
+        if d is None:
+            lines.append(f"{label} & --- & --- & --- \\\\")
+            continue
+        lines.append(
+            f"{label} & {d['executed_error_mm_mean']:.3f} & "
+            f"{d['executed_inplane_mm_mean']:.3f} & "
+            f"{d['executed_contact_mm_mean']:.3f} \\\\")
+    w("depth_executor", "\n".join(lines))
+
+    # ---- executor vs chunk-metric selection, per arm ----------------------
+    lines = []
+    for label, arch in (("depth 4 (V1)", args.v1), ("depth 8 (V2)", args.v2)):
+        f = arch / "executor_selection_val.json"
+        if not f.exists():
+            lines.append(f"{label} & --- & --- & --- \\\\")
+            continue
+        d = json.loads(f.read_text())
+        ex, ol = d["selected_by_executor"], d["selected_by_open_loop"]
+        rows_ = {r["step"]: r for r in d["checkpoints"]}
+        spread = (max(r["executed_mm"] for r in d["checkpoints"])
+                  - min(r["executed_mm"] for r in d["checkpoints"]))
+        agree = "same" if ex == ol else f"\\textbf{{differ}}"
+        lines.append(
+            f"{label} & \\texttt{{{num(ex)}}} & \\texttt{{{num(ol)}}} & "
+            f"{agree} & {spread:.3f} \\\\")
+    w("executor_selection", "\n".join(lines))
+
     # ---- trainable parameters across the series ---------------------------
     def trainable(results: Path) -> str:
         """Trainable parameters IN THE VISION TOWER, not in the whole model.
