@@ -1,0 +1,85 @@
+episode_index,sub_task,n_chunks,V2-last8_mm,E8-frozen_mm,delta_mm,copy_last_mm,V2-last8_inplane_mm,V2-last8_contact_mm,E8-frozen_inplane_mm,E8-frozen_contact_mm
+1954,basilic vein - upper arm - transverse - downwards,161,15.8242,12.6569,-3.1673,10.3656,17.6648,24.0914,14.6943,15.6879
+2369,cephalic vein - upper arm - transverse - upwards,137,10.0345,9.0235,-1.011,10.043,17.2832,8.0197,15.088,7.3705
+2314,wrist,12,24.9009,24.0169,-0.884,99.3602,19.2612,16.6704,20.789,14.3096
+2188,middle of the forearm surface,18,27.4119,26.8492,-0.5626,54.5519,27.5253,20.004,28.5257,20.2006
+2047,brachial artery - upper arm - transverse - upwards,19,16.3892,15.8828,-0.5063,56.1193,21.0705,7.285,17.2671,7.1479
+2035,radial artery - forearm - transverse - upwards,177,8.9009,8.4385,-0.4624,14.9922,15.8568,5.1673,14.9001,3.6168
+2220,ulnar artery - forearm - transverse - upwards,125,11.0089,10.609,-0.3999,22.8499,11.1913,8.9127,11.5096,7.6739
+2097,basilic vein - upper arm - transverse - upwards,68,20.787,20.4455,-0.3415,28.2715,19.5806,30.9351,19.2677,32.51
+2083,cephalic vein - upper arm - transverse - upwards,134,9.3951,9.0752,-0.3199,14.5727,14.457,6.9934,12.6261,7.8702
+2184,radial artery - forearm - transverse - upwards,151,8.9394,8.6681,-0.2713,19.2412,12.9445,7.9327,12.3814,7.7826
+2052,cephalic vein - upper arm - transverse - upwards,129,7.9278,7.6943,-0.2335,11.6185,12.6443,5.6926,11.3355,5.9834
+2206,cephalic vein - upper arm - transverse - upwards,169,9.016,8.8098,-0.2062,12.635,12.9752,7.9443,12.9217,7.0184
+2167,cephalic vein - upper arm - transverse - upwards,81,9.018,8.8707,-0.1473,16.3681,11.344,6.3009,10.8216,6.2989
+2143,cephalic vein - upper arm - transverse - upwards,137,8.4734,8.3791,-0.0943,14.5237,11.1783,7.3134,10.1086,6.3119
+2074,ulnar artery - forearm - transverse - upwards,110,8.3477,8.2855,-0.0622,13.8528,13.7573,4.9585,12.6443,4.4612
+2305,basilic vein - upper arm - longitudinal - upwards,364,6.7462,6.7114,-0.0348,8.1176,8.4352,7.83,8.8706,7.4669
+2349,elbow,17,16.7373,16.7145,-0.0228,31.9465,15.5131,7.421,13.2649,11.2526
+2303,cephalic vein - upper arm - transverse - upwards,126,12.2617,12.2487,-0.013,16.7918,17.0316,10.7475,18.883,10.5214
+2230,ulnar artery - forearm - longitudinal - upwards,288,3.8466,3.8385,-0.0081,8.4019,4.9814,1.8393,4.96,1.4936
+1998,basilic vein - upper arm - transverse - upwards,109,17.2165,17.2199,0.0034,20.0908,20.1875,24.722,20.3081,24.0398
+2064,ulnar artery - forearm - longitudinal - downwards,344,3.4732,3.4842,0.011,5.1573,4.3577,2.1119,4.4296,2.5897
+2388,radial artery - forearm - longitudinal - downwards,281,3.4904,3.5175,0.0271,6.6508,4.4973,1.9628,4.3439,2.0304
+2263,radial artery - forearm - transverse - downwards,228,7.4709,7.5082,0.0373,8.5463,12.9685,3.4448,13.3431,3.6561
+2294,radial artery - forearm - longitudinal - downwards,242,4.1807,4.2644,0.0837,8.7771,5.1174,2.1689,4.9113,2.5097
+2114,radial artery - forearm - longitudinal - downwards,260,5.2917,5.4767,0.1851,7.5876,7.7316,5.9978,8.4712,5.9167
+2105,ulnar artery - forearm - transverse - upwards,140,6.8227,7.0091,0.1864,13.8529,10.222,4.2915,10.1263,5.9052
+1974,cephalic vein - upper arm - transverse - upwards,117,7.4221,7.612,0.1899,12.3163,11.4036,5.9304,11.0896,6.8435
+1962,ulnar artery - forearm - longitudinal - upwards,396,5.0175,5.2229,0.2054,8.8148,5.4685,3.9683,5.9702,4.1725
+2140,ulnar artery - forearm - longitudinal - upwards,289,3.9697,4.1981,0.2284,8.4856,5.1829,2.1386,5.5341,2.038
+2022,basilic vein - upper arm - transverse - upwards,46,8.5327,8.7647,0.232,15.4138,11.5981,5.1841,10.6244,5.951
+1983,lateral side of the upper arm,18,13.5381,13.771,0.2329,41.4174,10.4938,13.3233,11.3704,14.6694
+2236,wrist,19,30.5009,30.8166,0.3156,66.1576,54.8193,23.579,56.5028,22.7258
+2095,cephalic vein - upper arm - transverse - upwards,112,12.0647,12.4888,0.4241,14.2402,19.6998,9.0028,21.329,9.0796
+2045,radial artery - forearm - longitudinal - upwards,318,5.0396,5.4834,0.4438,9.1974,7.175,4.134,8.1672,5.7607
+1956,wrist,19,28.0488,28.5216,0.4729,75.4375,43.2542,16.0594,45.258,15.4101
+2111,basilic vein - upper arm - transverse - upwards,75,23.6168,24.1066,0.4898,34.4757,19.8698,32.565,18.9049,33.7986
+2076,radial artery - forearm - longitudinal - upwards,270,5.1541,5.7167,0.5625,9.3399,5.4395,4.5309,6.3463,5.2198
+2337,basilic vein - upper arm - transverse - upwards,97,21.8884,22.4645,0.5761,30.4765,24.544,25.1111,24.4369,25.5648
+2229,cephalic vein - upper arm - transverse - upwards,129,7.1811,7.7773,0.5962,16.0734,9.9252,5.7428,10.1605,7.1779
+2326,ulnar artery - forearm - longitudinal - downwards,251,4.4702,5.0855,0.6153,6.2971,6.0272,2.3044,7.6231,2.8487
+2121,ulnar artery - forearm - transverse - downwards,143,13.651,14.2725,0.6215,13.6539,21.8179,14.1398,24.2005,13.7859
+2259,cephalic vein - upper arm - transverse - upwards,153,8.2412,8.8825,0.6413,13.3983,13.371,6.6229,13.7992,7.4431
+2002,ulnar artery - forearm - transverse - upwards,115,6.6464,7.2893,0.643,16.3059,10.9765,3.8334,12.74,4.8801
+1992,ulnar artery - forearm - longitudinal - upwards,237,6.0343,6.6829,0.6486,10.5615,6.6781,4.6819,6.9273,6.6631
+1972,cephalic vein - upper arm - transverse - upwards,131,8.4692,9.1208,0.6515,15.6705,10.4295,7.7791,10.7973,8.1579
+2205,radial artery - forearm - transverse - upwards,137,13.9313,14.6245,0.6932,20.0141,23.6752,8.3085,25.5402,9.0346
+2270,radial artery - forearm - transverse - upwards,142,9.0448,9.7647,0.7199,18.7667,15.1097,9.485,16.0372,8.1797
+2040,basilic vein - upper arm - transverse - downwards,136,27.0627,27.7878,0.7251,18.1984,34.4239,47.8424,32.3326,43.2909
+2055,basilic vein - upper arm - transverse - upwards,48,19.7053,20.4663,0.761,28.6953,21.1426,29.4756,17.9197,36.6428
+1969,cephalic vein - upper arm - transverse - upwards,109,18.9844,19.7708,0.7864,20.3447,27.1714,19.7908,28.9619,19.856
+2354,middle of the forearm surface,25,17.4561,18.2673,0.8112,51.2952,21.1366,11.349,21.1523,14.5313
+2131,medial side of the upper arm,22,11.5896,12.4277,0.8382,35.7244,10.5373,10.2098,12.8644,11.5401
+2129,medial side of the upper arm,18,17.6599,18.5189,0.8591,24.2499,16.884,29.334,19.0844,30.3595
+2059,ulnar artery - forearm - transverse - upwards,95,14.8568,15.7249,0.8681,23.8427,21.8956,18.6723,23.6435,16.6414
+2253,middle of the forearm surface,21,15.8643,16.7573,0.893,47.9145,12.9643,11.2736,14.3644,11.7274
+2144,cephalic vein - upper arm - transverse - upwards,91,12.5821,13.4787,0.8966,19.1618,18.6989,11.7749,20.549,13.1344
+1916,middle of the forearm surface,18,18.0961,18.9968,0.9006,60.2491,16.6538,10.5,18.2011,11.6978
+2197,brachial artery - upper arm - transverse - upwards,36,13.7332,14.7139,0.9807,24.7855,19.7936,4.0068,21.1873,5.8875
+1961,lateral side of the upper arm,17,14.3695,15.41,1.0405,28.0196,15.3645,6.6862,16.7322,8.1715
+1923,ulnar artery - forearm - longitudinal - upwards,414,5.6347,6.681,1.0464,7.3356,8.2635,3.2862,10.1923,3.8153
+2067,middle of the forearm surface,23,30.241,31.3328,1.0919,55.567,30.9133,18.8336,32.1861,20.9
+2279,cephalic vein - upper arm - transverse - upwards,100,9.8077,10.9059,1.0982,17.4442,12.3413,9.8019,13.6626,11.4464
+2390,ulnar artery - forearm - transverse - upwards,147,11.1379,12.2515,1.1135,17.2038,13.1545,11.4089,13.5468,12.7834
+1967,basilic vein - upper arm - transverse - upwards,57,7.7554,8.9277,1.1723,11.9151,11.602,6.2837,12.3026,5.0668
+2262,brachial artery - upper arm - transverse - upwards,20,38.2942,39.5698,1.2756,56.4161,78.2693,8.0655,78.3336,8.6379
+2168,basilic vein - upper arm - transverse - upwards,60,10.5254,11.8764,1.351,15.8526,15.7599,11.3509,18.6251,12.2381
+2100,cephalic vein - upper arm - transverse - upwards,84,11.6236,13.0091,1.3855,20.5786,17.9916,8.563,21.232,11.0288
+2246,medial side of the upper arm,19,13.8961,15.3271,1.4311,27.5012,14.1482,10.4484,14.6391,13.7894
+2182,elbow,27,17.2563,18.7212,1.4649,37.0881,19.8501,9.6736,20.8831,11.5942
+2138,cephalic vein - upper arm - transverse - upwards,109,10.6748,12.1503,1.4755,15.4117,13.2709,9.7154,15.6882,11.8324
+2079,basilic vein - upper arm - transverse - upwards,95,16.1909,17.7296,1.5387,24.77,18.0041,15.0432,20.7314,22.3476
+2396,lateral side of the upper arm,18,13.4909,15.128,1.6372,29.1466,10.6922,7.6476,13.2185,9.0144
+2018,elbow,14,10.6228,12.2761,1.6532,38.3282,9.171,10.4613,12.3501,12.744
+2137,wrist,21,24.3692,26.0432,1.674,79.5084,26.9113,10.4317,27.0941,12.5614
+2023,basilic vein - upper arm - transverse - upwards,106,16.6936,18.4232,1.7297,24.1576,18.8248,15.0404,19.5767,20.877
+2308,wrist,21,28.6449,30.4086,1.7638,58.5827,35.9146,13.463,36.6555,12.6541
+1986,medial side of the upper arm,17,14.6805,16.7294,2.0489,38.5715,12.9901,8.6407,15.8237,9.7601
+2008,brachial artery - upper arm - transverse - upwards,19,16.269,18.5729,2.3038,47.6293,29.2771,4.6195,29.4952,5.6651
+2120,wrist,15,28.6536,31.101,2.4474,64.2663,45.1209,21.4509,48.4135,25.8017
+2222,wrist,20,18.5252,21.0246,2.4995,72.3624,22.1706,10.037,24.845,12.262
+2017,middle of the forearm surface,16,19.7586,23.6539,3.8953,58.0438,21.6999,13.8004,27.1313,17.8333
+2085,medial side of the upper arm,13,18.0484,22.2069,4.1585,38.4975,17.9344,13.8427,21.7513,20.664
+1957,brachial artery - upper arm - transverse - upwards,34,16.282,21.3573,5.0753,28.2831,30.9321,2.7329,37.9434,4.9521
+2355,brachial artery - upper arm - transverse - upwards,37,15.7651,21.3923,5.6272,29.7765,26.2301,3.5978,37.3057,3.6986

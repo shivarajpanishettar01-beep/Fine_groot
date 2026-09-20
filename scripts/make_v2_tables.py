@@ -102,9 +102,25 @@ def arm_from_archive(results: Path) -> tuple[dict, dict | None]:
     return best, test
 
 
+GROUP_COLS_SERIES = 3
+GROUP_COLS_FIDELITY = 4
+"""Empty cells after a group label.
+
+The grouping rows are `\\emph{label} & & & \\\\`, following arms.tex, NOT
+`\\multicolumn`. A fragment reaching the tabular through `\\input` cannot begin a
+row with `\\multicolumn`: the alignment scanner has already opened the cell by
+then and TeX reports `Misplaced \\omit`. The first draft of this file did, and
+the build failed on line 1 of depth_series.tex.
+"""
+
+
+def group(label: str, cols: int) -> str:
+    return f"\\emph{{{label}}} " + "& " * cols + "\\\\"
+
+
 def fmt_row(label: str, r: dict | None, bold: bool = False) -> str:
     if r is None:
-        return f"{label} & \\multicolumn{{4}}{{c}}{{\\emph{{not scored}}}} \\\\"
+        return f"\\quad {label} & --- & --- & --- \\\\"
     mm = r["trans_mae_mm"]
     xcl = r.get("x_copy_last", float("nan"))
     xzd = r.get("x_zero_delta", r.get("x_zero_delta", float("nan")))
@@ -112,12 +128,12 @@ def fmt_row(label: str, r: dict | None, bold: bool = False) -> str:
     if bold:
         label = f"\\textbf{{{label}}}"
         cells = [f"\\textbf{{{c}}}" for c in cells]
-    return f"{label} & " + " & ".join(cells) + " \\\\"
+    return f"\\quad {label} & " + " & ".join(cells) + " \\\\"
 
 
 def fidelity_row(label: str, r: dict | None, bold: bool = False) -> str:
     if r is None:
-        return f"{label} & \\multicolumn{{4}}{{c}}{{\\emph{{not scored}}}} \\\\"
+        return f"\\quad {label} & --- & --- & --- & --- \\\\"
     cells = [
         f"{r['trans_mae_mm']:.3f}",
         f"{r['rot_mae_deg']:.3f}",
@@ -127,7 +143,7 @@ def fidelity_row(label: str, r: dict | None, bold: bool = False) -> str:
     if bold:
         label = f"\\textbf{{{label}}}"
         cells = [f"\\textbf{{{c}}}" for c in cells]
-    return f"{label} & " + " & ".join(cells) + " \\\\"
+    return f"\\quad {label} & " + " & ".join(cells) + " \\\\"
 
 
 def main() -> int:
@@ -147,12 +163,13 @@ def main() -> int:
 
     # ---- the depth series, val and test ----------------------------------
     body = [
-        "\\multicolumn{4}{l}{\\emph{validation}} \\\\",
+        group("validation", GROUP_COLS_SERIES),
         fmt_row("depth 0 --- frozen vision (E8)", e8_val),
         fmt_row("depth 4 --- blocks 20--23 (V1)", v1_val),
         fmt_row("depth 8 --- blocks 16--23 (V2)", v2_val, bold=True),
         "\\midrule",
-        "\\multicolumn{4}{l}{\\emph{test, read once, on the validation-selected checkpoint}} \\\\",
+        group("test, read once, on the validation-selected checkpoint",
+              GROUP_COLS_SERIES),
         fmt_row("depth 0 --- frozen vision (E8)", e8_test),
         fmt_row("depth 4 --- blocks 20--23 (V1)", v1_test),
         fmt_row("depth 8 --- blocks 16--23 (V2)", v2_test, bold=True),
@@ -161,18 +178,17 @@ def main() -> int:
 
     # ---- reproduction fidelity across the series -------------------------
     body = [
-        "\\multicolumn{5}{l}{\\emph{validation}} \\\\",
+        group("validation", GROUP_COLS_FIDELITY),
         fidelity_row("depth 0 (E8)", e8_val),
         fidelity_row("depth 4 (V1)", v1_val),
         fidelity_row("depth 8 (V2)", v2_val, bold=True),
         "\\midrule",
-        "\\multicolumn{5}{l}{\\emph{test}} \\\\",
+        group("test", GROUP_COLS_FIDELITY),
         fidelity_row("depth 0 (E8)", e8_test),
         fidelity_row("depth 4 (V1)", v1_test),
         fidelity_row("depth 8 (V2)", v2_test, bold=True),
         "\\midrule",
-        fidelity_row("\\texttt{copy\\_last} (privileged)", None)
-        if e8_test is None else "",
+
     ]
     # copy_last's own fidelity row, as the bar that sees pose history
     cl = None

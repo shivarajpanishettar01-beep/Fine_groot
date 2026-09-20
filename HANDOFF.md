@@ -1,3 +1,114 @@
+## 0. State as of 2026-09-20
+
+**V2 (last-8) is COMPLETE. It wins validation and is a NULL against V1 on the
+held-out split. The depth series is finished and it says four blocks is
+enough.** Record `docs/V2_VISUAL_LAST8.md`; archive `results/V2-visual-last8/`;
+paper §§7.5-7.8 (`paper/main.pdf`, 66 pp).
+
+| depth | arm | val | test |
+|---|---|---|---|
+| 0 | E8 frozen | 9.361 mm (0.623x) | 9.699 mm (0.645x) |
+| 4 | V1 blocks 20-23 | 9.443 mm (0.629x) | **9.253 mm (0.615x)** |
+| **8** | **V2 blocks 16-23** | **8.839 mm (0.588x)** | 9.322 mm (0.620x) |
+
+Paired per-episode on TEST, 84 episodes:
+
+| comparison | better / worse | median delta | Wilcoxon p |
+|---|---|---|---|
+| depth 8 vs depth 0 | 65 / 19 | +0.642 mm | 4.4e-09 |
+| depth 4 vs depth 0 | 62 / 22 | +0.459 mm | 8.1e-08 |
+| **depth 8 vs depth 4** | **40 / 44** | **-0.034 mm** | **0.665** |
+
+**Unfreezing the vision tower works; doubling it buys nothing.** The
+generalisation gap is the whole story: depth 8 goes 8.839 -> 9.322 (+5.5%),
+depth 4 goes 9.443 -> 9.253 (-2.0%), frozen +3.6%. The extra 50.4 M vision
+parameters fit the 44 val episodes and did not carry across. That answers what
+V1 could not: four blocks was not too small a lever.
+
+**DO NOT RUN V3 (last-12).** The null is the answer, and test is now spent for
+three arms of this chapter -- a fourth would need a fresh split.
+
+### What depth does buy, and why you cannot currently select for it
+
+On test, rotation MAE falls monotonically 2.159 -> 2.128 -> 2.084 deg and
+`magnitude_ratio` rises 0.868 -> 0.888 -> 0.895, where translation MAE does
+not. Small, untested pairwise, and bounded by an overall null -- suggestive
+only. The point that is not suggestive: **none of `rot_mae_deg`,
+`magnitude_ratio` or `direction_cosine` is in the checkpoint-selection
+criterion**, so an improvement in reproduction fidelity cannot presently be
+selected for. Selection is a 50-step translation mean that is ~95%
+long-horizon extrapolation.
+
+### Run facts
+
+8 h 07 m, 1.45 s/step, peak 35.8 GiB of 47.3, final train loss 0.0703, latency
+median 99.1 ms (unchanged). Gradient check PASS: blocks 16-23 carried gradient
+over three steps, 0-15 none. 100.8 M vision parameters trainable (V1: 50.4 M).
+Val curve converged: 9.220 / 8.852 / 8.839 at 16k/18k/20k, top two 0.013 mm
+apart. **Kept `checkpoint-20000` (best, resumable) and `checkpoint-18000`
+(stripped);** the other eight deleted after all ten scores were archived. The
+11.0 GB run-root copy was sha256-verified identical to checkpoint-20000 and
+removed. V2 now 34 GB. Disk 351 GB free.
+
+### Five defects found and fixed while running this
+
+All five were silent, and three would have cost the run or its record.
+
+1. **The prune step could never have run.** `SCORES=$($PY - <<'PYS' ...)` is a
+   QUOTED heredoc, so `$RESULTS` inside it was never expanded; the python died
+   on the literal path, `SCORES` came back empty and `prune_checkpoints.py` was
+   handed nothing. That is why V1 was pruned by hand. Caught by running it
+   before launch, not after.
+2. **`make` never rebuilt the PDF.** The rule listed only `%.tex` and
+   `preamble.tex`, so editing an `\input` chapter or regenerating a table left
+   the PDF untouched and make reported success. The V2 chapter was written,
+   make said nothing to do, and the PDF on disk was the previous one.
+3. **`make` also reported "No LaTeX found" on a box that has tectonic** -- in
+   the conda env, where `command -v` inside `$(shell)` cannot see it. Both now
+   resolved by absolute path, as `PY` already was. Nothing installed
+   system-wide.
+4. **`v1_collect_results.py` titled every archive "V1 --- last-4".** V2's
+   `RESULTS.md` -- the only record that the eight deleted checkpoints existed
+   -- announced itself as V1's. Now read from the run and the gradient check.
+5. **`episodes_val.json` was lost** to a `FileNotFoundError`: `--json-out`
+   does not create its parent and the archive dir is made one step later. The
+   console output was complete, so the failure looked like success. Regenerated
+   retroactively; `mkdir -p` added.
+
+Also: the decode round-trip exits 1 by design when the clip bites, and the
+wrapper printed "decode round-trip did not run" directly beneath the output
+proving it had. Removed.
+
+### The decode floor, re-confirmed on V2's own statistics
+
+Unchanged from V1's, as expected -- the statistics are the dataset's, not the
+run's: decode lossless to ~1e-5 mm, 14/400 val chunks clipped, up to 39.56 mm
+removed from the target, rotation sensitivity flat at 0.978 deg/0.01 across all
+50 steps against translation's 34.7x growth. `runs/V2-visual-last8/diagnostics/
+decode_roundtrip.json`.
+
+### Also this session
+
+- `scripts/check_ground_truth_episodes.py` -- pose-space per-episode check,
+  chunk- and episode-weighted side by side. `run_eval` does not write
+  `trajectory_3d` files; exactly one existed on disk, made by hand for E8.
+- `scripts/make_v2_tables.py`, `scripts/make_v2_figures.py` -- depth series and
+  the fidelity panel, read from the archives so they survive pruning.
+- V1's `checkpoint-20000` TEST eval was killed to free the GPU (no `test.json`
+  was written, so nothing was lost). Partial dir renamed `*-killed-*`. Note it
+  was scoring the RUNNER-UP on test, which is what "test is spent" exists to
+  prevent.
+
+### Still the binding constraint, and untouched by any of this
+
+**Mount a wrist camera on the UR7e.** E8, V1 and V2 all require
+`wrist_camera`; the rig records `us_image`, `tcp_pose`, `tcp_wrench`. Three
+arms of this chapter are not deployable on the target hardware.
+
+589 tests. Disk 351 GB free.
+
+---
+
 ## 0. State as of 2026-09-19 (late)
 
 **The step-1 bias is explained, the anchoring hypothesis is dead, and the

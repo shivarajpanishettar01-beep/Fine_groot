@@ -14,7 +14,15 @@ LATEX := $(firstword $(wildcard $(ENVBIN)/tectonic) $(shell command -v tectonic 
 
 all: main.pdf supplementary.pdf
 
-%.pdf: %.tex preamble.tex
+# Everything a build actually depends on. The rule used to list only %.tex and
+# preamble.tex, so editing an \input chapter or regenerating a table left the
+# PDF untouched and `make` reported success -- the V2 chapter was written,
+# `make` said nothing to do, and the 61-page PDF on disk was the previous one.
+DEPS := $(wildcard *.tex) $(wildcard tables/*.tex) $(wildcard figures/*.pdf)
+
+all: main.pdf supplementary.pdf
+
+%.pdf: %.tex preamble.tex $(DEPS)
 ifeq ($(LATEX),)
 	@echo "No LaTeX found. Install one of:"
 	@echo "  sudo apt install texlive-latex-recommended texlive-fonts-recommended texlive-latex-extra"

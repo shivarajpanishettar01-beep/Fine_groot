@@ -175,8 +175,13 @@ $PY scripts/check_decode_roundtrip.py \
   --checkpoint "$RUN/checkpoint-$best" \
   --config-dir "$PROFILE" \
   --split val --chunks 400 \
-  --out "$RUN/diagnostics" 2>&1 | sed -n '/TIER 2/,$p' | head -40 \
-  || echo "  decode round-trip did not run -- see $RUN/diagnostics"
+  --out "$RUN/diagnostics" 2>&1 | sed -n '/TIER 2/,$p' | head -40
+# NO `|| echo "did not run"` here. The script exits 1 when ground truth does
+# not survive the decode, and on this dataset it does not -- 3.5% of chunks hit
+# the [-5,5] clip. That is a real finding, reported above, with the JSON
+# written; calling it "did not run" contradicted the output directly beneath
+# it. The pipeline's exit status is the sed's, so a genuine crash still shows
+# as an empty TIER 2 block rather than as a false reassurance.
 
 echo
 echo "### 3b. chunk audit on the selected checkpoint"
@@ -185,6 +190,11 @@ $PY scripts/audit_chunks.py --run "runs/eval/$TAG-checkpoint-$best-val" \
 
 echo
 echo "### 3b2. ground truth, per episode: actions and poses (val)"
+# The archive directory is created at 3c, one step later, and --json-out does
+# not create its parent. On V2 that lost episodes_val.json to a FileNotFoundError
+# while the console output went through fine, which is the worst shape for a
+# failure: the numbers looked complete and the machine-readable copy was gone.
+mkdir -p "$RESULTS"
 # The chunk-weighted aggregate has concealed the deciding fact twice on this
 # project. These two views are the ones that did not:
 #

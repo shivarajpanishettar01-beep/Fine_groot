@@ -191,7 +191,18 @@ def main() -> int:
         grad = json.load(open(gp))
 
     L = []
-    L.append("# V1 — last-4 visual-block adaptation: results\n")
+    # Title from the RUN and the gradient check, not hardcoded. It said
+    # "V1 --- last-4" for every arm, so V2's own archive -- the document that
+    # outlives the eight deleted checkpoints and is the only record they
+    # existed -- announced itself as V1's.
+    depth = grad.get("unfreeze_last_n")
+    n_blocks = len([b for b in grad.get("steps", [{}])[0].get("per_block", [])
+                    if b.get("requires_grad")]) or depth
+    which = f"last-{depth}" if depth else "visual-block"
+    L.append(f"# {run.name} — {which} visual-block adaptation: "
+             f"results\n")
+    if n_blocks:
+        L.append(f"{n_blocks} of 24 vision blocks trainable.\n")
     L.append(f"Selected on **validation**: `checkpoint-{sel}` "
              f"({best['trans_mae_mm']:.3f} mm).\n")
     if grad:

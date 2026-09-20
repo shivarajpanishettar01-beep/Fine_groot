@@ -1,0 +1,50 @@
+{
+  "zero_delta": {
+    "n": 4309,
+    "trans_mae_mm": 18.963649823120896,
+    "trans_rmse_mm": 39.02939890543437,
+    "rot_mae_deg": 4.017304200881029,
+    "rot_rmse_deg": 10.080815096574339,
+    "endpoint_drift_mm": 35.55016999075539,
+    "sign_agreement": 0.0,
+    "sign_scored_steps": 592015,
+    "magnitude_ratio": 0.0,
+    "direction_cosine": NaN
+  },
+  "copy_last": {
+    "n": 4309,
+    "trans_mae_mm": 15.021033166259015,
+    "trans_rmse_mm": 35.37858374740914,
+    "rot_mae_deg": 3.3098619099558793,
+    "rot_rmse_deg": 8.642605455690358,
+    "endpoint_drift_mm": 34.17282107383779,
+    "sign_agreement": 0.8187782404162056,
+    "sign_scored_steps": 592015,
+    "magnitude_ratio": 1.0244986560366196,
+    "direction_cosine": 0.8102303089427562
+  },
+  "constant_velocity": {
+    "n": 4309,
+    "trans_mae_mm": 15.317253020536393,
+    "trans_rmse_mm": 36.06754263347503,
+    "rot_mae_deg": 3.436914493094906,
+    "rot_rmse_deg": 8.887706952818085,
+    "endpoint_drift_mm": 34.478457233237066,
+    "sign_agreement": 0.8188947915171069,
+    "sign_scored_steps": 592015,
+    "magnitude_ratio": 1.00702338040796,
+    "direction_cosine": 0.8104613711718047
+  },
+  "oracle": {
+    "n": 4309,
+    "trans_mae_mm": 0.0,
+    "trans_rmse_mm": 0.0,
+    "rot_mae_deg": 1.1487198932966927e-08,
+    "rot_rmse_deg": 1.2053148741274942e-07,
+    "endpoint_drift_mm": 0.0,
+    "sign_agreement": 1.0,
+    "sign_scored_steps": 592015,
+    "magnitude_ratio": 1.0,
+    "direction_cosine": 1.0
+  }
+}

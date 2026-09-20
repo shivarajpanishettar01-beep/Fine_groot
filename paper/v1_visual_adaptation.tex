@@ -52,6 +52,7 @@ Component & Status & Parameters (M) \\
 \end{table}
 
 \section{A defect that would have produced a confident null}
+\label{sec:v1defect}
 
 \caveat{This is the most transferable finding in the chapter, and it has
 nothing to do with ultrasound. Our first attempt trained \emph{nothing} in the
@@ -130,26 +131,228 @@ Step & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & $\times$\,\texttt{zero
 
 \input{v1_results_prose.tex}
 
+\section{Depth 8: doubling the adapted stack}
+\label{sec:v2}
+
+One depth cannot resolve the ambiguity the first pass ended on: a small effect
+at four blocks is consistent with visual representation not being the binding
+constraint, and equally with four blocks being too small a lever to show that
+it is. The second point of the
+series separates them. V2 is V1 with \texttt{unfreeze\_last\_n} changed from
+$4$ to $8$ and nothing else --- blocks $16$--$23$ trainable, $0$--$15$ frozen.
+The dataset, embodiment and evaluation configurations are byte-identical to
+V1's, which are in turn byte-identical to the frozen control's, so all three
+arms see the same episodes in the same order.
+
+The freeze was verified on the loaded weights before launch and again inside
+the run. At optimizer step $0$ blocks $16$--$23$ carried gradient norms of
+$0.012$--$0.025$ and blocks $0$--$15$ carried none; the run's own
+\texttt{gradient\_check.json} records \texttt{pass: true} over three steps.
+This matters more than it may appear: as Section~\ref{sec:v1defect} records,
+reentrant gradient checkpointing silently produces a run in which the blocks
+are nominally trainable, appear in the optimizer, and do not move. Such a run
+reads as a clean null.
+
+\begin{table}[t]\centering
+\caption[Adaptation depth]{What trains, across the series. The action expert
+($1.42$\,B parameters) trains in all three arms; the column below is the vision
+tower alone, which is the only thing that differs.}
+\label{tab:depthparams}
+\begin{tabular}{lrr}
+\toprule
+Arm & Blocks trainable & Vision parameters trained \\
+\midrule
+\inputtable{depth_params} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cost scaled as expected and stayed inside the budget: $8$\,h\,$07$\,m for
+$20{,}000$ steps at $1.45$\,s/step, against V1's $7$\,h\,$50$\,m, with peak
+reserved memory $35.8$\,GiB of $47.3$ (V1: $35.0$). Final training loss
+$0.0703$. Inference latency is unchanged at a median of $99.1$\,ms, which is
+the expected result --- adaptation changes weights, not shapes.
+
+\section{The depth series}
+\label{sec:depthseries}
+
+\begin{table}[t]\centering
+\caption[Depth series]{Translation MAE across adaptation depth.
+\inputtable{depth_series_meta}}
+\label{tab:depthseries}
+\begin{tabular}{lrrr}
+\toprule
+Arm & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & $\times$\,\texttt{zero\_delta} \\
+\midrule
+\inputtable{depth_series} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering
+\caption[V2 checkpoints]{Every V2 checkpoint on validation. Bold is the
+selected checkpoint, underlined the runner-up; these two are retained and the
+other eight were deleted after their scores were archived.}
+\label{tab:v2checkpoints}
+\begin{tabular}{rrrrr}
+\toprule
+Step & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & $\times$\,\texttt{zero\_delta} & Sign agr. \\
+\midrule
+\inputtable{v2_checkpoints} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On validation the result is emphatic and in the expected direction. V2 reaches
+$8.839$~mm, $0.588\times$ \texttt{copy\_last} --- better than the frozen
+control by $0.522$~mm ($5.6\%$) and better than V1 by $0.604$~mm. Paired over
+the same $44$ episodes it beats the control on $30$ and loses on $14$, median
+delta $+0.572$~mm, Wilcoxon $p = 0.00156$. Unlike V1, it wins on the
+chunk-weighted aggregate as well as per-episode, so the weighting artefact that
+concealed V1's effect does not arise here.
+
+The validation curve is also the first in this series to look converged:
+$9.220$, $8.852$, $8.839$~mm at steps $16{,}000$, $18{,}000$, $20{,}000$. The
+top two are $0.013$~mm apart, comfortably inside the project's run-to-run noise
+floor of roughly $0.5\%$, so the selection between them is arbitrary and both
+are retained.
+
+\section{The benefit saturates at four blocks}
+\label{sec:saturation}
+
+Validation is not the claim. On the held-out split the ordering does not
+survive.
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+comparison (test, $84$ episodes paired) & better / worse & median delta & Wilcoxon $p$ \\
+\midrule
+depth 8 vs depth 0 (frozen) & $65$ / $19$ & $+0.642$~mm & $4.4\times10^{-9}$ \\
+depth 4 vs depth 0 (frozen) & $62$ / $22$ & $+0.459$~mm & $8.1\times10^{-8}$ \\
+\textbf{depth 8 vs depth 4} & $\mathbf{40 / 44}$ & $\mathbf{-0.034}$~\textbf{mm} & $\mathbf{0.665}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.78\linewidth]{depth_series.pdf}
+\caption[Adaptation depth]{Translation MAE against adaptation depth. The two
+splits cross: depth~8 is the best arm on validation and is not the best arm on
+test, where it is indistinguishable from depth~4 ($p = 0.665$ paired). Both
+adapted arms clear the frozen control on test at $p < 10^{-7}$.}
+\label{fig:depthseries}
+\end{figure}
+
+Adapting the visual backbone helps, and the evidence for it is now strong from
+two independent arms at $p \approx 10^{-8}$ and $10^{-9}$. \textbf{Doubling the
+adapted stack from four blocks to eight buys nothing measurable.} Depth~8
+records $9.322$~mm on test against depth~4's $9.253$ --- a gap of $0.069$~mm,
+$0.7\%$, at the edge of the noise floor and in the \emph{wrong} direction from
+what validation predicted --- and the paired test over the same episodes is a
+clean null, better on $40$ and worse on $44$.
+
+The generalisation gap is where the two arms differ, and it is worth stating
+numerically. Depth~8 degrades from $8.839$~mm on validation to $9.322$ on test,
+$+5.5\%$. Depth~4 \emph{improves}, $9.443 \rightarrow 9.253$, $-2.0\%$. The
+frozen control degrades $+3.6\%$. So the extra $50.4$\,M trainable vision
+parameters bought a better fit to the validation episodes and did not carry it
+across the split --- which is the ordinary signature of capacity exceeding what
+$1{,}629$ training episodes can support, and is the answer to the ambiguity
+one depth could not resolve. Four blocks was not too small a lever. Four
+blocks was enough.
+
+One qualification travels with this. Test has now been read for three arms in
+this chapter, and each reading makes the split slightly less held-out than the
+last. The three comparisons above were fixed in advance by the design of the
+series rather than chosen after inspecting it, and no checkpoint was selected
+on test; but the honest description of the final number is a series that
+consumed its held-out split, not one that retains it for a fourth arm. A depth
+$12$ arm would need a fresh split, and this chapter does not recommend one.
+
+\section{What depth does buy: reproduction fidelity}
+\label{sec:fidelity}
+
+Translation MAE is a distance averaged over a $50$-step chunk, and
+Section~\ref{sec:step1} shows how much of that average belongs to the far end
+of the horizon: the fiftieth step contributes roughly $17$~mm to the frozen
+control's test figure and the first contributes about half a millimetre. An
+aggregate weighted that heavily toward extrapolation cannot say whether the
+policy reproduces the \emph{shape} of the demonstrated action. Three quantities
+that can are reported in every evaluation and have never been read across arms.
+
+\begin{table}[t]\centering
+\caption[Reproduction fidelity]{Reproduction fidelity across adaptation depth.
+\texttt{magnitude\_ratio} is predicted travel over true travel, where $1.000$
+is correct and below it is under-travel; \texttt{direction\_cosine} is
+agreement with the true direction of motion. \texttt{copy\_last} is shown last
+because it reads pose history the policy never sees, which makes it the bar for
+``is this motion useful'' and the wrong bar for ``did the image contribute''.}
+\label{tab:depthfidelity}
+\begin{tabular}{lrrrr}
+\toprule
+Arm & Trans.\ MAE (mm) & Rot.\ MAE ($^\circ$) & \texttt{magnitude\_ratio} & \texttt{direction\_cosine} \\
+\midrule
+\inputtable{depth_fidelity} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{depth_fidelity.pdf}
+\caption[Reproduction fidelity against depth]{Rotation error and
+\texttt{magnitude\_ratio} on the test split against adaptation depth. Both move
+monotonically where translation MAE (Figure~\ref{fig:depthseries}) does not.
+The differences are small, no paired test was run on them, and the overall
+depth-8-versus-depth-4 comparison is a null --- read these as suggestive, and
+note the vertical scales are narrow.}
+\label{fig:depthfidelity}
+\end{figure}
+
+Two columns move monotonically with depth on the held-out split where
+translation MAE does not. Rotation error falls $2.159 \rightarrow 2.128
+\rightarrow 2.084^\circ$, and \texttt{magnitude\_ratio} rises $0.868
+\rightarrow 0.888 \rightarrow 0.895$, closing roughly a fifth of the frozen
+control's $13\%$ systematic under-travel. \texttt{direction\_cosine} does not
+follow the pattern: it peaks at depth~4 ($0.828$) and falls slightly at
+depth~8 ($0.819$), with all three arms close to \texttt{copy\_last}'s $0.808$.
+
+These differences are small and no paired test was run on them, so they are
+suggestive rather than established --- and the overall depth-8-versus-depth-4
+comparison is a null, which bounds how much can be claimed. What they do
+establish is methodological: a depth that is invisible to the headline distance
+is not necessarily invisible in the quantities that describe whether the action
+was reproduced. Those quantities are not currently part of checkpoint
+selection, which means an improvement in them cannot presently be selected for.
+
+A second reading of \texttt{magnitude\_ratio} belongs with
+Section~\ref{sec:clip}. Part of the under-travel it measures is not the
+policy's to fix: the $[-5,5]$ clip removes up to $39.56$~mm of travel from
+$3.5\%$ of training targets, and those are the largest-motion chunks. A ceiling
+below $1.000$ is therefore expected regardless of adaptation depth, and the
+distance from $0.895$ to $1.000$ should not be read entirely as headroom.
+
 \section{What this chapter cannot settle}
+\label{sec:v1cannot}
 
-Three limits are worth stating plainly, because each of them bounds how far the
-number in Table~\ref{tab:v1headline} can be pushed.
+The first limit of the original pass is now closed, and the rest are not.
 
-First, the four unfrozen blocks are $50.4$\,M parameters against an action
-expert of $1.42$\,B that was already training --- about $3.4\%$ of what moves.
-A null result is therefore consistent with two very different explanations:
-that visual representation is not the binding constraint, or that four blocks
-is too small a lever to see it. Separating them needs the deeper arms, which is
-exactly why this was designed as the first point of a series rather than a
-one-off.
+\textbf{Closed.} At four blocks it was not possible to distinguish ``visual
+representation is not the binding constraint'' from ``four blocks is too small
+a lever to show that it is'': $50.4$\,M parameters against an action expert of
+$1.42$\,B that was already training is about $3.4\%$ of what moves. Doubling to
+$100.8$\,M answers it. The lever was large enough, the effect against the
+frozen control is real at $p \approx 10^{-9}$, and the second doubling adds
+nothing on held-out data (Section~\ref{sec:saturation}). The remaining
+uncertainty is not about lever size.
 
-Second, this is an open-loop chunk metric on smooth demonstrations. The
+\textbf{Still open.} This is an open-loop chunk metric on smooth demonstrations. The
 project's own measurements show that a constant-velocity baseline, which reads
 no image whatsoever, already beats \texttt{copy\_last} on this task. A metric
 that momentum can score well on is a weak instrument for detecting a change in
 \emph{visual} features, whichever direction the result falls.
 
-Third, nothing here is a claim about the robot. The adaptation changes
+\textbf{Still open.} Nothing here is a claim about the robot. The adaptation changes
 \texttt{requires\_grad} on existing parameters and leaves the action
 representation, the output shape, the units and the inference interface
 untouched --- verified against the standalone policy-contract path --- but a
