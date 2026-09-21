@@ -88,6 +88,12 @@ def main() -> int:
     ap.add_argument("--protect", type=int, nargs="*", default=[],
                     help="checkpoint steps to never delete")
     ap.add_argument("--apply", action="store_true", help="actually delete (default: dry-run)")
+    ap.add_argument("--strip-latest", action="store_true",
+                    help="also strip the MOST RECENT checkpoint, which "
+                         "--strip-optimizer protects by default so a run never "
+                         "silently becomes unresumable. Pass this only for a "
+                         "finished arm you will never resume -- a scored "
+                         "control, say. It cannot be undone without retraining.")
     ap.add_argument("--strip-optimizer", action="store_true",
                     help="also drop resume-only state (~17 of 23 GB) from the "
                          "checkpoints that are KEPT, except the most recent one "
@@ -134,10 +140,15 @@ def main() -> int:
         ckpts = C.find_checkpoints(run)
         latest = max(ckpts) if ckpts else None
         total_gb = 0.0
-        print(f"\n--strip-optimizer (keeping checkpoint-{latest} resumable):")
+        if args.strip_latest:
+            print(f"\n--strip-optimizer --strip-latest (NOTHING stays resumable "
+                  f"in {run}):")
+        else:
+            print(f"\n--strip-optimizer (keeping checkpoint-{latest} resumable):")
         for step in report.kept:
-            if step == latest:
-                print(f"  checkpoint-{step}: skipped (most recent, stays resumable)")
+            if step == latest and not args.strip_latest:
+                print(f"  checkpoint-{step}: skipped (most recent, stays "
+                      f"resumable; --strip-latest overrides)")
                 continue
             r = C.strip_optimizer(ckpts[step], apply=args.apply)
             total_gb += r["freed_gb"]

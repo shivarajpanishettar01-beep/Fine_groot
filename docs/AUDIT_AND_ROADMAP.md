@@ -1,4 +1,4 @@
-# Audit and roadmap — 2026-09-20
+# Audit and roadmap — 2026-09-20, revised 2026-09-21
 
 The complete record of the audit session: what was found, what it invalidates,
 what must change, and the publication plan. Written so it can be read without
@@ -67,9 +67,42 @@ Failures 1, 2 and 3 are all the same omission. Failure 4 needs a second rule:
 
 - **V1 vs E8** paired: val p = 0.0102, test p = 8.1e-08.
 - **V2 vs E8** paired: val p = 0.00156, test p = 4.4e-09.
-- **V2 vs V1**: null on both splits (p = 0.513 val, p = 0.665 test).
-- **Conclusion: adapting the vision tower helps; doubling the depth does not.**
-  The evidence path published for it was partly wrong; the conclusion is right.
+- **V2 vs V1 on the ARM-ONLY split**: null (p = 0.513 val, p = 0.665 test).
+
+### SUPERSEDED 2026-09-21 — the depth null was a power artefact
+
+The arm-only evaluation used **44 val / 84 test episodes of one phantom** while
+training used **1,629 episodes of all three** (§4.1). Rescoring on the matching
+distribution reverses the depth-8-vs-depth-4 conclusion:
+
+| comparison | episodes | better / worse | median Δ | Wilcoxon p |
+|---|---|---|---|---|
+| V2 (d8) vs V1 (d4), **full val** | 222 | 139 / 83 | +0.131 mm | **9.4e-04** |
+| V2 (d8) vs V1 (d4), **full test** | 444 | 259 / 185 | +0.140 mm | **5.0e-05** |
+| V2 vs E8, full test | 444 | 349 / 95 | +0.664 mm | 1.1e-35 |
+| V1 vs E8, full test | 444 | 333 / 111 | +0.536 mm | 1.3e-28 |
+
+**Depth 0 → 4 → 8 is monotone and significant on held-out data.** The gain is
+concentrated in the contact axis (9.277 → 8.939 mm, −3.6%) with in-plane
+barely moving (13.278 → 13.183, −0.7%) — the same contact signature seen in
+the executor results.
+
+Note also how different the baselines look: `copy_last` is **25.861 mm** on
+full test against 15.045 on arm-only. The arm phantom is the *easy* subset for
+momentum, which systematically flattered it. On the training distribution the
+policy is **2.6× better than momentum** (0.383×), not 1.6×.
+
+**Two caveats.** Seed is still confounded with depth — a paired test says these
+two checkpoints differ, not that depth causes it; the median Δ of 0.140 mm on a
+~14 mm per-episode error is well inside plausible run-to-run variation, and
+**0.2 (seed-43) is what separates the two**. And these checkpoints were
+selected on the old arm-only val, so selection and reporting are now on
+different distributions.
+
+- **Conclusion, revised: adapting the vision tower helps, and depth 8 beats
+  depth 4 on held-out data — pending the noise floor.** The original "V2 wins"
+  claim was right for the wrong reason, on the wrong data, with the wrong
+  statistic; the method criticism stands and the conclusion flips back.
 
 ---
 
@@ -205,11 +238,12 @@ series, not piecemeal.
 ### Tier 0 — instrument (before any training claim)
 | # | experiment | cost | decides |
 |---|---|---|---|
-| 0.1 | Full-val rescore, `--phantom all` | ~90 min GPU | statistical power; removes train/eval mismatch |
+| 0.1 | ~~Full-val rescore~~ **DONE 2026-09-21** — plus full test | 90 min + 3 h | **overturned the depth null** (§2) |
 | 0.2 | Seed-43 replicate | 8 h | **the noise floor** — nothing is interpretable without it |
 | 0.3 | Rotation sensitivity probe on E8/V1/V2 | ~1 h | is the depth series confounded? |
 | 0.4 | Language ablation (wrong/empty instruction) | ~1 h | is the LLM pathway worth unfreezing? |
 | 0.5 | Leverage audit on existing results | free | do 3 episodes carry 30% of every aggregate? |
+| 0.6 | ~~Read held-out-instruction results~~ **DONE 2026-09-20** | free | language pathway is NOT inert (§5) |
 
 ### Tier 1 — representation
 | # | experiment | decides |

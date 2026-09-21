@@ -159,3 +159,60 @@ safetensors byte sizes match exactly (4,986,649,584 / 4,970,792,840 /
   copy of E9's weights that was NOT uploaded. The Drive `e9-wrist-us-stagenorm`
   is the `runs/` copy (39 items). Reclaimable, but only after deciding which
   copy to keep.
+
+
+---
+
+## Second pass, same day: local-only reclaim (no upload)
+
+### `data/openh/Ultrasound/hkbu` deleted — 8.3 GB
+
+The RAW per-case HKBU source. `scripts/consolidate_hkbu.py` built
+`hkbu_all` from it ("Consolidate the 51 per-case HKBU datasets into one
+LeRobot dataset"), and **every profile uses `hkbu_all`** — `hkbu` and
+`hkbu_state` both declare `subset: Ultrasound/hkbu_all`. The only remaining
+reference to the raw path is the usage example in the consolidation script's
+own docstring.
+
+**Verified separate, not hardlinked, before deleting.** The script says videos
+are hardlinked, which would have made the deletion free nothing. It is not
+true on disk here: `du -c` over both trees reports 17 GB against 8.3 GB each,
+and a direct inode comparison over 4,000 sampled `.mp4` files in each tree
+found **0 shared inodes**.
+
+A first inode check appeared to confirm "separate" for the wrong reason --
+it compared `hkbu/<path>` against `hkbu_all/<same path>`, and consolidation
+re-indexes episodes so that second path does not exist. `stat` returned
+nothing, the comparison was against an empty string, and it reported
+"different". The conclusion happened to be right; the test was not. Redone
+properly above.
+
+### Optimizer state stripped from E7 and E8 — 21.1 GB
+
+`runs/tum-wrist-us/checkpoint-20000` (E8) and
+`runs/tum-usonly-state/checkpoint-20000` (E7), 10.57 GB each: `optimizer.pt`,
+`scheduler.pt`, `rng_state.pth`. Weights untouched -- both still hold 3 intact
+shards, all referenced by `model.safetensors.index.json`, with
+`statistics.json`, `processor_config.json` and `experiment_cfg` present, and
+both verified loadable for inference afterwards.
+
+**Both runs are now permanently unresumable.** That is intended: they are
+scored controls, superseded by V1/V2, and neither will be trained further.
+
+`prune_checkpoints.py` refuses to strip the most recent checkpoint by default,
+so that a run cannot silently become unresumable -- with a single checkpoint
+per run, that protection blocked the operation entirely. Rather than working
+around it with `rm`, the tool gained an explicit `--strip-latest` opt-out that
+names the consequence in its help text and prints
+"NOTHING stays resumable in <run>" when used.
+
+### Running total
+
+| step | freed |
+|---|---|
+| four runs archived to Drive | 55 GB |
+| `hkbu` raw source | 8.3 GB |
+| E7 + E8 optimizer state | 21.1 GB |
+| **total** | **~84 GB** |
+
+Disk: 361 GB -> **435 GB free**. `runs/` 171 GB -> 95 GB. 589 tests pass.
