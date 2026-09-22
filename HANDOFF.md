@@ -1,3 +1,290 @@
+## 0. State as of 2026-09-22 -- THE WRIST CAMERA IS THE RESULT, NOT THE DEPTH
+
+**E7 has finally been scored on the distribution it was trained on, and it
+reorders the whole chapter.** Full test, 444 episodes, all phantoms,
+episode-weighted, 95% episode-bootstrap intervals, differences paired:
+
+| arm | trans MAE | 95% CI | x `copy_last` |
+|---|---|---|---|
+| `zero_delta` | 60.355 | -- | 1.173x |
+| `copy_last` | 51.455 | -- | 1.000x |
+| E7 ultrasound only | 32.724 | [30.833, 34.735] | 0.636x |
+| **E8 + wrist camera** | **15.089** | [14.440, 15.752] | **0.293x** |
+| V1 depth 4 | 14.380 | [13.749, 15.024] | 0.279x |
+| V2 depth 8 | 14.231 | [13.600, 14.872] | 0.277x |
+
+| increment | delta | 95% CI | better/worse | p |
+|---|---|---|---|---|
+| **E8 vs E7 -- the wrist camera** | **-17.635 mm** | [-19.290, -16.066] | **439/5** | 1.3e-73 |
+| V1 vs E8 -- depth 0 -> 4 | -0.709 mm | [-0.831, -0.588] | 333/111 | 1.3e-28 |
+| V2 vs V1 -- depth 4 -> 8 | -0.149 mm | [-0.244, -0.051] | 259/185 | 5.0e-05 |
+
+**The camera is worth -17.635 mm. The entire depth series -- two full runs,
+~16 GPU hours -- is worth -0.858 mm combined, of which the second doubling is
+-0.149. The camera is 20.5x everything adaptation depth has produced.** A
+chapter that reads as a study of adaptation depth is, on the training
+distribution, a study of a camera with a depth footnote.
+
+### A pre-registered prediction FAILED, and in the opposite direction
+
+Predicted 2026-09-21: the arm-only subset *flatters* the camera effect, because
+`copy_last` is much stronger there (15.045 mm chunk-weighted vs 25.861 on all
+phantoms), so an easier subset for momentum should compress the model's
+advantage and the rescore should SHRINK the effect.
+
+Measured, like for like, episode-weighted:
+
+| split | E7 x cl | E8 x cl | gap | E8-E7 |
+|---|---|---|---|---|
+| arm-only (84 ep) | 0.848 | 0.532 | 0.316 | -8.596 mm |
+| all phantoms (444 ep) | 0.636 | 0.293 | **0.343** | **-17.635 mm** |
+
+**Wrong in sign. The arm-only split UNDERSTATED the camera by half.** Recorded
+as scored rather than repaired: reasoning about which way an unrepresentative
+subset distorts a result is not a substitute for scoring it on the right one.
+
+### Ground truth: what the E7 run actually establishes
+
+- **`oracle` = 0.000 mm over 20,209 test chunks** (rot 1.5e-08 deg, floating
+  point). Prediction and target are ALIGNED -- the comparison is wired to the
+  labels and not to itself. It proves nothing about the decode: `OracleChunk`
+  returns `sample.target` unchanged and never enters the transformation a
+  prediction passes through (`docs/EVAL_PITFALLS.md` §7). `--roundtrip-oracle`
+  is off by default and was not enabled for this run.
+- **The decode does NOT pass on E7's own statistics.** Tier 2 against
+  `runs/tum-usonly-state/checkpoint-20000`, 400 test chunks, CPU, no model:
+  **worst 23.70 mm / 1.7e-06 deg, `FAIL`.** Ground truth does not survive the
+  round trip, with no policy involved. Cause is the unconditional +/-5 sigma
+  clip in `normalize_values_meanstd`: max |z| 6.54, **7/400 chunks (1.75%)**
+  carry a clipped step, 23.70 mm worst and 3.574 mm mean removed over clipped
+  chunks. Taught truncated, scored untruncated.
+  `runs/eval/FULLTEST-e7-ckpt20000/decode_roundtrip.json`.
+- **Scale check.** On the chunks it touches, the clip removes 3.574 mm on
+  average -- **24x the entire depth-4->8 effect of 0.149 mm**. Averaged over
+  all chunks it is ~0.06 mm, so it does not swamp the depth result in
+  aggregate; it does dominate it on the 1.75% where it lands.
+- **Rotation sensitivity is flat at every step** (0.978 deg per 0.01 of
+  normalised error at step 1 AND step 50) while translation grows **34.7x**
+  (0.0235 -> 0.8151 mm). Rotation is not normalised at any step; the near field
+  gets none of the protection translation's per-timestep std gives for free.
+  Unchanged from V1/V2 -- these are the dataset's statistics, not a run's.
+
+### A new accounting defect: val evals read TEST episodes
+
+`--splits val` is not test-free. The held-out-instruction split is appended
+automatically and is drawn **entirely** from test -- **33 of 33 verified**
+against the test index. So every val eval this project has run forward-passed
+test episodes: dozens of times across ten checkpoints and five arms, not the
+eight "reads" counted yesterday.
+
+Bounded, not fatal: reading is not selecting, selection used the val rows, and
+the held-out-instruction numbers were not read until 2026-09-20. But the
+ledger added yesterday missed it because it keyed on `"test" in splits`. Fixed:
+`run_eval.py` now flags any eval that touches test episodes by either route.
+
+### Written up
+
+- `paper/v1_visual_adaptation.tex` §`sec:fullphantom` -- new section with both
+  tables, the failed prediction scored as written, and an explicit statement
+  that the depth increments keep their sign but not their significance as a
+  CAUSAL claim (n=1 run per arm; episodes are pseudo-replicates).
+- `paper/tables/full_phantom_{levels,pairs,meta}.tex`, generated from
+  `episodes.csv` on disk by `scripts/make_full_phantom_tables.py` -- not
+  transcribed.
+- **`paper/main.pdf` rebuilt: 68 -> 75 pp, 0 undefined references.**
+
+### Verified independently, and the per-phase table is now the argument
+
+`scripts/verify_arms_from_arrays.py` recomputes every arm from the saved
+per-chunk arrays with plain numpy, bypassing the streaming accumulator that
+produced every published number, and **reproduces all four arms to 1.1e-05 mm**
+(E7 1.08e-05, E8 4.96e-06, V1 4.03e-06, V2 4.95e-06, 444 episodes each). Six
+seconds, no GPU. Until now every table came from one implementation with
+nothing to disagree with it. `results/verify_arms_from_arrays.json`.
+
+Per phase, chunk-level, full test (20,209 chunks):
+
+| phase | chunks | `zero_delta` | `copy_last` | E7 | E8 | V1 | V2 | best |
+|---|---|---|---|---|---|---|---|---|
+| approach | 6,339 (31%) | 73.292 | 63.221 | 44.652 | 20.432 | 19.329 | **19.089** | V2 |
+| contact_onset | 1,307 (6%) | 30.082 | 37.462 | 22.969 | 13.859 | 12.945 | **12.875** | V2 |
+| sweeping | **12,146 (60%)** | 8.303 | 5.931 | 5.190 | 5.124 | **4.972** | 5.037 | V1 |
+| holding | 417 (2%) | **2.061** | 2.073 | 2.545 | 2.687 | 2.664 | 2.537 | `zero_delta` |
+
+**Three things this makes explicit.**
+
+1. **The headline is carried by 31% of the data.** On `sweeping` -- 60% of all
+   chunks -- the best arm beats momentum by 16%, and E7 vs E8 differ by
+   0.066 mm, i.e. not at all. The camera's 17.6 mm is almost entirely
+   `approach` and `contact_onset`.
+2. **Every model loses `holding` to standing still**, and adaptation makes it
+   WORSE before better (E7 2.545 -> E8 2.687). This is the partial-observability
+   signature at scale: velocity is unobservable from one frame, so the policy
+   emits the training set's average motion and creeps when it should hold.
+   Capacity cannot fix it; image history is the intervention it calls for, and
+   it has still never been run.
+3. **The depth increments are a trade, not a gain.** V2 wins `approach` and
+   `contact_onset` by ~0.24 mm and LOSES `sweeping` to V1 (5.037 vs 4.972). The
+   0.149 mm aggregate is a small gain on 37% of chunks partly cancelled by a
+   small loss on 60%.
+
+Also measured here: **`constant_velocity` is WORSE than `copy_last` on full
+test (53.044 vs 51.455, 1.031x)** -- the opposite of the rig, where it was
+0.76-0.91x. Do not carry that baseline's rig behaviour across domains.
+
+Paper: `paper/v1_visual_adaptation.tex` §`sec:phasebreakdown`, table generated
+by the same verified script (`--tables paper/tables`). **`main.pdf` 75 -> 76 pp,
+0 undefined references.**
+
+### Where this leaves V3
+
+V3 is prepared, verified and NOT run (queue stopped on request 2026-09-21).
+Nothing about it is broken. But the honest read of the data above is that
+depth is a ~1% axis and the image stream carrying pose/scene information is a
+~55% one. V3 would add a third point to the small axis.
+
+That is the same partial-observability story `docs/ULTRASOUND_FIRST.md` §0
+told on 2026-09-12, now with a number: a second view that makes probe motion
+observable is worth 17.6 mm, while 151 M more trainable vision parameters on
+the same single frame are projected to be worth ~0.1. **Image history remains
+the untried version of the intervention that demonstrably works here.**
+
+602 tests. Disk 445 GB free. Nothing running.
+
+---
+
+## 0. State as of 2026-09-21 (late) -- V3 QUEUED, AND THE INSTRUMENT FIXED AGAIN
+
+**V3 (last-12) is prepared, verified and queued, with the seed-43 replicate
+behind it in the same queue.** `./scripts/queue_depth_chapter.sh` (running,
+waiting on the GPU) does: V3 train -> score -> prune -> seed-43 train ->
+score. It prunes between arms because two live runs at 231 GB do not fit in
+445 GB free. Record: `docs/V3_VISUAL_LAST12.md`, with three predictions
+pre-registered BEFORE launch.
+
+Depth-12 freeze verified on real Cosmos weights: blocks 0-11 frozen with no
+gradient, 12-23 trainable, grad norms 2.54-6.08, **151.2 M trainable**,
+`RESULT: PASS`. The audit's two V3 blockers were estimates and both dissolve
+when measured: disk needs 231 GB at V1/V2's own schedule (the 440 GB figure
+assumed `save_steps: 1000`, itself a second variable) against 445 GB free; and
+memory extrapolates to ~36.6 GiB of 47.3 from two measured points (depth 4
+35.0 GiB, depth 8 35.8 GiB).
+
+### The perturbation result from this morning was VACUOUS, and the guard failed
+
+`eval_perturbation.py --state-key eef_pose` on V1-18000 and E8-20000, 120 val
+samples x 6 offsets each, returned recovery **9.5367431640625e-07** -- exactly
+2^-20, float32 epsilon on a 5 mm offset -- and sensitivity 4.999995 mm,
+bit-identical across depth 0 and depth 4, every axis, every phase.
+`summary.json` read that as "the policy essentially ignores the offset ... it
+would not correct an error on the robot."
+
+**It is not a property of the policy.** `build_modality_config` puts `eef_pose`
+in `pass_through_keys`, which GR00T-H documents as "used for intermediate
+calculations, but ARE NOT sent to the model" -- it is the REL_XYZ_ROT6D
+reference the chunk is re-anchored against. The embedded state of E8, V1 and V2
+is `[force_torque]` alone. The offset never reached the network, so a
+bit-identical output was the only arithmetically possible result.
+
+The guard that should have caught it, `zero_response_is_expected`, only checked
+`state_dropout_prob == 1.0` and returned False. And the module docstring's
+"verified not to be a harness bug -- the `eef_pose` array reaching `get_action`
+differs by exactly 0.050000" checked that the offset reached the PREDICTOR, not
+the NETWORK.
+
+Fixed: `perturbation.key_reaches_model` checks `pass_through_keys`;
+`summarise` marks such a run VACUOUS and refuses the behavioural reading;
+`eval_perturbation.py` warns before spending the GPU. Five tests pin it. Both
+result directories carry a `VACUOUS.md`. **Do not cite them.** To ask whether
+these policies use proprioception, perturb `force_torque` -- previously
+measured at 0.001 mm step 1, 0.043 mm over the horizon, for 3 N.
+
+**This is the fifth instrument failure in three days and the pattern is exact:
+a number that looked like a property of the policy was a property of the thing
+measuring it, and it entered a written record as a finding.**
+
+### The statistical error under all of it: pseudoreplication
+
+**The unit of analysis for a training-config claim is the RUN. This project
+uses the episode.** Pairing over 444 episodes tests whether two networks
+differ; it cannot test whether DEPTH caused it, with one run per depth. That
+predicts -- and fully explains -- the depth-8-vs-depth-4 verdict going
+win -> null -> null -> null -> win in two days on the same two checkpoints,
+purely by re-slicing. Going 84 -> 444 episodes bought power on a question that
+was never the question.
+
+Multiplicity is also unaccounted: 4 metrics x 2 weightings x 2 phantom filters
+x 3 splits x 10 checkpoints x 4 phases, with the reported slice chosen after
+seeing the others. p = 9.4e-04 arrived at after p = 0.513 and p = 0.665 on the
+same comparison is descriptive, not inferential. `docs/AUDIT_AND_ROADMAP.md`
+§§2b, 2c.
+
+**The depth conclusion in that document's §2 is withdrawn.** "Depth 8 beats
+depth 4 on held-out data" was not supported by the two caveats printed
+immediately above it.
+
+### Also corrected in the audit document
+
+Its §4.3 claimed all three runconfigs record `commit=None`. They do not:
+E8 `e38ac013-dirty`, V1 `bfea4b5e` clean, V2 `cfbf9095` clean -- and the
+training-path diff between V1's and V2's commits is **empty**, so that
+comparison is code-identical. The real gap is narrower and was unstated: **E8,
+the depth-0 control the whole series is measured against, is the one run whose
+code state is unknown.**
+
+### Instrument fixes landed this session
+
+- **Run watchdog.** `train_visual.sh` wraps training so a terminal
+  `RUN_STATUS.json` lands in the run directory on any exit -- clean, crash,
+  SIGTERM, OOM -- with the last checkpoint reached.
+  `after_training_visual.sh` now REFUSES to score a run that did not reach
+  `max_steps`. E10 died at step 594 of 20,000 and sat unnoticed for four days.
+- **Bootstrap intervals in every eval.** `results.bootstrap_ci`,
+  `bootstrap_paired_ci`, `intervals_from_episodes_csv`; `run_eval.py` writes
+  `<split>/intervals.json` and prints it. Resamples EPISODES, not chunks --
+  chunks within an episode are strongly dependent. Eight tests, including one
+  that reproduces the project's own lesson: at this effect size the unpaired
+  intervals overlap and only the paired difference separates the arms.
+- **Train/eval distribution mismatch, stated on every read.** Training applies
+  no phantom filter; evaluation filters to `arm_phantom`. Not leakage, but
+  every published number describes an arm-phantom view of a multi-phantom
+  model and nothing said so. `run_eval.py` now warns and writes
+  `eval_population.json`. Not silently corrected -- that would break
+  comparability with E8/V1/V2.
+- **Test-split ledger.** `runs/eval/TEST_SPLIT_LEDGER.md`, appended on every
+  test read, with a printed note that the split is a development set: at least
+  eight reads (E7, E8, V1-18000, V2-20000, V2-18000, and the full-phantom
+  rescore of E8/V1/V2), by checkpoints selected on criteria revised three times
+  in 30 hours.
+
+602 tests (589 + 13). Disk 445 GB free.
+
+### Running now
+
+- `runs/eval/FULLTEST-e7-ckpt20000` + `FULLVAL-e7-ckpt20000`. **E7 has never
+  been scored on the full phantom distribution**, so the largest single effect
+  in the project -- adding the wrist camera, val 0.974x -> 0.623x `copy_last` --
+  has only ever been measured on the arm-only split now known to flatter
+  momentum (`copy_last` 15.045 mm arm-only vs 25.861 mm on all phantoms). The
+  distortion runs in the direction that inflates that effect. ~2.5 h.
+
+### Unchanged and still the largest unexamined lever
+
+**Image history (T=2-4) has never been run to completion.**
+`docs/ULTRASOUND_FIRST.md` §0 diagnosed partial observability on 2026-09-12 --
+a single B-mode frame of a still probe and one sweeping at 5 mm/s are nearly
+identical, so velocity is unobservable and the loss-minimising output is the
+training set's average motion -- and ranked image history the #1 intervention.
+Every GPU hour since went to intervention #2 (V1, V2, now V3). The evidence for
+#1 kept accumulating meanwhile: `direction_cosine` 0.819 vs momentum's 0.808
+across six arms, `magnitude_ratio` flat at 0.868, `holding` losing to
+`zero_delta` on every arm, and training buying -2.5% in-plane against -24 to
+-30% on contact. `configs/profiles/tum_usonly_state_hist2` exists and has never
+been run; the hist4 cotrain is in `runs/archive/` with no checkpoints and no
+evals.
+
+---
+
 ## 0. State as of 2026-09-20 (evening) -- CONTACT IS THE SELECTION AXIS
 
 **Selection is now the executed CONTACT-axis error on val.** Not the open-loop

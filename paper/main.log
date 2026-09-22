@@ -841,7 +841,7 @@ LaTeX Font Info:    External font `lmex10' loaded for size
 ] [5] (main.lot [6
 
 ]
-Underfull \hbox (badness 1354) in paragraph at lines 34--34
+Underfull \hbox (badness 1354) in paragraph at lines 37--37
  [][] [][]\T1/lmr/m/n/10.95 E8 against ev-ery prior model on iden-ti-cal eval-u
 -a-tion data. \T1/lmtt/m/n/10.95 copy_last 
  []
@@ -959,14 +959,17 @@ Underfull \hbox (badness 1728) in paragraph at lines 480--484
 $ \T1/lmr/m/n/10.95 is unan-i-mous --- all four quan-ti-ties name
  []
 
-(tables/selection_spread.tex) [34]) [35] [36]
+(tables/selection_spread.tex) [34] [35] (tables/full_phantom_meta.tex)
+(tables/full_phantom_meta.tex) (tables/full_phantom_levels.tex)
+(tables/full_phantom_pairs.tex) [36] (tables/phase_breakdown_meta.tex)
+(tables/phase_breakdown_meta.tex) (tables/phase_breakdown.tex) [37]) [38]
 Chapter 8.
-[37
+[39
 
 ]
 File: figures//k_sweep.pdf Graphic file (type pdf)
 <use figures//k_sweep.pdf>
- [38] [39]
+ [40] [41]
 File: figures//rig_finetune.pdf Graphic file (type pdf)
 <use figures//rig_finetune.pdf>
  (tables/rig_v2_usonly_headline_meta.tex)
@@ -974,7 +977,7 @@ File: figures//rig_finetune.pdf Graphic file (type pdf)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[40] (tables/rig_v2_usonly_checkpoints.tex)
+[42] (tables/rig_v2_usonly_checkpoints.tex)
 File: figures//rig_v2_checkpoints.pdf Graphic file (type pdf)
 <use figures//rig_v2_checkpoints.pdf>
 
@@ -985,7 +988,7 @@ LaTeX Warning: `h' float specifier changed to `ht'.
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[41] (tables/rig_v2_episodes.tex)
+[43] (tables/rig_v2_episodes.tex)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
@@ -994,7 +997,7 @@ File: figures//rig_v2_episodes.pdf Graphic file (type pdf)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[42]
+[44]
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
@@ -1007,40 +1010,40 @@ File: figures//rig_v2_zaxis.pdf Graphic file (type pdf)
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[43] (tables/rig_v2_chunks.tex
+[45] (tables/rig_v2_chunks.tex
 LaTeX Font Info:    Font shape `T1/lmtt/bx/n' in size <10> not available
 (Font)              Font shape `T1/lmtt/b/n' tried instead on input line 7.
 )
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[44] [45]
+[46] [47]
 File: figures//data_and_latency.pdf Graphic file (type pdf)
 <use figures//data_and_latency.pdf>
- (tables/latency.tex) [46] [47]
+ (tables/latency.tex) [48] [49]
 Chapter 9.
-(tables/embodiment_slots.tex) [48
+(tables/embodiment_slots.tex) [50
 
-] [49]
+] [51]
 Underfull \hbox (badness 1354) in paragraph at lines 1508--1511
 []\T1/lmr/bx/n/10.95 A \T1/lmtt/b/n/10.95 modality.json \T1/lmr/m/n/10.95 map-p
 ing par-quet columns onto named groups, re-pro-duced in
  []
 
-[50]
+[52]
 Overfull \hbox (40.27621pt too wide) in paragraph at lines 1598--1606
  [][] 
  []
 
-[51] [52]
+[53] [54]
 Chapter 10.
-[53
+[55
 
 ]
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
-[54] [55] [56] [57]
+[56] [57] [58] [59]
 Chapter 11.
 
 Overfull \hbox (28.81436pt too wide) in paragraph at lines 1981--1985
@@ -1050,7 +1053,7 @@ lity_wrist\T1/lmr/m/n/10.95 , \T1/lmtt/m/n/10.95 modality_us\T1/lmr/m/n/10.95 ,
  \T1/lmtt/m/n/10.95 modality_tpv_wrist\T1/lmr/m/n/10.95 ,
  []
 
-[58
+[60
 
 ]
 LaTeX Font Info:    External font `lmex10' loaded for size
@@ -1064,7 +1067,7 @@ Package hyperref Warning: Token not allowed in a PDF string (Unicode):
 Package hyperref Warning: Token not allowed in a PDF string (Unicode):
 (hyperref)                removing `math shift' on input line 2026.
 
-[59] [60] [61] [62]
+[61] [62] [63] [64]
 Chapter 12.
 
 Underfull \hbox (badness 10000) in paragraph at lines 2240--2241
@@ -1092,19 +1095,19 @@ Underfull \hbox (badness 7012) in paragraph at lines 2250--2250
 []|\T1/lmr/m/n/10 the chunk-weighted ag-gre-
  []
 
-[63
+[65
 
-] [64] [65]
+] [66] [67]
 Chapter 13.
-[66
+[68
 
 ]
 Chapter 14.
-[67
-
-] [68]
-Chapter 15.
 [69
+
+] [70]
+Chapter 15.
+[71
 
 ]
 Overfull \hbox (35.97382pt too wide) in paragraph at lines 2489--2496
@@ -1113,16 +1116,16 @@ Overfull \hbox (35.97382pt too wide) in paragraph at lines 2489--2496
 s/make_paper_tables.py\T1/lmr/m/n/10.95 ;
  []
 
-(main.bbl [70]
+(main.bbl [72]
 Underfull \hbox (badness 10000) in paragraph at lines 85--92
 []\T1/lmr/m/n/10.95 NVIDIA.  GR00T-H-N1.7 model check-point.  Hug-ging-Face mod
 el hub,
  []
 
-[71
+[73
 
-]) [72] (main.aux)
+]) [74] (main.aux)
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: 99E4ECAD414460736F7B89E6065506E7;19833.
+(rerunfilecheck)             Checksum: 1C63BCF2EDC83A5917370D23F9B899F8;20426.
  )
-Output written on main.xdv (74 pages, 394848 bytes).
+Output written on main.xdv (76 pages, 409992 bytes).

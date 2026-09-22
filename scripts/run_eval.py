@@ -25,12 +25,14 @@ import _bootstrap  # noqa: F401
 import argparse
 import json
 import logging
+from datetime import datetime
 from pathlib import Path
 import sys
 
 from sonata_groot import baselines as B
 from sonata_groot import embodiment as E_EMB
 from sonata_groot import evaluate as E
+from sonata_groot import results as RES
 from sonata_groot import runconfig as R
 from sonata_groot.dataset import PHANTOM_PRESETS, SonataDataset
 
@@ -118,6 +120,31 @@ def main() -> int:
     if args.phantom:
         dataset_cfg.phantom_values = list(PHANTOM_PRESETS[args.phantom])
 
+    # Training never applies a phantom filter: it is not referenced anywhere in
+    # the training path, and the console logs record "1629 episodes after split
+    # filtering" -- all phantoms. Evaluation DOES apply one, from
+    # dataset.yaml:phantom_values. So an eval that filters is describing a
+    # subset of a model trained on everything, and for weeks nothing said so.
+    # It is not leakage (splits stay disjoint) but it changes both the
+    # population and the statistical power: the arm-only split is 44 val / 84
+    # test against 222 / 444, and it systematically flatters momentum
+    # (copy_last 15.045 mm arm-only vs 25.861 mm on all phantoms).
+    # Not silently corrected -- changing the default would make new numbers
+    # incomparable to E8/V1/V2 -- but never again unstated.
+    _eval_phantoms = [v.strip().lower() for v in (dataset_cfg.phantom_values or [])]
+    _mismatch = bool(_eval_phantoms)
+    if _mismatch:
+        print(
+            "WARNING train/eval distribution mismatch: training applies NO "
+            f"phantom filter; this eval filters to {_eval_phantoms}. Every "
+            "number below describes that subset of a model trained on all "
+            "phantoms. Pass --phantom all to score the training distribution.",
+            flush=True,
+        )
+    else:
+        print("train/eval phantom distributions MATCH (no filter on either side)",
+              flush=True)
+
     # The output directory is known from args alone, so it is resolved before
     # anything is constructed: the console tee and the environment snapshot then
     # capture the whole run, dataset loading and any traceback included.
@@ -139,12 +166,18 @@ def main() -> int:
             args, dataset_cfg, embodiment_cfg, eval_cfg,
             model_path, run_name, output_dir,
             train_cfg=configs.get("train"),
+            eval_population={
+                "phantom_filter": _eval_phantoms or None,
+                "training_phantom_filter": None,
+                "train_eval_distribution_mismatch": _mismatch,
+            },
         )
 
 
 def _run_eval(
     args, dataset_cfg, embodiment_cfg, eval_cfg,
     model_path, run_name, output_dir: Path, train_cfg=None,
+    eval_population: dict | None = None,
 ) -> int:
     """The evaluation proper, run inside the console tee so it is all logged."""
     dataset = SonataDataset(dataset_cfg)
@@ -181,6 +214,53 @@ def _run_eval(
             logging.info("per-stage normalisation (eval): %s", record)
 
     splits = args.splits or eval_cfg.get("splits", ["test"])
+
+    # A held-out split is held out only while it is unread. This one is not.
+    # Recorded reads of the TUM test split: E7 and E8 (2026-09-14), V1-18000,
+    # V2-20000, V2-18000 (09-20), and the full-phantom rescore of E8/V1/V2
+    # (09-21) -- at least eight, across arms selected on val criteria that
+    # themselves changed three times. It is a development set now. Say so on
+    # every read rather than letting the word "test" carry a guarantee it lost.
+    # A `--splits val` run is NOT test-free. The held-out-instruction split is
+    # appended automatically and is drawn ENTIRELY from test episodes -- 33 of
+    # 33 verified against the test index on 2026-09-22. So every val eval this
+    # project has ever run forward-passed test episodes, which is dozens of
+    # times across ten checkpoints and five arms, not the eight "reads" the
+    # ledger header counted. Reading is not selecting -- selection used the val
+    # rows and nobody read the held-out-instruction numbers until 2026-09-20 --
+    # but the exposure belongs in the ledger, not in a footnote nobody runs.
+    _touches_test = ("test" in splits) or any(
+        str(sp).startswith("test") for sp in splits
+    ) or bool(dataset_cfg.__dict__.get("held_out_instruction_split", True))
+    if _touches_test:
+        ledger = Path("runs/eval/TEST_SPLIT_LEDGER.md")
+        n = 0
+        if ledger.exists():
+            n = sum(1 for ln in ledger.read_text().splitlines()
+                    if ln.startswith("| 20"))
+        print(
+            "\nNOTE: reading the TEST split. It has been read repeatedly on "
+            f"this project ({n} entries in {ledger} so far) and checkpoints "
+            "have been selected against criteria revised in between, so it no "
+            "longer supports a confirmatory claim. Report from it as a "
+            "development set; a genuinely held-out number needs a fresh split.\n",
+            flush=True,
+        )
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        if not ledger.exists():
+            ledger.write_text(
+                "# TUM test-split read ledger\n\n"
+                "Every read appended automatically by `run_eval.py`. A split "
+                "read many times, by models selected on shifting criteria, is "
+                "a development set. Started 2026-09-21, after at least eight "
+                "unrecorded reads (E7, E8, V1-18000, V2-20000, V2-18000, and "
+                "the full-phantom rescore of E8/V1/V2).\n\n"
+                "| when | model | phantom filter |\n|---|---|---|\n"
+            )
+        with ledger.open("a") as fh:
+            fh.write(f"| {datetime.now().isoformat(timespec='seconds')} | "
+                     f"{model_path or 'baselines-only'} | "
+                     f"{(eval_population or {}).get('phantom_filter') or 'all'} |\n")
     stride = args.stride if args.stride is not None else eval_cfg.get("stride")
     max_samples = (
         args.max_samples if args.max_samples is not None
@@ -274,6 +354,21 @@ def _run_eval(
 
     (output_dir / "report.txt").write_text("\n".join(report_lines))
 
+    # The population these numbers describe, recorded beside them. Reading a
+    # table without this is what produced "the policy is 1.6x better than
+    # momentum" (arm-only) when on the training distribution it is 2.6x.
+    if eval_population is not None:
+        (output_dir / "eval_population.json").write_text(
+            json.dumps(eval_population, indent=2)
+        )
+        if eval_population.get("train_eval_distribution_mismatch"):
+            report_lines.append(
+                "\nNOTE: train/eval distribution mismatch -- evaluated on "
+                f"phantom subset {eval_population['phantom_filter']}, trained "
+                "on all phantoms. These numbers describe the subset."
+            )
+            (output_dir / "report.txt").write_text("\n".join(report_lines))
+
     print(f"\nwrote {output_dir}")
     if not args.no_per_episode:
         for split in results:
@@ -288,6 +383,39 @@ def _run_eval(
         _print_worst(results, output_dir, reference)
 
     _sanity_check(results)
+
+    # Intervals, per split, from the per-episode rows just written. Costs no
+    # forward passes. An aggregate without an interval has produced a false
+    # conclusion three times on this project (E9, V1, V2), so this is not
+    # optional output: the paired row is the one that can separate two arms.
+    if not args.no_per_episode:
+        for split in results:
+            ep_csv = output_dir / split / "episodes.csv"
+            if not ep_csv.exists():
+                continue
+            try:
+                iv = RES.intervals_from_episodes_csv(ep_csv, reference=reference)
+            except Exception as exc:                      # never fail an eval on reporting
+                print(f"  intervals: could not compute for {split}: {exc}")
+                continue
+            (output_dir / split / "intervals.json").write_text(json.dumps(iv, indent=2))
+            print(f"\n95% episode-bootstrap intervals -- {split} "
+                  f"(episode-weighted {iv['metric']}, n episodes resampled)")
+            for name, entry in iv["methods"].items():
+                ci = entry["ci"]
+                if not ci["n"]:
+                    continue
+                line = (f"  {name:<22}{ci['mean']:9.3f}  "
+                        f"[{ci['lo']:8.3f},{ci['hi']:8.3f}]")
+                pr = entry.get("paired_vs_reference")
+                if pr:
+                    line += (f"   paired vs {reference}: {pr['mean_diff']:+8.3f} "
+                             f"[{pr['lo']:+.3f},{pr['hi']:+.3f}]"
+                             f"{'' if pr['excludes_zero'] else '  INCLUDES ZERO'}")
+                print(line)
+            print("  NOTE these cover sampling of episodes within this run, not "
+                  "run-to-run seed variation. A training-config claim needs "
+                  "replicate RUNS; episodes are pseudo-replicates for it.")
 
     # Model inference latency -- Project 2 runs this closed-loop, so record it.
     for predictor in predictors:

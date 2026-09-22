@@ -47,20 +47,37 @@ formula in `recovery_curve` is therefore correct in either space, which is worth
 stating because the two are easy to confuse and the sign of the conclusion
 depends on it.
 
-MEASURED on V1 `checkpoint-18000`, 60 val samples x 6 offsets: recovery
-9.5e-07, i.e. float32 epsilon on a 5 mm offset, and unchanged at 50 mm. The
-relative chunk is bit-identical. Verified not to be a harness bug: the
-`eef_pose` array reaching `get_action` differs by exactly 0.050000 while the
-model's delta does not move at all.
+CORRECTED 2026-09-21. An `eef_pose` offset on E8/V1/V2 is VACUOUS, not a
+finding, and this module reported it as a finding for two days.
 
-**Do not read that as a defect without this caveat.** The offset tells the
-policy where it *is*, never where it *should be*. A relative-action policy with
-no goal reference can only respond by inferring "this absolute base-frame
-position is improbable given the image", which is a weak and indirect signal.
-Recovery near zero may therefore be the correct behaviour of the architecture
-rather than a failure of the training. What it does establish is concrete and
-matters for deployment: **drift is not self-correcting** -- the executor's
-replanning rate has to absorb it, and nothing in the policy will.
+MEASURED on V1 `checkpoint-18000` and E8 `checkpoint-20000`, 120 val samples
+x 6 offsets each: recovery 9.5367431640625e-07 -- exactly 2^-20, float32
+epsilon on a 5 mm offset -- and sensitivity 4.999995 mm. Bit-identical across
+depth 0 and depth 4, every axis, every phase. The earlier note claimed this was
+"verified not to be a harness bug" because the `eef_pose` array reaching
+`get_action` differed by 0.050000. **That verification was insufficient.** It
+showed the offset reached the PREDICTOR; it did not show the offset reached the
+NETWORK, and it did not.
+
+`build_modality_config` places `eef_pose` in `pass_through_keys` -- GR00T-H
+documents those as "used for intermediate calculations, but ARE NOT sent to the
+model" -- because it is the REL_XYZ_ROT6D reference the chunk is re-anchored
+against. The embedded state of E8, V1 and V2 is `[force_torque]` alone. So the
+offset could not have changed the output, and a bit-identical result is the
+only arithmetically possible one.
+
+`key_reaches_model` now checks this and `summarise` marks such a run VACUOUS.
+The honest summary of what perturbing `eef_pose` established on these arms is:
+nothing about the policy. **Perturb an embedded key.** On `force_torque`
+(3 N, the one embedded key these arms have) the commanded path moves 0.001 mm
+at step 1 and 0.043 mm over the horizon -- small, but measured on an input that
+actually arrives.
+
+The architectural caveat still stands for any future arm that DOES embed pose:
+the offset tells the policy where it *is*, never where it *should be*, so a
+relative-action policy with no goal reference can only respond by inferring
+that a base-frame position is improbable given the image. Recovery near zero
+would be weak evidence there, not proof of a training failure.
 
 What it is NOT
 --------------
@@ -71,9 +88,11 @@ needs a simulator (`sonogym`) or the robot. What this bounds is narrower and
 still worth knowing: whether the policy's output depends on proprioception in
 the direction that would correct an error, and how fast across the horizon.
 
-A policy trained with `state_dropout_prob = 1.0` must score ~0 here by
-construction: its state is replaced by a mask token, so `delta` cannot reach it.
-That is the built-in control, and `zero_response_is_expected` records it.
+Two constructions force ~0 regardless of the policy, and BOTH are recorded by
+`zero_response_is_expected`: `state_dropout_prob = 1.0` (state replaced by a
+mask token) and a `state_key` that is a pass-through rather than embedded
+state. The second was missing until 2026-09-21 and is what made the `eef_pose`
+runs above read as a result.
 
 No torch import at module scope.
 """
@@ -231,11 +250,55 @@ def evaluate_samples(
     return results
 
 
+def key_reaches_model(state_modality_config: Any, state_key: str) -> tuple[bool, str]:
+    """Does perturbing `state_key` change anything the network actually sees?
+
+    `modality_keys` is NOT the answer. GR00T-H's `ModalityConfig` splits that
+    list: `pass_through_keys` are documented in `gr00t.data.types` as "used for
+    intermediate calculations, but ARE NOT sent to the model". Our own
+    `build_modality_config` puts `eef_pose` there -- it is the REL_XYZ_ROT6D
+    reference the chunk is re-anchored against, never an input -- while
+    `mean_std_embedding_keys` holds the state the policy is conditioned on.
+
+    Offsetting a pass-through key therefore CANNOT move the network's output,
+    and the resulting ~0 response is arithmetic rather than a property of the
+    policy. Measured on E8, V1 and V2 (`state_keys_when_not_masked:
+    [force_torque]`): recovery 9.54e-07 = float32 epsilon on a 5 mm offset,
+    bit-identical across depth 0, 4 and 8. That is the signature of an input
+    that never arrived, and it was read as "the policy ignores absolute
+    position" before this check existed.
+
+    Returns (reaches_model, reason).
+    """
+    embedded = list(getattr(state_modality_config, "mean_std_embedding_keys", None) or [])
+    sin_cos = list(getattr(state_modality_config, "sin_cos_embedding_keys", None) or [])
+    min_max = list(getattr(state_modality_config, "min_max_embedding_keys", None) or [])
+    passthru = list(getattr(state_modality_config, "pass_through_keys", None) or [])
+    known = set(embedded) | set(sin_cos) | set(min_max)
+
+    if state_key in passthru:
+        return False, (
+            f"{state_key!r} is a pass_through key: loaded for the action "
+            f"reference and never sent to the model. Embedded state is "
+            f"{sorted(known) or 'nothing'}."
+        )
+    if state_key in known:
+        return True, f"{state_key!r} is embedded state and reaches the model."
+    keys = list(getattr(state_modality_config, "modality_keys", None) or [])
+    if state_key in keys:
+        return True, (
+            f"{state_key!r} is a modality key with no explicit embedding list; "
+            f"assuming it reaches the model."
+        )
+    return False, f"{state_key!r} is not a state key of this checkpoint at all."
+
+
 def summarise(
     results: Sequence[PerturbationResult],
     *,
     state_visible: bool | None = None,
     state_key: str = "eef_pose",
+    reaches_model: bool | None = None,
 ) -> dict[str, Any]:
     """Aggregate, with the interpretation attached rather than left to the reader.
 
@@ -284,7 +347,9 @@ def summarise(
         "direction_cosine": stats(cos),
         "recovery_step1_by_offset_axis": by_axis,
         "recovery_step1_by_phase": by_phase,
-        "zero_response_is_expected": bool(state_visible is False),
+        "zero_response_is_expected": bool(state_visible is False
+                                          or reaches_model is False),
+        "state_reaches_model": reaches_model,
     }
 
     # Sensitivity: the residual itself, which is unit-honest for any key.
@@ -315,11 +380,20 @@ def summarise(
             f"reads ~1.0 regardless. Compare this figure against the "
             f"eef_pose run, where the commanded path did not move at all."
         )
-        out["zero_response_is_expected"] = bool(state_visible is False)
+        out["zero_response_is_expected"] = bool(state_visible is False
+                                                or reaches_model is False)
         return out
 
     med = out["recovery_step1"]["median"]
-    if state_visible is False:
+    if reaches_model is False:
+        out["reading"] = (
+            f"VACUOUS: {state_key!r} does not reach the model (pass-through or "
+            f"absent), so the offset cannot change the network's output and a "
+            f"recovery of {med:.3g} is arithmetic, not behaviour. This says "
+            f"NOTHING about whether the policy corrects error. Perturb an "
+            f"embedded state key instead."
+        )
+    elif state_visible is False:
         out["reading"] = (
             "state is masked (state_dropout_prob=1.0), so a recovery near zero "
             "is the correct result and not a finding: the offset cannot reach "

@@ -378,6 +378,151 @@ class EpisodeRecorder:
 
 
 # --------------------------------------------------------------------------
+# Intervals
+# --------------------------------------------------------------------------
+
+
+def bootstrap_ci(
+    values: Sequence[float],
+    *,
+    n_boot: int = 10_000,
+    alpha: float = 0.05,
+    seed: int = 0,
+) -> dict[str, float]:
+    """Percentile bootstrap over EPISODES for a split-level mean.
+
+    Resamples episodes, not chunks. Chunks within an episode are strongly
+    dependent -- consecutive chunks of one sweep share most of their path --
+    so a chunk bootstrap understates the interval by roughly the average
+    episode length. Episodes are the exchangeable unit here.
+
+    Why this exists. The chunk-weighted split mean carried a 95% interval of
+    about +/-48% of its own value while being used to adjudicate differences
+    of 2-6%, and it produced a false conclusion three times on this project
+    (E9, V1, V2). An aggregate without an interval is not a measurement.
+
+    NOTE the interval says how precisely THIS run's mean is estimated from
+    these episodes. It says nothing about run-to-run variation from a
+    different seed, which is a separate and larger source of spread and needs
+    a replicate to measure -- see `v1_visual_last4_seed43`. Two arms whose
+    intervals overlap are certainly not separated; two whose intervals miss
+    each other are still not separated if the difference is within the
+    between-run spread.
+    """
+    x = np.asarray([v for v in values if v is not None and np.isfinite(v)],
+                   dtype=np.float64)
+    if x.size == 0:
+        return {"n": 0, "mean": float("nan"), "lo": float("nan"),
+                "hi": float("nan"), "half_width_pct": float("nan")}
+    if x.size == 1:
+        m = float(x[0])
+        return {"n": 1, "mean": m, "lo": m, "hi": m, "half_width_pct": float("nan")}
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, x.size, size=(n_boot, x.size))
+    means = x[idx].mean(axis=1)
+    lo = float(np.percentile(means, 100 * alpha / 2))
+    hi = float(np.percentile(means, 100 * (1 - alpha / 2)))
+    m = float(x.mean())
+    half = (hi - lo) / 2.0
+    return {"n": int(x.size), "mean": m, "lo": lo, "hi": hi,
+            "half_width_pct": float(100.0 * half / m) if m else float("nan")}
+
+
+def bootstrap_paired_ci(
+    a: Sequence[float],
+    b: Sequence[float],
+    *,
+    n_boot: int = 10_000,
+    alpha: float = 0.05,
+    seed: int = 0,
+) -> dict[str, float]:
+    """Interval on the PAIRED per-episode difference a - b.
+
+    Paired, because the two arms are scored on the same episodes and episode
+    difficulty dominates the unpaired spread. An unpaired comparison of two
+    means whose intervals are +/-28-48% cannot resolve a 2-5% effect; the
+    paired difference can, which is why every arm comparison on this project
+    is paired and why the unpaired generalisation-gap table was withdrawn.
+    """
+    x = np.asarray(a, dtype=np.float64)
+    y = np.asarray(b, dtype=np.float64)
+    assert x.shape == y.shape, f"paired bootstrap needs equal lengths, got {x.shape} vs {y.shape}"
+    d = x - y
+    ok = np.isfinite(d)
+    d = d[ok]
+    if d.size < 2:
+        return {"n": int(d.size), "mean_diff": float(d.mean()) if d.size else float("nan"),
+                "lo": float("nan"), "hi": float("nan"), "excludes_zero": False}
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, d.size, size=(n_boot, d.size))
+    means = d[idx].mean(axis=1)
+    lo = float(np.percentile(means, 100 * alpha / 2))
+    hi = float(np.percentile(means, 100 * (1 - alpha / 2)))
+    return {"n": int(d.size), "mean_diff": float(d.mean()), "lo": lo, "hi": hi,
+            "excludes_zero": bool(lo > 0 or hi < 0)}
+
+
+def intervals_from_episodes_csv(
+    episodes_csv: str | Path,
+    *,
+    metric: str = "trans_mae_mm",
+    reference: str = "copy_last",
+    seed: int = 0,
+) -> dict[str, Any]:
+    """Episode-level intervals for every method in a written split.
+
+    Reads the `episodes.csv` an evaluation already produced, so it adds no
+    forward passes and can be run over archived results. Returns, per method:
+    the episode-weighted mean with its 95% interval, and the PAIRED interval
+    on (method - reference) over the episodes both scored.
+
+    Read the paired row, not the unpaired one. Two arms on this dataset have
+    per-episode spreads wide enough that their unpaired intervals overlap at
+    any effect size this project has produced; the paired difference is what
+    can separate them, and it is what every arm comparison here uses.
+    """
+    import csv as _csv
+    from collections import defaultdict
+
+    rows = list(_csv.DictReader(Path(episodes_csv).open()))
+    by_method: dict[str, dict[int, float]] = defaultdict(dict)
+    for r in rows:
+        try:
+            by_method[r["method"]][int(r["episode_index"])] = float(r[metric])
+        except (KeyError, ValueError):
+            continue
+
+    ref_map = by_method.get(reference, {})
+    out: dict[str, Any] = {
+        "metric": metric, "reference": reference,
+        "unit_of_analysis": "episode",
+        "methods": {},
+        "caveat": (
+            "These intervals describe how precisely THIS run's mean is "
+            "estimated from these episodes. They do NOT cover run-to-run "
+            "variation from a different seed, which is a separate and larger "
+            "source of spread. A difference between two training configs is "
+            "not established by an episode-level interval, however tight: the "
+            "unit of analysis for that claim is the RUN, and one run per arm "
+            "makes the episodes pseudo-replicates."
+        ),
+    }
+    for method, vals in sorted(by_method.items()):
+        eps = sorted(vals)
+        entry: dict[str, Any] = {"ci": bootstrap_ci([vals[e] for e in eps], seed=seed)}
+        if method != reference and ref_map:
+            shared = [e for e in eps if e in ref_map]
+            if len(shared) >= 2:
+                entry["paired_vs_reference"] = bootstrap_paired_ci(
+                    [vals[e] for e in shared],
+                    [ref_map[e] for e in shared],
+                    seed=seed,
+                )
+        out["methods"][method] = entry
+    return out
+
+
+# --------------------------------------------------------------------------
 # Reading results back
 # --------------------------------------------------------------------------
 

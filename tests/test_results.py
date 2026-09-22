@@ -269,3 +269,89 @@ def test_recorder_rejects_a_missing_prediction(tmp_path):
 
     with pytest.raises(AssertionError, match="no prediction from"):
         recorder.add(_Sample(), {"a": np.zeros((4, 9))})
+
+
+# --- intervals --------------------------------------------------------------
+#
+# The chunk-weighted split mean carried a 95% interval of ~+/-48% of its value
+# while being used to adjudicate 2-6% differences, and produced a false
+# conclusion three times (E9, V1, V2). These pin the interval machinery and,
+# more importantly, the paired/unpaired distinction that is the actual fix.
+
+
+def test_bootstrap_ci_brackets_the_mean():
+    rng = np.random.default_rng(0)
+    x = rng.normal(10.0, 2.0, size=200)
+    ci = Rz.bootstrap_ci(x, seed=0)
+    assert ci["n"] == 200
+    assert ci["lo"] < ci["mean"] < ci["hi"]
+    # a tight sample should give a narrow interval
+    assert ci["half_width_pct"] < 10.0
+
+
+def test_bootstrap_ci_is_deterministic_for_a_seed():
+    """Same seed, same answer -- an eval number must be reproducible."""
+    x = [1.0, 5.0, 2.0, 8.0, 3.0, 9.0, 4.0]
+    assert Rz.bootstrap_ci(x, seed=3) == Rz.bootstrap_ci(x, seed=3)
+
+
+def test_bootstrap_is_converged_at_the_default_draw_count():
+    """Two seeds must agree at n_boot=10k, and visibly differ at n_boot=50.
+
+    This is the check that the default is large enough to be a measurement
+    rather than a sample of its own noise. If seeds disagree at the default,
+    the interval is reporting the bootstrap's variance, not the data's.
+    """
+    x = [1.0, 5.0, 2.0, 8.0, 3.0, 9.0, 4.0]
+    assert Rz.bootstrap_ci(x, seed=3) == Rz.bootstrap_ci(x, seed=4)
+    noisy_a = Rz.bootstrap_ci(x, seed=3, n_boot=50)
+    noisy_b = Rz.bootstrap_ci(x, seed=4, n_boot=50)
+    assert noisy_a != noisy_b
+
+
+def test_bootstrap_ci_survives_degenerate_input():
+    """An eval must not crash on an empty or single-episode split."""
+    assert Rz.bootstrap_ci([])["n"] == 0
+    assert Rz.bootstrap_ci([3.0])["n"] == 1
+    assert Rz.bootstrap_ci([1.0, float("nan"), 3.0])["n"] == 2
+
+
+def test_wider_spread_gives_a_wider_interval():
+    rng = np.random.default_rng(1)
+    tight = Rz.bootstrap_ci(rng.normal(10.0, 0.5, size=80), seed=0)
+    wide = Rz.bootstrap_ci(rng.normal(10.0, 5.0, size=80), seed=0)
+    assert wide["half_width_pct"] > tight["half_width_pct"]
+
+
+def test_paired_resolves_what_unpaired_cannot():
+    """The project's own lesson, as a test.
+
+    Two arms scored on the same episodes, differing by ~4.5%, with the
+    per-episode spread this dataset actually has. The unpaired intervals
+    overlap heavily; the paired difference excludes zero. Reporting the
+    unpaired comparison is what made 'V2 wins validation decisively' out of
+    p = 0.513.
+    """
+    rng = np.random.default_rng(7)
+    a = rng.lognormal(mean=np.log(9.7), sigma=0.7, size=84)
+    b = a * 0.955 + rng.normal(0, 0.35, size=84)
+
+    ca, cb = Rz.bootstrap_ci(a, seed=0), Rz.bootstrap_ci(b, seed=0)
+    overlap = not (ca["hi"] < cb["lo"] or cb["hi"] < ca["lo"])
+    assert overlap, "unpaired intervals should overlap at this effect size"
+
+    paired = Rz.bootstrap_paired_ci(a, b, seed=0)
+    assert paired["excludes_zero"] is True
+    assert paired["lo"] > 0
+
+
+def test_paired_ci_requires_matching_lengths():
+    with pytest.raises(AssertionError):
+        Rz.bootstrap_paired_ci([1.0, 2.0, 3.0], [1.0, 2.0])
+
+
+def test_paired_ci_on_identical_arms_includes_zero():
+    x = [1.0, 4.0, 2.0, 7.0, 3.0, 5.0]
+    out = Rz.bootstrap_paired_ci(x, x, seed=0)
+    assert out["mean_diff"] == 0.0
+    assert out["excludes_zero"] is False

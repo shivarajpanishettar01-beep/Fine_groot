@@ -206,3 +206,89 @@ def test_summary_splits_by_axis_and_phase():
     assert set(s["recovery_step1_by_phase"]) == {"sweeping", "holding"}
     assert s["n_samples"] == 2
     assert s["n_pairs"] == 6
+
+
+def _fake_results(recovery: float, n: int = 12):
+    """Twelve (sample, offset) pairs at a fixed recovery, on all three axes."""
+    out = []
+    axes = [(5.0, 0, 0), (0, 5.0, 0), (0, 0, 5.0),
+            (-5.0, 0, 0), (0, -5.0, 0), (0, 0, -5.0)]
+    for i in range(n):
+        out.append(P.PerturbationResult(
+            episode_index=i // 6, t=i * 10, phase="sweeping",
+            offset_mm=axes[i % 6],
+            recovery=np.full(16, recovery, dtype=np.float64),
+            residual_mm=np.full(16, 5.0 * (1.0 - recovery), dtype=np.float64),
+            direction_cosine=1.0 if recovery > 0.5 else 0.0,
+        ))
+    return out
+
+
+# --- pass-through keys: the guard that was missing until 2026-09-21 ----------
+#
+# `eval_perturbation.py` asserted only that the key was in `modality_keys`,
+# which includes pass-through keys. Perturbing `eef_pose` on E8/V1/V2 therefore
+# produced a bit-identical output -- recovery 9.54e-07, float32 epsilon -- and
+# `zero_response_is_expected` came back False, so the run read as "the policy
+# ignores absolute position". It could not have read any other way: the key is
+# never sent to the model. These pin the guard.
+
+
+class _MC:
+    """Minimal stand-in for GR00T-H's ModalityConfig (no gr00t import needed)."""
+
+    def __init__(self, modality_keys, mean_std_embedding_keys=None,
+                 pass_through_keys=None):
+        self.modality_keys = modality_keys
+        self.mean_std_embedding_keys = mean_std_embedding_keys
+        self.sin_cos_embedding_keys = None
+        self.min_max_embedding_keys = None
+        self.pass_through_keys = pass_through_keys
+
+
+def _e8_like():
+    """The state modality config build_modality_config emits for E8/V1/V2."""
+    return _MC(modality_keys=["force_torque", "eef_pose"],
+               mean_std_embedding_keys=["force_torque"],
+               pass_through_keys=["eef_pose"])
+
+
+def test_pass_through_key_does_not_reach_model():
+    reaches, why = P.key_reaches_model(_e8_like(), "eef_pose")
+    assert reaches is False
+    assert "pass_through" in why
+
+
+def test_embedded_key_reaches_model():
+    reaches, why = P.key_reaches_model(_e8_like(), "force_torque")
+    assert reaches is True
+
+
+def test_absent_key_does_not_reach_model():
+    reaches, _ = P.key_reaches_model(_e8_like(), "joint_angles")
+    assert reaches is False
+
+
+def test_pass_through_key_marks_zero_response_expected():
+    """The flag must fire for a pass-through key, not only for masked state.
+
+    This is the exact regression: state_dropout_prob is 0.0 on these arms, so
+    the old flag said a zero response was NOT expected while it was the only
+    possible outcome.
+    """
+    results = _fake_results(recovery=0.0)
+    out = P.summarise(results, state_visible=True, state_key="eef_pose",
+                      reaches_model=False)
+    assert out["zero_response_is_expected"] is True
+    assert out["state_reaches_model"] is False
+    assert "VACUOUS" in out["reading"]
+
+
+def test_embedded_key_with_zero_recovery_is_still_a_finding():
+    """The inverse: a real zero on an embedded key must NOT be called vacuous."""
+    results = _fake_results(recovery=0.0)
+    out = P.summarise(results, state_visible=True, state_key="eef_pose",
+                      reaches_model=True)
+    assert out["zero_response_is_expected"] is False
+    assert "VACUOUS" not in out["reading"]
+    assert "ignores the offset" in out["reading"]

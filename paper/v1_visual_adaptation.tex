@@ -608,3 +608,139 @@ representation, the output shape, the units and the inference interface
 untouched --- verified against the standalone policy-contract path --- but a
 checkpoint that trains successfully offline has not been shown to be safe on a
 UR7e, and this chapter does not show it.
+
+\section{Rescored on the training distribution, and what it reorders}
+\label{sec:fullphantom}
+
+Every number above is an \emph{arm-phantom} number. Training applies no
+phantom filter --- the run logs record $1{,}629$ episodes after split
+filtering, all phantoms --- while the evaluation configuration filters to
+\texttt{arm\_phantom}, leaving $84$ test episodes of $444$. There is no
+reference to a phantom anywhere in the training code path; the filter is
+reader-side only. Splits stay disjoint, so this is not leakage. It is a
+population mismatch: the chapter reports an arm-phantom view of a
+multi-phantom model, and until now nothing said so.
+
+Rescoring all four arms on the full test split, and adding E7 --- the
+ultrasound-only arm, which had never been scored there --- reorders the
+chapter.
+
+\begin{table}[t]\centering
+\caption[Arms on the training distribution]{Every arm on the distribution
+training actually uses. \inputtable{full_phantom_meta}}
+\label{tab:fullphantom}
+\begin{tabular}{lrrrr}
+\toprule
+Arm & Trans.\ MAE (mm) & \multicolumn{2}{c}{95\% CI} & $\times$\,\texttt{copy\_last} \\
+\midrule
+\inputtable{full_phantom_levels} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering
+\caption[Paired increments]{Each increment, paired per episode over the same
+$444$ test episodes. The wrist camera is worth more than twenty times the
+entire adaptation-depth series.}
+\label{tab:fullphantompairs}
+\begin{tabular}{lrrr}
+\toprule
+Increment & $\Delta$ (mm) & 95\% CI & Better\,/\,worse \\
+\midrule
+\inputtable{full_phantom_pairs} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The wrist camera is the effect; adaptation depth is a rounding
+error beside it.} Adding a probe-mounted camera moves held-out translation
+error by $-17.635$\,mm, improving $439$ of $444$ episodes. The whole depth
+series --- two full training runs and roughly sixteen GPU hours --- moves it by
+$-0.858$\,mm combined, of which the second doubling contributes $-0.149$. The
+camera is worth $20.5\times$ everything adaptation depth has produced here. A
+chapter that reads as a study of adaptation depth is, on the training
+distribution, a study of a camera with an adaptation-depth footnote.
+
+\paragraph{The arm-only split understated it, in the direction opposite to the
+one we predicted.} We expected the single-phantom subset to \emph{flatter} the
+result, because \texttt{copy\_last} is far stronger there ($15.045$\,mm
+chunk-weighted against $25.861$ on all phantoms): an easier subset for momentum
+should compress a model's advantage. Measured like for like, episode-weighted,
+the E7$\to$E8 gap is $0.316$ on the arm subset and $0.343$ on the full split,
+and the absolute increment doubles from $-8.596$\,mm to $-17.635$. The
+prediction was wrong in sign. We record it as scored rather than repair it: the
+subset was unrepresentative, and reasoning about \emph{which way} an
+unrepresentative subset distorts a result is not a substitute for scoring it on
+the right one.
+
+\paragraph{What it does not overturn.} The depth increments keep their sign and
+their ordering, and both remain significant on $444$ paired episodes
+($p = 1.3\times10^{-28}$ and $5.0\times10^{-5}$). What changes is the
+magnitude they should be read against. It also does not license a causal claim
+about depth: each arm is a single training run, so a paired test over episodes
+establishes that two particular checkpoints differ, not that depth produced the
+difference --- the episodes are pseudo-replicates for that question, and a
+seed replicate is what would settle it.
+
+\section{Where the aggregate comes from}
+\label{sec:phasebreakdown}
+
+Table~\ref{tab:fullphantom} reports one number per arm over $20{,}209$
+chunks. Those chunks are not alike. Segmenting them by phase --- contact force
+below $1.5$\,N is \texttt{approach}, the first half-second after contact is
+\texttt{contact onset}, and in-contact chunks split on whether the probe is
+moving --- shows that the headline is carried by a minority of the data, and
+that one phase has never been won by any model in this project.
+
+\begin{table}[t]\centering
+\caption[Per-phase breakdown]{Every arm, by phase.
+\inputtable{phase_breakdown_meta}}
+\label{tab:phasebreakdown}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Phase & Chunks & \texttt{zero\_delta} & \texttt{copy\_last} & E7 & E8 & V1 & V2 \\
+\midrule
+\inputtable{phase_breakdown} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The headline is carried by $31\%$ of the data.} On
+\texttt{approach} the adapted arms beat momentum by $3.3\times$
+($19.1$ against $63.2$\,mm) and the wrist camera alone accounts for
+$24.2$\,mm of that. On \texttt{sweeping} --- $12{,}146$ chunks, $60\%$ of the
+split --- the best arm beats \texttt{copy\_last} by $16\%$, and E7 and E8 are
+separated by $0.066$\,mm, which is to say not separated at all. The camera's
+$17.6$\,mm is almost entirely \texttt{approach} and \texttt{contact onset}.
+This is the mechanism behind a pattern reported throughout this document:
+momentum is near its ceiling on smooth sweeps, and a model can only win where
+the operator's motion is not a continuation of recent motion.
+
+\paragraph{Every model loses \texttt{holding} to standing still.} At
+$2.061$\,mm, \texttt{zero\_delta} is the best method on the $417$ chunks where
+the probe is in contact and not moving. The best model reaches $2.537$ and the
+worst $2.687$, and adaptation makes it worse before it makes it better:
+E7 $2.545 \to$ E8 $2.687$. Capacity does not help here and was never going to.
+A single B-mode frame of a stationary probe and of a probe sweeping at
+$5$\,mm\,s$^{-1}$ are nearly the same image, so velocity is unobservable from
+the observation the policy is given, and the loss-minimising output is the
+training set's average motion. The policy creeps because it cannot tell that it
+should not. That is a property of the observation, not of the weights, and it
+predicts that image history --- two to four frames, making motion visible in
+the image itself --- is the intervention this failure requires. It has not been
+run.
+
+\paragraph{The depth increments are a mixture, not a uniform gain.} V2 wins
+\texttt{approach} and \texttt{contact onset} by about $0.24$\,mm and
+\emph{loses} \texttt{sweeping} to V1 ($5.037$ against $4.972$). The aggregate
+difference of $0.149$\,mm is a small gain on $37\%$ of chunks partly cancelled
+by a small loss on $60\%$. Reporting it as a single number is not wrong, but it
+describes a trade rather than an improvement.
+
+\paragraph{Provenance.} Every figure in this table was recomputed from the
+saved per-chunk arrays by an independent code path
+(\texttt{scripts/verify\_arms\_from\_arrays.py}), which bypasses the streaming
+accumulator that produced the published numbers and reproduces each arm's
+episode-level result to $1.1\times10^{-5}$\,mm. Until this check existed every
+table in this report came from a single implementation with nothing to
+disagree with it.

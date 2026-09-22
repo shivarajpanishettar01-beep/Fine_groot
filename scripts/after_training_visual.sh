@@ -59,6 +59,32 @@ while [ -n "$(training_pids)" ]; do sleep 60; done
 echo "### training exited at $(date -Is)"
 
 # ---------------------------------------------------------------------------
+# 0a. Did it FINISH, or did it die? Ask before anything else.
+# ---------------------------------------------------------------------------
+# E10 died at step 594 of 20,000 and was not noticed for four days: a dead
+# detached run leaves a directory indistinguishable from a live one. The
+# launcher's watchdog now writes RUN_STATUS.json on exit whatever happens.
+echo
+echo "### 0a. did the run complete?"
+if [ -f "$RUN/RUN_STATUS.json" ]; then
+  $PY - <<PY
+import json, sys
+d = json.load(open("$RUN/RUN_STATUS.json"))
+st = d.get("status")
+print(f"  status: {st}  last checkpoint {d.get('last_checkpoint')} of {d.get('max_steps')}")
+if st != "COMPLETED":
+    print(f"  STOP. The run did not complete (exit {d.get('exit_code')}).")
+    print("  Scoring a partial run and reporting it as the experiment is how")
+    print("  E10 became four days of nothing. Fix the run or scope the claim.")
+    sys.exit(1)
+PY
+  [ $? -ne 0 ] && exit 1
+else
+  echo "  no RUN_STATUS.json (run predates the watchdog, or was launched by hand)."
+  echo "  Verify by hand that the final checkpoint exists before trusting any score."
+fi
+
+# ---------------------------------------------------------------------------
 # 0. Did the vision blocks actually move? Ask before reading any score.
 # ---------------------------------------------------------------------------
 echo

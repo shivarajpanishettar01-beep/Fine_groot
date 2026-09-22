@@ -74,10 +74,25 @@ def main() -> int:
         dataset, args.model, embodiment_cfg,
         device=args.device, name=args.model_name, seed=args.seed,
     )
-    keys = list(predictor.modality_configs["state"].modality_keys)
+    state_mc = predictor.modality_configs["state"]
+    keys = list(state_mc.modality_keys)
     assert args.state_key in keys, (
         f"{args.state_key!r} is not a state key of this checkpoint; it has {keys}"
     )
+    # modality_keys is NOT enough: it includes pass-through keys that never
+    # reach the network, and offsetting one of those produces a bit-identical
+    # output that reads exactly like "the policy ignores this input".
+    reaches, why = P.key_reaches_model(state_mc, args.state_key)
+    print(f"state key reaches model: {reaches} -- {why}")
+    if not reaches:
+        print(
+            "WARNING: this run is VACUOUS. The offset cannot change the "
+            "network's output, so the result will be ~0 whatever the policy "
+            "does, and it is not evidence about the policy. Continuing "
+            "because measuring the floor is sometimes what you want; pass an "
+            "embedded state key for a run that means something.",
+            flush=True,
+        )
     predictor.state_offset_key = args.state_key
 
     samples = []
@@ -97,7 +112,7 @@ def main() -> int:
     results = P.evaluate_samples(predictor, samples, offsets_mm=offsets,
                                  progress=progress)
     summary = P.summarise(results, state_visible=state_visible,
-                          state_key=args.state_key)
+                          state_key=args.state_key, reaches_model=reaches)
     summary["model"] = args.model
     summary["split"] = args.split
     summary["offset_mm_magnitude"] = m

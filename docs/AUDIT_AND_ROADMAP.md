@@ -99,10 +99,61 @@ two checkpoints differ, not that depth causes it; the median Δ of 0.140 mm on a
 selected on the old arm-only val, so selection and reporting are now on
 different distributions.
 
-- **Conclusion, revised: adapting the vision tower helps, and depth 8 beats
-  depth 4 on held-out data — pending the noise floor.** The original "V2 wins"
-  claim was right for the wrong reason, on the wrong data, with the wrong
-  statistic; the method criticism stands and the conclusion flips back.
+- **Conclusion, revised again 2026-09-21: not expressible.** The sentence that
+  stood here — "depth 8 beats depth 4 on held-out data, pending the noise
+  floor" — is not supported by the two caveats immediately above it, and is
+  withdrawn. See §2b. What the full-phantom rescore establishes is that *these
+  two checkpoints* differ on *this data*; it says nothing about depth, because
+  the unit of analysis for a training-config claim is the run and there is one
+  run per depth. Adapting the tower at all (depth 0 → 4, p = 1.3e-28) rests on
+  the same n=1-per-arm structure but on a ~5× larger effect, so it is the more
+  survivable of the two claims — not a secure one.
+
+### 2b. The pseudoreplication that explains every flip
+
+**The unit of analysis for a training-config claim is the run. This project
+uses the episode.**
+
+Pairing over 444 episodes tests *"do these two networks differ on this data?"*
+That is true of any two distinct networks and becomes detectable as soon as
+there are enough episodes. It does **not** test *"does depth 8 beat depth 4"*,
+which needs variation across runs at each depth — and there is one run per
+depth. The episodes are pseudo-replicates for the depth question.
+
+That predicts exactly the observed history of this one comparison:
+
+| date | slice | n | verdict, depth 8 vs 4 |
+|---|---|---|---|
+| 09-20 | val, chunk-weighted aggregate | 44 ep | **V2 wins, 6.4%** |
+| 09-20 | val, paired per-episode, arm-only | 44 ep | null, p = 0.513 |
+| 09-20 | test, paired per-episode, arm-only | 84 ep | null, p = 0.665 |
+| 09-20 | executor replay, arm-only | 84 ep | null, within 0.011 mm |
+| 09-21 | test, paired per-episode, **all phantoms** | 444 ep | **V2 wins, p = 5.0e-05** |
+
+Win → null → null → null → win in two days, on the same two checkpoints and
+the same weights. Going from 84 to 444 episodes did not overturn a null; it
+**bought power on a question that was never the question**. Zero of that power
+went to the depth claim, which is still n=1 vs n=1.
+
+**Consequence.** The seed-43 replicate (§7 Tier 0.2) is not a noise-floor
+nicety. It is the minimum n=2 that makes any depth statement *expressible*.
+Until it exists, every depth claim in this repo, in `HANDOFF.md`, and in
+`paper/` is uninterpretable — including the ones that say "null".
+
+### 2c. Multiplicity is unaccounted for
+
+The same underlying predictions have been sliced on: 4 metrics (chunk MAE,
+executed total, in-plane, contact) × 2 weightings (chunk, episode) × 2 phantom
+filters (arm-only, all) × 3 splits (val, test, held-out-instruction) × 10
+checkpoints × 4 phases. The reported comparison is chosen after seeing the
+others.
+
+A Wilcoxon p-value computed on the slice that finally showed the effect is not
+a p-value. **p = 9.4e-04, arrived at after p = 0.513 and p = 0.665 on the same
+comparison, is descriptive, not inferential.** No number in §2 should be quoted
+with an inferential reading until the slice is fixed *before* the run that
+produces it — which is what pre-registration in the profile is for, and it has
+been done before on this project (E8, V1).
 
 ---
 
@@ -169,9 +220,25 @@ that cancels.
 - **Statistics are reused, never regenerated.** `temporal_stats.json` dated
   Sep 12; V1 ran Sep 18, V2 Sep 19. Correct here, but a silent-staleness trap:
   change the horizon or splits and they do not update without `--force-stats`.
-- **Git provenance not captured.** All three runconfigs record
-  `commit=None, dirty=None` despite `ensure_committed` existing. No run is
-  currently reproducible from its own record.
+- ~~**Git provenance not captured.**~~ **WRONG, corrected 2026-09-21.** This
+  entry claimed all three runconfigs record `commit=None, dirty=None`. Read
+  from disk they do not:
+
+  | run | `sonata_groot_commit` |
+  |---|---|
+  | `runs/tum-wrist-us` (E8, depth 0) | `e38ac013...` **-dirty** |
+  | `runs/V1-visual-last4` | `bfea4b5e...` clean |
+  | `runs/V2-visual-last8` | `cfbf9095...` clean |
+
+  V1 and V2 are clean and reproducible, and `git diff bfea4b5..cfbf909` over
+  the training path (`train.py`, `dataset.py`, `embodiment.py`, `normalize.py`,
+  `visual_freeze.py`, `us_augment.py`, `groot_entrypoint.py`) is **empty** --
+  the V1/V2 comparison is code-identical, which is better than this document
+  believed. The real gap is narrower: **E8, the depth-0 control the entire
+  series is measured against, is `-dirty`**, so the one arm whose code state is
+  unknown is the baseline. Re-running E8 on a clean commit is the only way to
+  close it; until then every "vs depth 0" statement carries an unpinned
+  control.
 - **The noise floor has never been measured.** "~0.5% run-to-run" is inherited.
   `configs/profiles/v1_visual_last4_seed43` exists and has never been run.
 
@@ -265,12 +332,48 @@ adaptation; velocity and spatial structure decode poorly and do not. That
 would explain the contact-axis finding, the flat `direction_cosine`
 (0.819 vs momentum's 0.808) and the depth null in one mechanism.
 
-### Tier 3 — depth, if still wanted
-V3 at `unfreeze_last_n: 12`. **Requires**: `save_total_limit: 10` with
-`save_steps: 1000` (20 × 22 GB = 440 GB against 351 GB free — it will fill the
-disk otherwise), and a preflight memory check (12 un-checkpointed trainable
-blocks; est. 38–42 GiB of 47.3). Layer-wise LR decay is a *second variable* —
-in for a better model, out for a clean series point. Cannot be both.
+### Tier 3 — depth  **PREPARED AND QUEUED 2026-09-21**
+
+`configs/profiles/v3_visual_last12`. `diff` against `v2_visual_last8` is
+exactly three lines: `unfreeze_last_n` 8 -> 12, `output_dir`, archive `dest`.
+dataset/embodiment/eval yaml byte-identical. One variable.
+
+**The two blockers this section listed were estimates; both are now measured
+and neither blocks.**
+
+- *Disk.* The 440 GB figure assumed `save_steps: 1000` (20 checkpoints), which
+  would itself be a second variable. At V1/V2's own schedule — `save_steps
+  2000`, `save_total_limit 10` — V3 needs the same **231 GB** the launcher
+  already gates on, against **445 GB free** (the 351 GB reading predated the
+  E9/E10 reclaim). What does NOT fit is V3 and the seed-43 arm live at once
+  (462 GB), so `scripts/queue_depth_chapter.sh` prunes V3 to ~33 GB before
+  starting seed-43.
+- *Memory.* Estimated here at 38–42 GiB. Measured peaks: depth 4 **35.0 GiB**,
+  depth 8 **35.8 GiB** — +0.8 GiB for +50.4 M trainable parameters, which is
+  about what Adam state plus the un-checkpointed activations of four more
+  blocks costs. Two-point extrapolation puts depth 12 near **36.6 GiB of
+  47.3**. Still an extrapolation: the run writes `diagnostics/peak_memory.json`
+  from inside the training process, and activation memory peaks in the first
+  steps, so an OOM would arrive in minutes rather than hours.
+
+Freeze verified on real Cosmos weights at depth 12: blocks 0-11 frozen with no
+gradient, blocks 12-23 trainable with grad norms 2.54-6.08, **151.2 M
+trainable**, `RESULT: PASS` (`runs/V3-visual-last12/diagnostics/`). That check
+does not exercise gradient checkpointing; the run's own
+`diagnostics/gradient_check.json` is still the one that decides.
+
+Layer-wise LR decay stays OUT — `lr_scale: 1.0`, as V1 and V2. It is a second
+variable: in for a better model, out for a clean series point, cannot be both.
+
+**Three predictions are pre-registered in the profile header** (P1: no gain
+beyond the seed gap; P2: whatever moves, moves on contact; P3:
+`direction_cosine` stays at momentum's level). Score them as written before
+interpreting, per §2c — a slice chosen after the fact is not inferential.
+
+**Queued with the seed-43 replicate immediately after it**, because §2b: with
+one run per depth, a V3 number is uninterpretable until the between-run spread
+is measured. `./scripts/queue_depth_chapter.sh` runs V3 -> score -> prune ->
+seed-43 -> score, gating each stage on the one before.
 
 ---
 
@@ -330,8 +433,13 @@ CoRL with the full system: the comfortable target.
 
 ## 9. What not to do
 
-- **Do not run V3 before Tier 0.** With a 44-episode val set and no measured
-  noise floor, V3 produces another uninterpretable number — exactly what V2 did.
+- **Do not read a V3 number before the seed-43 arm is scored.** (Revised
+  2026-09-21: V3 is queued, with seed-43 immediately behind it in the same
+  queue, so the ordering constraint is enforced by the script rather than by
+  memory. The original form of this rule — "do not RUN V3" — was overtaken by
+  the decision to run the arm; the part that still binds is not quoting its
+  number alone. With one run per depth, a V3 result without a measured
+  between-run spread is another uninterpretable number, exactly what V2 was.)
 - **Do not unfreeze the language model.** ~1.07 B frozen parameters, +8.5 GB of
   optimiser state alone against 11.5 GiB of headroom (it likely will not fit),
   to better encode a ~19-way categorical instruction, on data where 100.8 M

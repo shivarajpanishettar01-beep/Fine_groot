@@ -1,0 +1,526 @@
+{
+  "model": "nvidia/Cosmos-Reason2-2B",
+  "loaded": "vision_backbone_only",
+  "vision_module_path": "model.visual",
+  "vision_module_class": "Qwen3VLVisionModel",
+  "n_blocks": 24,
+  "block_class": "Qwen3VLVisionBlock",
+  "tower_params": 406957056,
+  "params_per_block": 12596224,
+  "freeze": {
+    "vision_module_path": "model.visual",
+    "vision_module_class": "Qwen3VLVisionModel",
+    "block_list_class": "ModuleList",
+    "n_blocks": 24,
+    "n_unfreeze": 12,
+    "frozen_blocks": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "trainable_blocks": [
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23
+    ],
+    "tower_trainable_params": 151154688,
+    "tower_frozen_params": 255802368
+  },
+  "trainable": {
+    "total_params": 2127532032,
+    "trainable_params": 1871729664,
+    "frozen_params": 255802368,
+    "trainable_fraction": 0.8797656795984728,
+    "by_module": {
+      "model.language_model.embed_tokens": {
+        "trainable": 311164928,
+        "frozen": 0,
+        "n_trainable_tensors": 1
+      },
+      "model.language_model.layers.0": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.1": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.10": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.11": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.12": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.13": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.14": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.15": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.16": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.17": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.18": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.19": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.2": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.20": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.21": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.22": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.23": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.24": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.25": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.26": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.27": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.3": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.4": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.5": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.6": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.7": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.8": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.layers.9": {
+        "trainable": 50336000,
+        "frozen": 0,
+        "n_trainable_tensors": 11
+      },
+      "model.language_model.norm": {
+        "trainable": 2048,
+        "frozen": 0,
+        "n_trainable_tensors": 1
+      },
+      "model.visual.blocks.0": {
+        "trainable": 0,
+        "frozen": 12596224,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.blocks.1": {
+        "trainable": 0,
+        "frozen": 12596224,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.blocks.10": {
+        "trainable": 0,
+        "frozen": 12596224,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.blocks.11": {
+        "trainable": 0,
+        "frozen": 12596224,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.blocks.12": {
+        "trainable": 12596224,
+        "frozen": 0,
+        "n_trainable_tensors": 12
+      },
+      "model.visual.blocks.13": {
+        "trainable": 12596224,
+        "frozen": 0,
+        "n_trainable_tensors": 12
+      },
+      "model.visual.blocks.14": {
+        "trainable": 12596224,
+        "frozen": 0,
+        "n_trainable_tensors": 12
+      },
+      "model.visual.blocks.15": {
+        "trainable": 12596224,
+        "frozen": 0,
+        "n_trainable_tensors": 12
+      },
+      "model.visual.blocks.16": {
+        "trainable": 12596224,
+        "frozen": 0,
+        "n_trainable_tensors": 12
+      },
+      "model.visual.blocks.17": {
+        "trainable": 12596224,
+        "frozen": 0,
+        "n_trainable_tensors": 12
+      },
+      "model.visual.blocks.18": {
+        "trainable": 12596224,
+        "frozen": 0,
+        "n_trainable_tensors": 12
+      },
+      "model.visual.blocks.19": {
+        "trainable": 12596224,
+        "frozen": 0,
+        "n_trainable_tensors": 12
+      },
+      "model.visual.blocks.2": {
+        "trainable": 0,
+        "frozen": 12596224,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.blocks.20": {
+        "trainable": 12596224,
+        "frozen": 0,
+        "n_trainable_tensors": 12
+      },
+      "model.visual.blocks.21": {
+        "trainable": 12596224,
+        "frozen": 0,
+        "n_trainable_tensors": 12
+      },
+      "model.visual.blocks.22": {
+        "trainable": 12596224,
+        "frozen": 0,
+        "n_trainable_tensors": 12
+      },
+      "model.visual.blocks.23": {
+        "trainable": 12596224,
+        "frozen": 0,
+        "n_trainable_tensors": 12
+      },
+      "model.visual.blocks.3": {
+        "trainable": 0,
+        "frozen": 12596224,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.blocks.4": {
+        "trainable": 0,
+        "frozen": 12596224,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.blocks.5": {
+        "trainable": 0,
+        "frozen": 12596224,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.blocks.6": {
+        "trainable": 0,
+        "frozen": 12596224,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.blocks.7": {
+        "trainable": 0,
+        "frozen": 12596224,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.blocks.8": {
+        "trainable": 0,
+        "frozen": 12596224,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.blocks.9": {
+        "trainable": 0,
+        "frozen": 12596224,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.deepstack_merger_list.0": {
+        "trainable": 0,
+        "frozen": 25180160,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.deepstack_merger_list.1": {
+        "trainable": 0,
+        "frozen": 25180160,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.deepstack_merger_list.2": {
+        "trainable": 0,
+        "frozen": 25180160,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.merger.linear_fc1": {
+        "trainable": 0,
+        "frozen": 16781312,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.merger.linear_fc2": {
+        "trainable": 0,
+        "frozen": 8390656,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.merger.norm": {
+        "trainable": 0,
+        "frozen": 2048,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.patch_embed.proj": {
+        "trainable": 0,
+        "frozen": 1573888,
+        "n_trainable_tensors": 0
+      },
+      "model.visual.pos_embed": {
+        "trainable": 0,
+        "frozen": 2359296,
+        "n_trainable_tensors": 0
+      }
+    }
+  },
+  "gradient_check": {
+    "vision_module_path": "model.visual",
+    "n_blocks": 24,
+    "per_block": [
+      {
+        "block": 0,
+        "requires_grad": false,
+        "grad_norm": null
+      },
+      {
+        "block": 1,
+        "requires_grad": false,
+        "grad_norm": null
+      },
+      {
+        "block": 2,
+        "requires_grad": false,
+        "grad_norm": null
+      },
+      {
+        "block": 3,
+        "requires_grad": false,
+        "grad_norm": null
+      },
+      {
+        "block": 4,
+        "requires_grad": false,
+        "grad_norm": null
+      },
+      {
+        "block": 5,
+        "requires_grad": false,
+        "grad_norm": null
+      },
+      {
+        "block": 6,
+        "requires_grad": false,
+        "grad_norm": null
+      },
+      {
+        "block": 7,
+        "requires_grad": false,
+        "grad_norm": null
+      },
+      {
+        "block": 8,
+        "requires_grad": false,
+        "grad_norm": null
+      },
+      {
+        "block": 9,
+        "requires_grad": false,
+        "grad_norm": null
+      },
+      {
+        "block": 10,
+        "requires_grad": false,
+        "grad_norm": null
+      },
+      {
+        "block": 11,
+        "requires_grad": false,
+        "grad_norm": null
+      },
+      {
+        "block": 12,
+        "requires_grad": true,
+        "grad_norm": 3.9712028741729593
+      },
+      {
+        "block": 13,
+        "requires_grad": true,
+        "grad_norm": 3.9033179698443883
+      },
+      {
+        "block": 14,
+        "requires_grad": true,
+        "grad_norm": 3.325702238071755
+      },
+      {
+        "block": 15,
+        "requires_grad": true,
+        "grad_norm": 2.958612194851855
+      },
+      {
+        "block": 16,
+        "requires_grad": true,
+        "grad_norm": 3.2504541153648283
+      },
+      {
+        "block": 17,
+        "requires_grad": true,
+        "grad_norm": 2.748544396870327
+      },
+      {
+        "block": 18,
+        "requires_grad": true,
+        "grad_norm": 2.590860153543634
+      },
+      {
+        "block": 19,
+        "requires_grad": true,
+        "grad_norm": 2.736285764444157
+      },
+      {
+        "block": 20,
+        "requires_grad": true,
+        "grad_norm": 2.5425306391567357
+      },
+      {
+        "block": 21,
+        "requires_grad": true,
+        "grad_norm": 3.2665487013568786
+      },
+      {
+        "block": 22,
+        "requires_grad": true,
+        "grad_norm": 3.465767388202962
+      },
+      {
+        "block": 23,
+        "requires_grad": true,
+        "grad_norm": 6.079532657847589
+      }
+    ],
+    "other_modules": {},
+    "checks": {
+      "frozen_blocks_have_no_grad": true,
+      "trainable_blocks_have_grad": true,
+      "expected_trainable_blocks": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "observed_trainable_blocks": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "blocks_as_configured": true,
+      "pass": true
+    }
+  }
+}

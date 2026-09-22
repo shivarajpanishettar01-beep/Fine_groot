@@ -185,7 +185,42 @@ if [ "$MODE" = "--foreground" ]; then
   exec ./scripts/train_profile.sh "$PROFILE" "$RUN"
 fi
 
-setsid nohup ./scripts/train_profile.sh "$PROFILE" "$RUN" > "$LOG" 2>&1 < /dev/null &
+# Read max_steps so the watchdog can tell "finished" from "died quietly".
+MAX_STEPS=$("$PY" - <<PYN
+import sys, yaml
+try:
+    cfg = yaml.safe_load(open("configs/profiles/$PROFILE/train.yaml")) or {}
+except Exception:
+    sys.exit(1)
+v = cfg.get("max_steps") or (cfg.get("training") or {}).get("max_steps")
+print(int(v) if v else 0)
+PYN
+) || MAX_STEPS=0
+
+# WATCHDOG. E10 died at step 594 of 20,000 and sat unnoticed for four days,
+# because a detached run that dies leaves a run directory that looks exactly
+# like a run still going. Nothing said FAILED. Now something does: the training
+# command is wrapped so that whatever happens -- clean exit, crash, SIGTERM,
+# OOM -- a RUN_STATUS.json lands in the run directory saying which, and how far
+# it got. `after_training_visual.sh` and any human both read one file.
+setsid nohup bash -c '
+  RUN="$1"; PROFILE="$2"; MAX_STEPS="$3"
+  mkdir -p "$RUN"
+  printf "%s\n" "{\"status\": \"RUNNING\", \"profile\": \"$PROFILE\", \"max_steps\": $MAX_STEPS, \"started\": \"$(date -Is)\", \"pid\": $$}" > "$RUN/RUN_STATUS.json"
+  ./scripts/train_profile.sh "$PROFILE" "$RUN"
+  rc=$?
+  last=$(ls -d "$RUN"/checkpoint-* 2>/dev/null | sed "s#.*checkpoint-##" | sort -n | tail -1)
+  last=${last:-0}
+  if [ "$rc" -eq 0 ] && [ "$MAX_STEPS" -gt 0 ] && [ "$last" -ge "$MAX_STEPS" ]; then
+    st=COMPLETED
+  elif [ "$rc" -eq 0 ] && [ "$MAX_STEPS" -eq 0 ]; then
+    st=EXITED_CLEAN_UNVERIFIED
+  else
+    st=FAILED
+  fi
+  printf "%s\n" "{\"status\": \"$st\", \"profile\": \"$PROFILE\", \"exit_code\": $rc, \"last_checkpoint\": $last, \"max_steps\": $MAX_STEPS, \"finished\": \"$(date -Is)\"}" > "$RUN/RUN_STATUS.json"
+  echo "WATCHDOG: $st (exit $rc, last checkpoint $last of $MAX_STEPS)"
+' _ "$RUN" "$PROFILE" "$MAX_STEPS" > "$LOG" 2>&1 < /dev/null &
 PID=$!
 sleep 2
 echo
