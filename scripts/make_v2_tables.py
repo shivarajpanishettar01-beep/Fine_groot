@@ -94,9 +94,26 @@ def load_eval(root: Path, split: str) -> dict | None:
 
 
 def arm_from_archive(results: Path) -> tuple[dict, dict | None]:
-    """(selected val row, test row or None) from an archive directory."""
+    """(selected val row, test row or None) from an archive directory.
+
+    THE SELECTED CHECKPOINT IS THE CHAIN'S, not the minimum of chunk MAE.
+    `after_training_visual.sh` selects -- and reads test on -- the executed
+    contact axis, recorded in `executor_selection_val.json`. Taking the chunk
+    MAE minimum here put V2's and V3's VAL rows on checkpoint-20,000 while
+    their TEST rows came from `test_selected.json`, i.e. checkpoint-18,000:
+    one table, two different checkpoints per arm, on adjacent lines.
+    """
     rows = json.loads((results / "checkpoints_val.json").read_text())
     best = min(rows, key=lambda r: r["trans_mae_mm"])
+
+    sel_file = results / "executor_selection_val.json"
+    if sel_file.exists():
+        sel = json.loads(sel_file.read_text()).get("selected")
+        if sel is not None:
+            match = [r for r in rows if int(r["step"]) == int(sel)]
+            if match:
+                best = match[0]
+
     test_path = results / "test_selected.json"
     test = json.loads(test_path.read_text()) if test_path.exists() else None
     return best, test
@@ -150,6 +167,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--v1", type=Path, default=Path("results/V1-visual-last4"))
     ap.add_argument("--v2", type=Path, default=Path("results/V2-visual-last8"))
+    ap.add_argument("--v3", type=Path, default=Path("results/V3-visual-last12"))
     args = ap.parse_args()
 
     if not (args.v2 / "checkpoints_val.json").exists():
@@ -160,20 +178,32 @@ def main() -> int:
     e8_val, e8_test = load_eval(E8_VAL_EVAL, "val"), load_eval(E8_TEST_EVAL, "test")
     v1_val, v1_test = arm_from_archive(args.v1)
     v2_val, v2_test = arm_from_archive(args.v2)
+    # V3 may not exist yet on an older tree; every table degrades to the
+    # three-arm form rather than failing.
+    v3_val = v3_test = None
+    if (args.v3 / "checkpoints_val.json").exists():
+        v3_val, v3_test = arm_from_archive(args.v3)
 
     # ---- the depth series, val and test ----------------------------------
     body = [
         group("validation", GROUP_COLS_SERIES),
         fmt_row("depth 0 --- frozen vision (E8)", e8_val),
         fmt_row("depth 4 --- blocks 20--23 (V1)", v1_val),
-        fmt_row("depth 8 --- blocks 16--23 (V2)", v2_val, bold=True),
+        fmt_row("depth 8 --- blocks 16--23 (V2)", v2_val),
+        *([fmt_row("depth 12 --- blocks 12--23 (V3)", v3_val)] if v3_val else []),
         "\\midrule",
         group("test, read once, on the validation-selected checkpoint",
               GROUP_COLS_SERIES),
         fmt_row("depth 0 --- frozen vision (E8)", e8_test),
         fmt_row("depth 4 --- blocks 20--23 (V1)", v1_test),
-        fmt_row("depth 8 --- blocks 16--23 (V2)", v2_test, bold=True),
+        fmt_row("depth 8 --- blocks 16--23 (V2)", v2_test),
+        *([fmt_row("depth 12 --- blocks 12--23 (V3)", v3_test)] if v3_test else []),
     ]
+    # NOTHING IS BOLD HERE ANY MORE. V2 was bolded as the winner; with V3
+    # scored, every paired increment after depth 4 has an interval containing
+    # zero (depth 4->8 -0.065 [-0.245,+0.120]; 8->12 +0.034 [-0.155,+0.235]).
+    # Bolding one of three indistinguishable arms asserts a result the data
+    # does not support.
     w("depth_series", "\n".join(body))
 
     # ---- reproduction fidelity across the series -------------------------
@@ -181,12 +211,14 @@ def main() -> int:
         group("validation", GROUP_COLS_FIDELITY),
         fidelity_row("depth 0 (E8)", e8_val),
         fidelity_row("depth 4 (V1)", v1_val),
-        fidelity_row("depth 8 (V2)", v2_val, bold=True),
+        fidelity_row("depth 8 (V2)", v2_val),
+        *([fidelity_row("depth 12 (V3)", v3_val)] if v3_val else []),
         "\\midrule",
         group("test", GROUP_COLS_FIDELITY),
         fidelity_row("depth 0 (E8)", e8_test),
         fidelity_row("depth 4 (V1)", v1_test),
-        fidelity_row("depth 8 (V2)", v2_test, bold=True),
+        fidelity_row("depth 8 (V2)", v2_test),
+        *([fidelity_row("depth 12 (V3)", v3_test)] if v3_test else []),
         "\\midrule",
 
     ]
@@ -206,6 +238,18 @@ def main() -> int:
     rows = json.loads((args.v2 / "checkpoints_val.json").read_text())
     by_mm = sorted(rows, key=lambda r: r["trans_mae_mm"])
     best, second = by_mm[0], (by_mm[1] if len(by_mm) > 1 else None)
+    # Bold the SELECTED checkpoint, not chunk MAE's winner. They differ on V2
+    # (18,000 selected vs 20,000 by chunk MAE), and bolding the latter marks a
+    # row that was never carried to test as though it were the result.
+    v2_sel_file = args.v2 / "executor_selection_val.json"
+    if v2_sel_file.exists():
+        v2_sel = json.loads(v2_sel_file.read_text()).get("selected")
+        if v2_sel is not None:
+            hit = [r for r in rows if int(r["step"]) == int(v2_sel)]
+            if hit:
+                best = hit[0]
+                rest = [r for r in by_mm if int(r["step"]) != int(v2_sel)]
+                second = rest[0] if rest else None
     lines = []
     for r in sorted(rows, key=lambda r: r["step"]):
         step, mm = num(r["step"]), r["trans_mae_mm"]
@@ -229,8 +273,24 @@ def main() -> int:
         meta += (f" Test: {v2_test['n_episodes']} episodes, "
                  f"{num(v2_test['n_chunks'])} chunks, read once, on the "
                  f"validation-selected checkpoint only.")
-    meta += (f" V2 selected: \\texttt{{checkpoint-{num(best['step'])}}}; retained: "
-             + ", ".join("\\texttt{checkpoint-" + num(s) + "}" for s in keep) + ".")
+    # The SELECTED checkpoint is the chain's -- executed contact axis --
+    # written to executor_selection_val.json. `best` here is chunk MAE's
+    # winner, and on V3 the two disagree (20,000 vs 18,000). Quoting the wrong
+    # one attributes a held-out score to a checkpoint that never produced it.
+    def chain_sel(arm: Path) -> str | None:
+        f = arm / "executor_selection_val.json"
+        if not f.exists():
+            return None
+        return str(json.loads(f.read_text()).get("selected") or "") or None
+
+    sels = []
+    for tag, arm in (("V1", args.v1), ("V2", args.v2), ("V3", args.v3)):
+        c = chain_sel(arm)
+        if c:
+            sels.append(f"{tag} \\texttt{{checkpoint-{num(int(c))}}}")
+    if sels:
+        meta += (" Selected on the executed contact axis: " + ", ".join(sels)
+                 + ". Retained per arm: the top two by validation.")
     w("depth_series_meta", meta)
 
     # ---- what the CONTROLLER executes -------------------------------------
@@ -254,6 +314,8 @@ def main() -> int:
             "runs/eval/v1_visual_last4-checkpoint-18000-TEST/*/test/trajectory_tum/*v1*.json",
         "depth 8 --- blocks 16--23 (V2)":
             "runs/eval/v2_visual_last8-checkpoint-18000-TEST/*/test/trajectory_tum/*v2*.json",
+        "depth 12 --- blocks 12--23 (V3)":
+            "runs/eval/v3_visual_last12-checkpoint-18000-TEST/*/test/trajectory_tum/*v3*.json",
     }
     lines = []
     for label, pat in TRAJ.items():
@@ -275,7 +337,10 @@ def main() -> int:
             ("open-loop", "open_loop_mm", "Chunk MAE"))
 
     sel_rows, spread = [], {}
-    for label, arch in (("depth 4 (V1)", args.v1), ("depth 8 (V2)", args.v2)):
+    arms_sel = [("depth 4 (V1)", args.v1), ("depth 8 (V2)", args.v2)]
+    if v3_val:
+        arms_sel.append(("depth 12 (V3)", args.v3))
+    for label, arch in arms_sel:
         f = arch / "executor_selection_val.json"
         if not f.exists():
             sel_rows.append(f"{label} & --- & --- & --- & --- \\\\")
@@ -305,8 +370,6 @@ def main() -> int:
 
     lines = []
     for name, _, pretty in AXES:
-        v1 = spread.get(name, {}).get("depth 4 (V1)")
-        v2 = spread.get(name, {}).get("depth 8 (V2)")
         bold = name == "contact"
         lab = f"\\textbf{{{pretty}}}" if bold else pretty
         def cell(x):
@@ -314,7 +377,8 @@ def main() -> int:
                 return "---"
             t = f"{x[0]:.3f} ({x[1]:.1f}\\%)"
             return f"\\textbf{{{t}}}" if bold else t
-        lines.append(f"{lab} & {cell(v1)} & {cell(v2)} \\\\")
+        cells = [cell(spread.get(name, {}).get(lbl)) for lbl, _ in arms_sel]
+        lines.append(f"{lab} & " + " & ".join(cells) + " \\\\")
     w("selection_spread", "\n".join(lines))
 
     # ---- trainable parameters across the series ---------------------------
@@ -335,12 +399,15 @@ def main() -> int:
                     if "visual" in k)
         return f"{total / 1e6:.1f}\\,M" if total else "---"
 
-    w("depth_params", "\n".join([
+    param_rows = [
         "depth 0 --- frozen vision (E8) & 0 & 0\\,M \\\\",
         f"depth 4 --- blocks 20--23 (V1) & 4 & {trainable(args.v1)} \\\\",
-        f"\\textbf{{depth 8 --- blocks 16--23 (V2)}} & \\textbf{{8}} & "
-        f"\\textbf{{{trainable(args.v2)}}} \\\\",
-    ]))
+        f"depth 8 --- blocks 16--23 (V2) & 8 & {trainable(args.v2)} \\\\",
+    ]
+    if v3_val:
+        param_rows.append(
+            f"depth 12 --- blocks 12--23 (V3) & 12 & {trainable(args.v3)} \\\\")
+    w("depth_params", "\n".join(param_rows).rstrip().removesuffix("\\\\").rstrip())
     return 0
 
 

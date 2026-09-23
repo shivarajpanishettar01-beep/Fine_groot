@@ -316,6 +316,10 @@ $PY scripts/v1_collect_results.py --run "$RUN" --pattern "$TAG-checkpoint-*-val"
 # would turn test back into a selection set, which is what spends it.
 TESTDIR="runs/eval/$TAG-checkpoint-$best-TEST"
 echo
+if [ -n "${SKIP_TEST:-}" ]; then
+  echo "### 3d. SKIPPED -- SKIP_TEST set. A seed replicate has no claim"
+  echo "         on the test split, and it has been read 8+ times already."
+else
 echo "### 3d. test split, once, on checkpoint-$best"
 if compgen -G "$TESTDIR/*/test.json" > /dev/null; then
   echo "  SKIP (already scored -- test is read once and only once)"
@@ -337,6 +341,8 @@ $PY scripts/check_ground_truth_episodes.py \
   2>&1 | tail -32 || echo "  pose-space check failed -- action-space tables above stand"
 
 echo
+fi
+
 echo "### 3e. re-archiving with the test result"
 $PY scripts/v1_collect_results.py --run "$RUN" --pattern "$TAG-checkpoint-*-val" --out "$RESULTS" --test-eval "$TESTDIR" 2>&1 | tail -4
 

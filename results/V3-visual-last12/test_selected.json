@@ -1,0 +1,67 @@
+{
+  "checkpoint": 18000,
+  "n_episodes": 84,
+  "n_chunks": 9383,
+  "n": 9383,
+  "trans_mae_mm": 9.334791976576259,
+  "trans_rmse_mm": 23.340621764149365,
+  "rot_mae_deg": 2.1501672744468587,
+  "rot_rmse_deg": 4.705764522428219,
+  "endpoint_drift_mm": 16.603669637014647,
+  "sign_agreement": 0.8068329580597801,
+  "magnitude_ratio": 0.8873092123183327,
+  "direction_cosine": 0.8156057912307997,
+  "x_copy_last": 0.6204521266994643,
+  "x_zero_delta": 0.5010643394735481,
+  "E8_test_mm": 9.699,
+  "baselines": {
+    "zero_delta": {
+      "n": 9383,
+      "trans_mae_mm": 18.629926820144533,
+      "trans_rmse_mm": 40.135016943582244,
+      "rot_mae_deg": 3.6017912049842926,
+      "rot_rmse_deg": 9.190386405823554,
+      "endpoint_drift_mm": 35.10393151475445,
+      "sign_agreement": 0.0,
+      "sign_scored_steps": 1286617,
+      "magnitude_ratio": 0.0,
+      "direction_cosine": NaN
+    },
+    "copy_last": {
+      "n": 9383,
+      "trans_mae_mm": 15.045144620961002,
+      "trans_rmse_mm": 38.02642203974903,
+      "rot_mae_deg": 3.0360185577045,
+      "rot_rmse_deg": 8.056003915964164,
+      "endpoint_drift_mm": 34.20863246664903,
+      "sign_agreement": 0.8176978852292485,
+      "sign_scored_steps": 1286617,
+      "magnitude_ratio": 1.0234082237127504,
+      "direction_cosine": 0.8079072381576318
+    },
+    "constant_velocity": {
+      "n": 9383,
+      "trans_mae_mm": 15.361125362268812,
+      "trans_rmse_mm": 38.54416513104611,
+      "rot_mae_deg": 3.145819003973539,
+      "rot_rmse_deg": 8.231520654517933,
+      "endpoint_drift_mm": 34.42311437431571,
+      "sign_agreement": 0.8167644295077712,
+      "sign_scored_steps": 1286617,
+      "magnitude_ratio": 1.0019059383919038,
+      "direction_cosine": 0.8062617519671758
+    },
+    "oracle": {
+      "n": 9383,
+      "trans_mae_mm": 0.0,
+      "trans_rmse_mm": 0.0,
+      "rot_mae_deg": 1.177538728403185e-08,
+      "rot_rmse_deg": 1.2210459415175752e-07,
+      "endpoint_drift_mm": 0.0,
+      "sign_agreement": 1.0,
+      "sign_scored_steps": 1286617,
+      "magnitude_ratio": 1.0,
+      "direction_cosine": 1.0
+    }
+  }
+}

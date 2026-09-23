@@ -1,3 +1,124 @@
+## 0. State as of 2026-09-23 -- V3 COMPLETE. THE DEPTH SERIES SATURATES AT FOUR BLOCKS.
+
+**V3 (last-12) is done: trained, validated, tested, pruned, archived.** 8 h 24 m,
+1.53 s/step, peak reserved **36.38 GiB of 47.27**, gradient check PASS (blocks
+12-23 carried gradient, 0-11 none), 151.2 M trainable. Record:
+`docs/V3_VISUAL_LAST12.md`; archive `results/V3-visual-last12/`; paper
+§`sec:depth12`.
+
+**Selected: `checkpoint-18000`** (8.918 mm val) on the executed contact axis.
+Test read once: **9.335 mm, 0.620x `copy_last`**.
+
+### The series, complete. Paired per episode, arm-only test, 84 episodes
+
+| arm | depth | trans MAE | x `copy_last` | dir cos |
+|---|---|---|---|---|
+| `zero_delta` | -- | 33.763 | 1.239x | -- |
+| `copy_last` | -- | 27.244 | 1.000x | 0.808 |
+| E8 | 0 | 14.494 | 0.532x | 0.810 |
+| V1 | 4 | 13.785 | 0.506x | 0.828 |
+| V2 | 8 | 13.720 | 0.504x | 0.818 |
+| V3 | 12 | 13.754 | 0.505x | 0.816 |
+
+| increment | delta | 95% CI | better/worse | p |
+|---|---|---|---|---|
+| **V1 vs E8 -- adapting at all** | **-0.708 mm** | [-0.946, -0.489] | **62/22** | 8.1e-08 |
+| V2 vs V1 -- depth 4 -> 8 | -0.065 mm | [-0.245, +0.120] | 40/44 | 0.59 **ns** |
+| V3 vs V2 -- depth 8 -> 12 | +0.034 mm | [-0.155, +0.235] | 46/38 | 0.65 **ns** |
+| V3 vs E8 -- whole series | -0.740 mm | [-1.048, -0.449] | 63/21 | 6.9e-07 |
+
+**Unfreezing the tower at all is real. Every doubling after that is nothing.**
+Depths 4, 8 and 12 are mutually indistinguishable on held-out data -- both
+increment intervals span zero -- and the whole series is worth what its first
+step was worth. **The depth axis is closed.** Do not add a fourth arm.
+
+### The three pre-registered predictions, scored as written
+
+- **P1** (depth 12 will not improve on depth 8 beyond the seed gap):
+  **HELD, more cleanly than predicted.** It does not improve at all -- +0.034 mm,
+  interval containing zero. No comparator gap is needed to dismiss it.
+- **P2** (whatever moves, moves on contact not in-plane): **HELD on the axis,
+  silent on direction.** Depth 8 -> 12: in-plane **+0.000 mm**, contact +0.057.
+  Contact is the only axis that moves; it moved the wrong way.
+- **P3** (`direction_cosine` will not beat momentum): **FAILED as written.**
+  V3 reaches 0.816 against `copy_last`'s 0.808, as do all adapted arms
+  (0.828 / 0.818 / 0.816) and the frozen control (0.810). Margin 0.008, no
+  interval computed, so the difference is not claimed to be real -- but the
+  prediction as phrased is not supported. The weaker claim it was protecting
+  DOES hold: depth does not improve direction. V3 (0.816) is BELOW V1 (0.828).
+
+### A published number was attributed to the wrong checkpoint
+
+`results/V3-visual-last12/RESULTS.md` reported **checkpoint-18000's test score
+under the label checkpoint-20000**, and `test_selected.json` recorded
+`"checkpoint": 20000` for 18000's numbers.
+
+Cause: the chain selects and reads test on the **executed contact axis**
+(18000); `v1_collect_results.py` independently ranks by **open-loop chunk MAE**
+(20000) and labelled the test row it was handed with its own winner. This is
+the four-metrics-four-winners problem this file has warned about since
+2026-09-20, now producing a wrong published number rather than a wrong prune.
+
+Four fixes in `v1_collect_results.py`, each caught by regenerating and
+re-reading rather than by inspection:
+
+1. arm name from `run.name`, not a hardcoded `V1` (it labelled V3's own
+   selected checkpoint as V1's);
+2. **defers to the chain's selection** and PRINTS the disagreement instead of
+   silently overriding;
+3. the override moved ahead of `test_row` and `sel_data` -- inserted after
+   them it fixed the prose and left the JSON stale;
+4. runner-up re-picked, and `sel` coerced to `int` (as a string it silently
+   dropped the `**(best)**` marker from the table).
+
+`RESULTS.md` is now consistent across header, anchor row, table markers, test
+line and retention.
+
+### Three of my own guards failed silently this session
+
+The pattern is identical each time -- a check that cannot fire, reporting
+success -- and it is the same failure mode this project keeps finding.
+
+1. **`pgrep -f "a\|b"`.** `pgrep -f` matches an EXTENDED regex, so `\|` is a
+   literal pipe and the pattern matched nothing. The queue declared a running
+   chain finished one second after starting and ran a second eval on the same
+   GPU. Caught in ~90 s; the V3 chain was unharmed.
+2. **Monitoring shells counted as live jobs.** The rewritten guard treated any
+   bash process whose command line CONTAINED `after_training_visual` as a
+   chain -- including the status checks used to watch it. The queue deadlocked
+   against its own monitoring for **11.5 hours** and seed-43 never started.
+   `train_visual.sh` documents this exact trap in a comment. Now a bash process
+   counts only if the script path is its own argv element, not buried in a
+   `-c` string; tested both directions before relaunch.
+3. **Wrong-checkpoint lookup.** The queue read `selected.json`, which does not
+   exist, then fell through to "newest surviving checkpoint" = 20000 -- so it
+   began scoring V3 on a different checkpoint from V1 and V2, both of which
+   used their selected ckpt18000. Killed, partial output deleted. It now reads
+   `executor_selection_val.json` and **refuses to guess**.
+
+### Written up
+
+- `paper/v1_visual_adaptation.tex` §`sec:depth12`: the complete series, both
+  tables, all three predictions scored as written, and an explicit statement
+  that n=1 per depth makes the episodes pseudo-replicates for a depth claim.
+- `paper/tables/depth_series_v3{,_pairs,_meta}.tex`, generated from the evals
+  on disk by `scripts/make_v3_tables.py` -- every arm is its SELECTED
+  checkpoint, so the rows are comparable.
+- **`paper/main.pdf` 76 -> 77 pp, 0 undefined references.**
+
+### Running now
+
+`scripts/queue_after_v3.sh`: V3 full-phantom test + val on **checkpoint-18000**
+-> seed-43 training (depth 4, ~7 h 50 m, peak 34.96 GiB) -> seed-43 scoring,
+**validation only** (its own profile pre-registers that a seed repeat has no
+claim on test). ~14 h.
+
+**Seed-43 remains the binding item.** Every depth statement above -- including
+"the series saturates" -- rests on one run per arm. The intervals say these
+checkpoints do not differ; they cannot say depth is the reason.
+
+---
+
 ## 0. State as of 2026-09-22 -- THE WRIST CAMERA IS THE RESULT, NOT THE DEPTH
 
 **E7 has finally been scored on the distribution it was trained on, and it

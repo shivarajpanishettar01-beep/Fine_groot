@@ -203,7 +203,9 @@ Step & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & $\times$\,\texttt{zero
 \end{tabular}
 \end{table}
 
-On validation V2 reaches $8.839$~mm, $0.588\times$ \texttt{copy\_last}. Against
+On validation V2's selected checkpoint reaches $8.852$~mm, $0.589\times$
+\texttt{copy\_last}; \texttt{checkpoint-20{,}000}, which the chunk metric
+prefers, reaches $8.839$. Against
 the \emph{frozen control} that is a real effect: paired over the same $44$
 episodes it wins on $30$ and loses on $14$, median delta $+0.572$~mm, Wilcoxon
 $p = 0.00156$.
@@ -246,8 +248,11 @@ depth 4 vs depth 0 (frozen) & $62$ / $22$ & $+0.459$~mm & $8.1\times10^{-8}$ \\
 \includegraphics[width=0.78\linewidth]{depth_series.pdf}
 \caption[Adaptation depth]{Translation MAE against adaptation depth. The two
 splits cross: depth~8 is the best arm on validation and is not the best arm on
-test, where it is indistinguishable from depth~4 ($p = 0.665$ paired). Both
-adapted arms clear the frozen control on test at $p < 10^{-7}$.}
+test, where it is indistinguishable from depth~4 ($p = 0.665$ paired). Every
+adapted arm clears the frozen control on test at $p < 10^{-6}$. The figure
+predates V3; the complete series, including depth~12, is
+Table~\ref{tab:depthseriesv3}, and depth~12 changes none of this ---
+$+0.034$~mm against depth~8, interval spanning zero.}
 \label{fig:depthseries}
 \end{figure}
 
@@ -262,8 +267,9 @@ what validation predicted --- and the paired test over the same episodes is a
 clean null, better on $40$ and worse on $44$.
 
 It is tempting to explain this with a generalisation gap. Depth~8 moves from
-$8.839$~mm on validation to $9.352$ on test ($+5.5\%$); depth~4 moves the other
-way, $9.443 \rightarrow 9.253$ ($-2.0\%$); the frozen control degrades $+3.6\%$.
+$8.852$~mm on validation to $9.352$ on test ($+5.6\%$); depth~4 moves the other
+way, $9.443 \rightarrow 9.253$ ($-2.0\%$); the frozen control degrades $+3.6\%$;
+and depth~12, added later, moves $8.918 \rightarrow 9.335$ ($+4.7\%$).
 An earlier draft read that as capacity overfitting and built a set of
 recommendations on it.
 
@@ -278,24 +284,30 @@ Bootstrapping the aggregate over episodes gives the reason.
 \toprule
  & mean (mm) & 95\% CI & width \\
 \midrule
-depth 4, validation & $9.443$ & $[7.587,\ 12.157]$ & $48.4\%$ of the mean \\
-depth 8, validation & $8.839$ & $[7.248,\ 11.123]$ & $43.8\%$ \\
-depth 4, test & $9.253$ & $[8.083,\ 10.694]$ & $28.2\%$ \\
-depth 8, test & $9.352$ & $[8.158,\ 10.914]$ & $29.5\%$ \\
+\inputtable{depth_ci} \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-The confidence interval on a validation aggregate is about $4.6$~mm wide. The
-gaps being interpreted are $0.2$--$0.5$~mm. \textbf{Every unpaired comparison of
-aggregates in this chapter is below the resolution of the instrument that
-produced it}, and the generalisation-gap argument is withdrawn.
+\noindent Episode-weighted, on each arm's \emph{selected} checkpoint, so these
+rows use the same basis as every other table in this chapter. An earlier
+version of this table was chunk-weighted and quoted depth~8 at
+\texttt{checkpoint-20{,}000}, the chunk metric's winner, while the series
+tables reported \texttt{checkpoint-18{,}000}, the one actually selected and
+carried to test.
+
+The confidence interval on a validation aggregate is about $3.9$~mm wide, and
+on a test aggregate about $3.2$~mm. The gaps being interpreted are
+$0.1$--$0.3$~mm. \textbf{Every unpaired comparison of aggregates in this
+chapter is below the resolution of the instrument that produced it}, and the
+generalisation-gap argument is withdrawn. The three arms' intervals overlap
+almost completely on both splits.
 
 Paired comparisons are unaffected, because pairing removes the between-episode
-variance that dominates these intervals: depth~4 and depth~8 each beat the
-frozen control at $p \le 10^{-7}$ on $84$ paired episodes, and are
-indistinguishable from each other on both splits. Those are the results that
-stand.
+variance that dominates these intervals: depths~4, 8 and~12 each beat the
+frozen control on $84$ paired episodes ($p = 8.1\times10^{-8}$ for depth~4,
+$6.9\times10^{-7}$ for depth~12), and are indistinguishable from one another
+(\S\ref{sec:depth12}). Those are the results that stand.
 
 One qualification travels with this. Test has now been read for three arms in
 this chapter, and each reading makes the split slightly less held-out than the
@@ -503,9 +515,9 @@ checkpoints is not selecting.
 checkpoints, absolute and as a percentage of that quantity's best value. A
 metric with a few per cent of spread is close to choosing at random.}
 \label{tab:selectionspread}
-\begin{tabular}{lrr}
+\begin{tabular}{lrrr}
 \toprule
-Quantity & Depth 4 (V1) & Depth 8 (V2) \\
+Quantity & Depth 4 (V1) & Depth 8 (V2) & Depth 12 (V3) \\
 \midrule
 \inputtable{selection_spread} \\
 \bottomrule
@@ -744,3 +756,82 @@ accumulator that produced the published numbers and reproduces each arm's
 episode-level result to $1.1\times10^{-5}$\,mm. Until this check existed every
 table in this report came from a single implementation with nothing to
 disagree with it.
+
+\section{Depth 12, and where the series ends}
+\label{sec:depth12}
+
+V3 extends the sweep to twelve of twenty-four blocks --- half the tower,
+$151.2$\,M trainable parameters. One variable against V2: \texttt{diff} over
+the two profiles returns three lines, of which one is
+\texttt{unfreeze\_last\_n}. Seed $42$, $20{,}000$ steps, $8$\,h\,$24$\,m at
+$1.53$\,s/step, peak reserved memory $36.38$\,GiB of $47.27$. The gradient
+check passed: blocks $12$--$23$ carried gradient across three optimizer steps
+and blocks $0$--$11$ carried none.
+
+\begin{table}[t]\centering
+\caption[Depth series with V3]{The adaptation-depth series, complete.
+\inputtable{depth_series_v3_meta}}
+\label{tab:depthseriesv3}
+\begin{tabular}{lrrrr}
+\toprule
+Arm & Depth & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & Dir.\ cosine \\
+\midrule
+\inputtable{depth_series_v3} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering
+\caption[Depth increments]{Each increment, paired per episode. Only the first
+one survives its own interval.}
+\label{tab:depthpairs}
+\begin{tabular}{lrrrr}
+\toprule
+Increment & $\Delta$ (mm) & 95\% CI & Better\,/\,worse & $p$ \\
+\midrule
+\inputtable{depth_series_v3_pairs} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The series saturates at four blocks.} Unfreezing the tower at all is
+a real effect: $-0.708$\,mm, $62$ of $84$ episodes, interval
+$[-0.946, -0.489]$, $p = 8.1\times10^{-8}$. Every subsequent doubling is
+nothing. Depth $4 \to 8$ moves $-0.065$\,mm with an interval spanning zero;
+depth $8 \to 12$ moves $+0.034$\,mm, also spanning zero, and in the wrong
+direction. Depths $4$, $8$ and $12$ are mutually indistinguishable on held-out
+data, and the whole series is worth what its first step was worth
+($-0.740$\,mm against the frozen control, essentially all of it delivered by
+the first four blocks).
+
+\paragraph{The three predictions, scored as written.} They were registered in
+the profile header before the run, because a verdict on this comparison had
+already changed four times by re-slicing the same two checkpoints
+(\S\ref{sec:fullphantom}).
+
+\emph{P1 --- depth 12 will not improve on depth 8 beyond the seed gap.}
+\textbf{Held, and more cleanly than predicted}: depth 12 does not improve on
+depth 8 at all. The paired difference is $+0.034$\,mm --- slightly worse --- with
+an interval containing zero, so no comparator gap is needed to dismiss it.
+
+\emph{P2 --- whatever moves will move on the contact axis, not in-plane.}
+\textbf{Held on the axis, silent on the direction.} From depth $8$ to $12$ the
+in-plane error changes by $+0.000$\,mm and the contact axis by $+0.057$. Contact
+is indeed the only axis that moves; the prediction did not say which way, and it
+moved the wrong way.
+
+\emph{P3 --- \texttt{direction\_cosine} will not beat momentum.}
+\textbf{Failed as written.} V3 reaches $0.816$ against \texttt{copy\_last}'s
+$0.808$, so it does edge above it, as do all three adapted arms
+($0.828$, $0.818$, $0.816$) and the frozen control ($0.810$). The margin is
+$0.008$ and no interval was computed for it, so we do not claim the difference
+is real --- but the prediction as phrased is not supported. What the numbers do
+support is the weaker claim the prediction was protecting: depth does not
+improve directional agreement. V3 at $0.816$ is \emph{below} V1 at $0.828$.
+
+\paragraph{What this does not establish.} Each depth is a single training run,
+so a paired test over episodes shows that two particular checkpoints differ ---
+not that depth caused it. The episodes are pseudo-replicates for a claim about
+a training configuration, and the honest comparator is the spread between two
+runs of the same configuration, which a seed replicate measures and this series
+does not.

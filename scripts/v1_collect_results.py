@@ -123,6 +123,36 @@ def main() -> int:
     second = rows[1] if len(rows) > 1 else None
     sel = best["step"]
 
+    # THE SELECTED CHECKPOINT IS THE CHAIN'S, NOT OURS.
+    #
+    # This script ranks by open-loop chunk MAE. `after_training_visual.sh`
+    # selects -- and reads test -- on the EXECUTED CONTACT axis. On V3 those
+    # disagree: chunk MAE says 20000, the executor says 18000, and the test
+    # eval it handed us is 18000's. Labelling that number "checkpoint-20000"
+    # publishes one checkpoint's held-out score under another's name, which is
+    # what happened before this guard existed.
+    sel_file = out / "executor_selection_val.json"
+    if sel_file.exists():
+        chain_sel = str(json.load(open(sel_file)).get("selected", "")).strip()
+        if chain_sel and str(chain_sel) != str(sel):
+            print(f"  NOTE chain selected checkpoint-{chain_sel} (executed "
+                  f"contact axis); chunk MAE prefers checkpoint-{sel}. "
+                  f"Reporting the chain's.")
+            # int, not str: rows carry `step` as an int and the table marks
+            # the best row with `r["step"] == sel`. A string here silently
+            # drops the **(best)** marker from the published table.
+            sel = int(chain_sel)
+            match = [r for r in rows if str(r["step"]) == str(sel)]
+            if match:
+                best = match[0]
+                # The runner-up was the chunk-MAE ranking's second place, which
+                # is now the selection itself. Re-pick: best remaining by chunk
+                # MAE. Without this the archive reports the same checkpoint as
+                # both kept slots and the retention record is wrong.
+                rest = [r for r in rows if str(r["step"]) != str(sel)]
+                second = min(rest, key=lambda r: r["trans_mae_mm"]) if rest else None
+
+
     # ---- the selected checkpoint, in detail --------------------------------
     sel_data = runs[sel]["data"]
     sel_methods = sel_data["methods"]
@@ -232,7 +262,12 @@ def main() -> int:
     for b, o in (baselines or {}).items():
         L.append(f"| `{b}` | {o['trans_mae_mm']:.3f} mm | {notes.get(b, '')} |")
     L.append(f"| **E8 control** (frozen vision) | {E8_VAL_MM:.3f} mm | yes |")
-    L.append(f"| **V1 checkpoint-{sel}** | {best['trans_mae_mm']:.3f} mm | yes |")
+    # From the RUN, not hardcoded. This line said "V1" for every arm -- the
+    # same defect already fixed for the title above, missed here, so V3's
+    # archive labelled its own selected checkpoint as V1's. The archive is the
+    # only record the deleted checkpoints existed; it must not misname them.
+    L.append(f"| **{run.name} checkpoint-{sel}** | "
+             f"{best['trans_mae_mm']:.3f} mm | yes |")
     L.append("\n`oracle` at 0.000 mm is the wiring check: it proves the "
              "predictions are being compared against the recorded action and "
              "not against themselves.\n")

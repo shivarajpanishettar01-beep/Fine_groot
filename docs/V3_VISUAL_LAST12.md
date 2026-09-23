@@ -20,20 +20,70 @@ Basis: depth 4 → 8 moved the full-test paired median by 0.140 mm on a ~14 mm
 per-episode error while adding 50.4 M trainable parameters. The same increment
 is added here, against the same 1,629-episode train split at
 `episode_sampling_rate: 0.1`.
-*Scored:* pending.
+*Scored 2026-09-23:* see §0a.
 
 **P2. Whatever moves will move on the contact axis, not in-plane.**
 Basis: 20k steps buy ~2.5% in-plane and 24–30% on contact across both prior
 arms; depth 0 → 8 concentrated its gain there (contact 9.277 → 8.939 mm,
 −3.6%; in-plane 13.278 → 13.183, −0.7%).
-*Scored:* pending.
+*Scored 2026-09-23:* see §0a.
 
 **P3. `direction_cosine` will not beat momentum.**
 Basis: six arms (E7, E8, E9, E10, V1, V2) all sit at 0.81–0.82 against
 `copy_last`'s 0.808. If V3 moves it, the partial-observability diagnosis in
 `docs/ULTRASOUND_FIRST.md` §0 is wrong and image history is not the next
 intervention.
-*Scored:* pending.
+*Scored 2026-09-23:* see §0a.
+
+---
+
+## 0a. Predictions scored, 2026-09-23 — as written, before interpretation
+
+Selected `checkpoint-18000` on the executed contact axis (8.918 mm val).
+Test read once: **9.335 mm, 0.620× `copy_last`**. Paired per episode, 84
+arm-phantom test episodes, 95% bootstrap intervals over episodes.
+
+| increment | Δ | 95% CI | better/worse | p |
+|---|---|---|---|---|
+| V1 vs E8 — adapting at all | **−0.708 mm** | [−0.946, −0.489] | 62/22 | 8.1e-08 |
+| V2 vs V1 — depth 4 → 8 | −0.065 mm | [−0.245, +0.120] | 40/44 | 0.59 **ns** |
+| V3 vs V2 — depth 8 → 12 | +0.034 mm | [−0.155, +0.235] | 46/38 | 0.65 **ns** |
+| V3 vs E8 — whole series | −0.740 mm | [−1.048, −0.449] | 63/21 | 6.9e-07 |
+
+**P1 — HELD, more cleanly than predicted.** Depth 12 does not improve on depth
+8 at all: +0.034 mm, interval containing zero. The prediction allowed an
+improvement up to the seed gap; none is needed to dismiss it.
+
+**P2 — HELD on the axis, silent on the direction.** Depth 8 → 12 moves
+in-plane by **+0.000 mm** and contact by **+0.057 mm**. Contact is indeed the
+only axis that moves. The prediction did not say which way, and it moved the
+wrong way — so the part that was falsifiable held, and the part that mattered
+was never specified. Write directional predictions next time.
+
+**P3 — FAILED as written.** V3 reaches `direction_cosine` 0.816 against
+`copy_last`'s 0.808, so it does edge above momentum — as do all three adapted
+arms (0.828 / 0.818 / 0.816) and the frozen control (0.810). The margin is
+0.008 and no interval was computed for it, so the difference is not claimed to
+be real; but the prediction as phrased is not supported and is recorded failed.
+The weaker claim it was protecting does hold: **depth does not improve
+direction.** V3 (0.816) is *below* V1 (0.828), and six earlier arms sat in the
+same 0.81–0.82 band.
+
+### What the series says
+
+**It saturates at four blocks.** Unfreezing the tower at all is a real,
+well-separated effect. Both subsequent doublings have intervals spanning zero,
+and depth 8 → 12 is negative. Depths 4, 8 and 12 are mutually
+indistinguishable on held-out data. **The depth axis is closed — do not add a
+fourth arm.**
+
+### What it still cannot establish
+
+One run per depth. A paired test over episodes shows two particular
+checkpoints differ; it cannot show depth caused it, because the episodes are
+pseudo-replicates for a claim about a training configuration. The comparator
+that would settle it is the spread between two runs of the *same* config —
+`v1_visual_last4_seed43`, queued.
 
 ---
 
