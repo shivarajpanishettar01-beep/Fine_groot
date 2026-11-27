@@ -93,6 +93,62 @@ on perception. It also makes it a setting where one must be unusually careful
 about \emph{proving} that perception is being used. This report is about that
 proof.
 
+\section{The argument in brief}
+\label{sec:brief}
+
+This report is long, and the reader is owed the shape of it before the detail.
+The argument runs in five steps.
+
+\paragraph{One. The image carries signal, and we prove it rather than assume
+it.} A policy trained with proprioception \emph{provably} disabled --- state
+replaced by a mask token, verifiable after the fact in the evaluation record ---
+reaches $0.763\times$ the momentum baseline on simulation and $0.694\times$ on
+real ultrasound, and beats momentum hardest exactly where momentum is blind:
+$0.46\times$ at contact onset, $0.58\times$ on approach. Whatever the B-mode
+image is contributing, it is not nothing, and it is not proprioception in
+disguise (\S\ref{sec:arms}).
+
+\paragraph{Two. The metric everyone uses does not measure the task.} Open-loop
+chunk error over the next $0.9$--$1.7$~s, on smooth teleoperation, is a
+momentum-prediction benchmark. Our own baseline says so: \texttt{constant\_
+velocity} reads no image at all and still beats \texttt{copy\_last}.
+Decomposed by phase, $60\%$ of chunks are steady sweeping where the best policy
+we trained beats momentum by $16\%$, while on the $2\%$ where the probe should
+be \emph{still}, every policy we ever trained is worse than not moving
+(\S\ref{sec:phasebreakdown}).
+
+\paragraph{Three. The limit is observability, not capacity.} A single B-mode
+frame of a stationary probe and of a probe sweeping at $5$~mm\,s$^{-1}$ are
+nearly the same image. Velocity is unobservable from the observation the policy
+is given, so the loss-minimising output is the training set's average motion,
+and the probe creeps when it should hold. We wrote this diagnosis down before
+the experiments that confirmed it (Chapter~\ref{ch:uslimits}).
+
+\paragraph{Four. We tested the diagnosis two ways, and only one worked.} A
+partially observed problem admits two remedies: give the policy more capacity to
+interpret what it sees, or give it more to see. We ran both on the same data and
+recipe. Adding a second viewpoint --- a probe-mounted camera --- moved held-out
+error by $-17.6$~mm, improving $439$ of $444$ episodes. Unfreezing progressively
+more of the vision tower (4, then 8, then 12 of 24 blocks; $50$ to $151$~M
+trainable parameters; some $25$ GPU-hours) moved it by $-0.1$ to $-0.2$~mm
+(\S\ref{sec:fullphantom},~\S\ref{sec:depth12}).
+
+\paragraph{Five. We only know the difference because we measured the
+instrument.} The depth comparison received \emph{four different verdicts in two
+days} --- win, null, null, win --- on the same two checkpoints, by changing the
+slice. That is not analysis drift; it is what a sub-resolution quantity looks
+like from the inside. So we trained one configuration twice, changing only the
+seed: the two runs differ by $0.524$~mm. The effects we had been reporting were
+eight to fifteen times below that (\S\ref{sec:noisefloor}).
+
+\medskip
+\noindent Put together: \textbf{what worked was giving the policy another
+observation, not more capacity to interpret the one it had} --- and the
+measurement apparatus, not the model, was the thing that had to be fixed first.
+Five further instrument failures are documented in Chapter~\ref{ch:discussion}
+and \S\ref{sec:noisefloor}; each had already entered a written record as a
+finding before it was caught.
+
 \section{The system}
 
 Our target is a UR7e arm with an ultrasound probe scanning a vascular phantom,
@@ -148,7 +204,35 @@ visible. The ambiguity therefore infected every number we had.
 
 \section{Contributions}
 
+The first three are what we would carry to another lab; they were also the last
+to be established, and they reframe the ones that follow.
+
 \begin{enumerate}
+\item \textbf{An observation is worth more than capacity, measured on the same
+data and recipe.} Adding a second viewpoint moves held-out error by
+$-17.6$~mm on $439$ of $444$ episodes; tripling the trainable vision parameters
+moves it by $-0.1$ to $-0.2$~mm. We know these are different in kind, not just
+in degree, because we measured the noise floor they must clear
+(\S\ref{sec:fullphantom}).
+
+\item \textbf{A measured noise floor, and what it invalidates.} One
+configuration trained twice --- seeds $42$ and $43$, byte-identical otherwise ---
+differs by $0.524$~mm. Two adaptation-depth effects this report set out to
+measure are $0.28\times$ and $0.45\times$ that, which is why the same comparison
+returned four different verdicts in two days as the slice changed. We withdraw
+the conclusions that rested on them and state the rule they violate: the unit of
+analysis for a training-configuration claim is the \emph{run}, not the episode
+(\S\ref{sec:noisefloor}).
+
+\item \textbf{Six evaluation failures, each of which produced a plausible
+number rather than a crash, and each of which entered a written record as a
+finding before it was caught.} An \texttt{oracle} row that validated nothing;
+an executor floor of $22$~mm reported as zero; a safety envelope silently
+clamping $81\%$ of chunks; a $\pm48\%$ confidence interval used to adjudicate
+$2\%$ differences; a held-out score published under the wrong checkpoint; and a
+perturbation result computed on an input that never reached the network. We give
+the verification protocol that would have caught each (Chapter~\ref{ch:discussion}).
+
 \item We run the control that resolves the ambiguity: a co-training run with
 proprioception \emph{provably} disabled, verifiable post hoc in the evaluation
 record, and compare it against the state-enabled arm on identical evaluation
@@ -792,6 +876,7 @@ well-behaved optimisation curve is not evidence about the task.
 \input{v1_visual_adaptation.tex}
 
 \chapter{Discussion}
+\label{ch:discussion}
 
 \section{The first-step deficit, and what it is not}
 \label{sec:step1}
@@ -2228,7 +2313,7 @@ records all four together, because the pattern they share is more useful than
 any of them individually, and because two conclusions elsewhere in this report
 were withdrawn as a result.
 
-\section{The four failures}
+\section{The six failures}
 
 \begin{center}\small
 \begin{tabular}{p{0.28\linewidth}p{0.30\linewidth}p{0.30\linewidth}}
@@ -2250,6 +2335,17 @@ the $22$\,mm floor above \\
 the chunk-weighted aggregate is a reliable estimator &
 its bootstrap $95\%$ interval is $\pm 48\%$ of the mean &
 a ``decisive'' $6.4\%$ win that pairs at $p = 0.513$ \\
+\addlinespace
+a held-out score belongs to the checkpoint the archive names it with &
+selection ran on the executed contact axis and the archive labelled by chunk
+MAE; the two chose different checkpoints &
+one checkpoint's test score published under another's name \\
+\addlinespace
+perturbing \texttt{eef\_pose} tests whether the policy corrects drift &
+\texttt{eef\_pose} is a pass-through key that never reaches the network &
+``the policy ignores absolute position'', from an input that could not have
+changed the output \\
+
 \bottomrule
 \end{tabular}
 \end{center}
@@ -2343,10 +2439,22 @@ result.
 
 \section{The pattern}
 
-None of the four failures presented as a malfunction. Two presented as
-findings. One presented as a disagreement between metrics, which invited
-arbitration rather than audit. That is what made them expensive, and it is the
-most transferable thing in this chapter.
+None of the six presented as a malfunction. Every one produced a plausible
+number; most entered a written record as a finding; one presented as a
+disagreement between metrics, which invited arbitration rather than audit. That
+is what made them expensive, and it is the most transferable thing in this
+chapter.
+
+The two found after this chapter was first written follow the same pattern and
+are worth naming for it. A held-out score was published under the wrong
+checkpoint because the archive ranked by one criterion while selection ran on
+another --- two correct pieces of code disagreeing silently. And a perturbation
+experiment reported that the policy ``ignores absolute position'' when the
+perturbed key was a pass-through that never reaches the network: the result was
+bit-identical across three arms, which reads as a robust finding and is in fact
+the signature of an input that never arrived. Both were caught the same way as
+the first four --- by a second path to the same quantity disagreeing --- and
+neither would have been caught by reading the code more carefully.
 
 The full audit record, the corrected numbers, the required code changes and the
 experiment roadmap are in \texttt{docs/AUDIT\_AND\_ROADMAP.md}.
@@ -2380,18 +2488,31 @@ at launch as a partial substitute.
 \label{sec:future}
 
 The findings above reorder the obvious next steps, in some cases away from what
-we had planned.
+we had planned --- and in one case away from what an earlier draft of this
+chapter itself recommended.
 
-\paragraph{Give the policy more to see.} Both remaining failures are
-observability problems, and the two interventions that follow are unfreezing the
-vision encoder and extending the input to four frames. The first is justified by
-\S\ref{sec:arms}: the image is doing all the work, and the encoder has never
-been permitted to adapt to ultrasound, which is a visual domain quite unlike its
-pretraining distribution. The second is justified by \S\ref{sec:holding}: motion
-is unobservable from one frame. We have measured the cost --- $43.0$~GB of
-$48.9$~GB peak memory and $3.47$~s per step against the baseline's $0.636$~s,
-requiring the batch to fall from 8 to 2 and a 24k-step run to take roughly 23
-hours --- so this is a known quantity rather than an open-ended commitment.
+\paragraph{Give the policy more to see --- and note which half of that we
+already tried.} Both remaining failures are observability problems, and this
+section originally proposed two remedies: adapt the vision encoder, and extend
+the input to several frames. \textbf{The first has since been run three times
+and is settled} (Chapter~\ref{ch:v1}): adapting four of twenty-four blocks is
+worth $1.4\times$ the noise floor, and adapting eight or twelve is worth less
+than the floor itself. It is not the lever.
+
+\textbf{The second has still never been run}, and it is now the clear
+recommendation. Motion is unobservable from a single frame
+(\S\ref{sec:holding}); consecutive B-mode frames carry probe displacement
+directly, through speckle decorrelation out of plane and pattern translation in
+plane. The supporting evidence has only strengthened: the one intervention that
+did work was also an observability intervention --- a second viewpoint, worth
+$33.7\times$ the noise floor (\S\ref{sec:fullphantom}) --- and image history is
+the cheaper version of the same idea, requiring no new sensor. The cost is
+memory: the existing four-frame configuration drops the batch from 8 to 2 and
+takes roughly 23 hours for a 24k-step run. Start at two frames, where the
+prediction is sharp and falsifiable: if partial observability is the mechanism,
+the holding-phase deficit closes substantially while sweeping barely moves. If
+holding does \emph{not} improve, the diagnosis in Chapter~\ref{ch:uslimits} is
+wrong, which is worth one run to learn.
 
 \paragraph{Measure execution before optimising it.} The trajectory evaluator of
 \S\ref{sec:realtime} must precede any ensembling work, or that work cannot be
@@ -2466,15 +2587,19 @@ change we would make first, and Chapter~\ref{ch:embodiment} argues it belongs in
 the embodiment definition rather than in a training hyperparameter.
 
 One result arrived after the rest of this report was written and changes its
-emphasis. Adding a probe-mounted camera to the same policy, on the same data,
-with one variable changed, moves it from $0.974\times$ to $0.623\times$
-\texttt{copy\_last} and removes five of its seven episode-level failures
-(\S\ref{sec:e8}). The conclusion we draw is not that ultrasound-only perception
-failed --- it beat a privileged momentum baseline by $30\%$ --- but that it was
-under-observed at the contact interface, and that the cheapest repair is a
-sensor rather than a method. The policy that results is also, awkwardly, one our
-own rig cannot run: it has no camera. The binding constraint has moved from the
-model to the hardware, which is a better place for it to be.
+emphasis more than anything else in it. Adding a probe-mounted camera to the
+same policy, on the same data, with one variable changed, moves it from
+$0.974\times$ to $0.623\times$ \texttt{copy\_last} on the arm-phantom split
+(\S\ref{sec:e8}). Rescored later on the distribution training actually uses,
+the same change is worth $-17.6$~mm and improves $439$ of $444$ held-out
+episodes (\S\ref{sec:fullphantom}) --- the arm subset, it turns out,
+\emph{understated} it by half. The conclusion we draw is not that
+ultrasound-only perception failed --- it beat a privileged momentum baseline by
+$30\%$ --- but that it was under-observed at the contact interface, and that the
+cheapest repair is a sensor rather than a method. The policy that results is
+also, awkwardly, one our own rig cannot run: it has no camera. The binding
+constraint has moved from the model to the hardware, which is a better place for
+it to be.
 
 Underneath all of it is a fact about the data that no method choice can repair.
 Every demonstration we hold is a single straight traverse of a phantom at
@@ -2484,6 +2609,98 @@ explain. The measurements in this report are, we think, honest about what the
 image contributes; they are also a reminder that a dataset can be too easy to
 reveal whether a policy is working, and that the remedy is collected rather than
 computed.
+
+\section{The report in one page}
+\label{sec:closing}
+
+Everything above was written as it was learned, and the order in which we
+learned it is not the order in which it is most useful. This section states the
+findings in the order we would give them to someone starting the same work.
+
+A general robot-foundation model can be taught something real about an
+ultrasound scan: with proprioception provably disabled, the policy beats a
+momentum baseline that has privileged pose history, and beats it hardest exactly
+where momentum is blind. That much is settled, and it is not the interesting
+part.
+
+The interesting part is what happened when we tried to make it better, and it
+divides cleanly.
+
+\paragraph{Everything we changed about the model was small; the one thing we
+changed about the observation was not.} Expressed against the only scale that
+makes effects comparable --- the $0.524$~mm spread between two runs of a single
+configuration --- the whole record reads:
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+what we changed & effect & $\times$ noise floor \\
+\midrule
+\textbf{a second viewpoint} & $\mathbf{17.635}$~\textbf{mm} & $\mathbf{33.7\times}$ \\
+adapting the vision tower at all & $0.708$~mm & $1.4\times$ \\
+adapting twice as much of it & $0.149$~mm & $0.3\times$ \\
+adapting three times as much & $0.234$~mm & $0.4\times$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Three training runs and roughly twenty-five GPU-hours went into the
+lower three rows. The top row cost no training at all --- it is the same recipe
+with one more camera in the observation. For a partially observed control
+problem this is the expected ordering, and we state it plainly because we did
+not act as though we expected it: the diagnosis that predicted this result was
+written down twelve days before the experiment that confirmed it, and every
+GPU-hour in between went to the other remedy.
+
+\paragraph{The measurement was the bottleneck, not the model.} Six evaluation
+failures are documented here, and their common property is more instructive
+than any of them individually: not one announced itself. Each produced a
+plausible number, each entered a written record as a finding, and each was
+caught only when a second, independent path to the same quantity disagreed.
+An \texttt{oracle} row reading $0.000$ that never entered the decode; an
+executor floor of $22$~mm reported as zero; a safety envelope silently clamping
+$81\%$ of chunks; a $\pm 48\%$ interval adjudicating $2\%$ differences; a
+held-out score published under a checkpoint that did not produce it; and a
+perturbation experiment run on an input that never reached the network. The
+protocol that would have caught all six is one line: \textbf{push ground truth
+through the identical path the prediction takes, and require it to score zero.}
+
+\paragraph{What we would tell the next team, in order.}
+
+\begin{enumerate}
+\item \textbf{Measure your noise floor before your first comparison.} Train one
+configuration twice. It costs one run and it tells you which of your results
+are allowed to exist. We did this last; had we done it first, two of the three
+experiments in Chapter~\ref{ch:v1} would not have been run.
+
+\item \textbf{The unit of analysis for a training-configuration claim is the
+run, not the episode.} Pairing over hundreds of episodes yields impressive
+$p$-values about two particular sets of weights and says nothing about the
+configuration that produced them. Adding episodes buys power on the wrong
+question.
+
+\item \textbf{Report by phase, not in aggregate.} Our headline is carried by
+the $31\%$ of chunks where the probe is approaching tissue. On the $60\%$ where
+it is sweeping steadily, the best policy we trained beats momentum by $16\%$;
+on the $2\%$ where it should hold still, every policy we trained is worse than
+doing nothing. An aggregate hides both.
+
+\item \textbf{Before adding capacity, ask what the policy cannot see.} This is
+the whole report in one sentence. A single B-mode frame does not determine
+probe velocity, and no amount of adaptation recovers information the
+observation does not contain.
+\end{enumerate}
+
+\paragraph{What we did not do, and what it bounds.} Every number here is
+open-loop or replay against recorded actions; replay scores executor mechanics
+and cannot score recovery, and no logged data can supply the observation a
+diverged trajectory would have produced. Nothing ran on the target robot: the
+arms that perform best require a probe-mounted camera the UR7e does not yet
+carry, so the best policy this report produced cannot execute a single forward
+pass on its own target hardware. And the remedy our own diagnosis ranks first
+--- image history, two to four frames, which would make probe motion visible in
+the ultrasound stream itself --- remains untested. It is the obvious next
+experiment and we did not run it.
 
 \vspace{1em}
 \noindent\textbf{Reproducibility.} Every figure and table in this document is

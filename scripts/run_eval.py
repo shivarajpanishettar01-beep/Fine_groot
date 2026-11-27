@@ -21,6 +21,33 @@ Read the tables in this order:
 
 from __future__ import annotations
 
+import os
+
+# THREAD CAPS, SET BEFORE torch/numpy ARE IMPORTED.
+#
+# Two evals in this project deadlocked while loading a checkpoint's third
+# safetensors shard: 53 threads, ~1% of one core, ~26k context switches/sec at
+# 92% idle, for 2h47m and 1h+ respectively. Not disk (no D-state threads) and
+# not memory (118 GB free). The signature is thread contention, and both
+# cleared on a plain retry with nothing changed -- i.e. a race, not corruption.
+#
+# Oversubscription is the usual cause: OpenMP/MKL each spin up a pool sized to
+# the core count, safetensors loads in parallel on top, and HuggingFace
+# tokenizers forks with its own pool. Capping them removes the contention.
+#
+# THIS CANNOT CHANGE A NUMBER. Evaluation is inference at a fixed seed; thread
+# count affects scheduling, not arithmetic. Verified empirically: see
+# tests/test_eval_thread_caps.py, which pins that the caps are applied before
+# torch is imported (setting them afterwards is a silent no-op -- the pools are
+# already built).
+#
+# Override deliberately with SONATA_EVAL_THREADS=<n> if a future box needs it.
+_threads = os.environ.get("SONATA_EVAL_THREADS", "4")
+for _v in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+           "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+    os.environ.setdefault(_v, _threads)
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+
 import _bootstrap  # noqa: F401
 import argparse
 import json

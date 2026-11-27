@@ -72,6 +72,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--v1", type=Path, default=REPO / "results/V1-visual-last4")
     ap.add_argument("--v2", type=Path, default=REPO / "results/V2-visual-last8")
+    ap.add_argument("--v3", type=Path, default=REPO / "results/V3-visual-last12")
+    ap.add_argument("--seed43", type=Path,
+                    default=REPO / "results/V1-visual-last4-seed43")
     args = ap.parse_args()
     if not (args.v2 / "checkpoints_val.json").exists():
         print(f"no V2 archive at {args.v2}", file=sys.stderr)
@@ -81,17 +84,37 @@ def main() -> int:
     e8_test = eval_row(REPO / "runs/eval/TEST-e8-wrist-us-ckpt20000", "test")
     v1_val, v1_test = archive(args.v1)
     v2_val, v2_test = archive(args.v2)
+    v3_val = v3_test = None
+    if (args.v3 / "checkpoints_val.json").exists():
+        v3_val, v3_test = archive(args.v3)
 
-    depths = [0, 4, 8]
+    depths = [0, 4, 8] + ([12] if v3_val else [])
     val = [e8_val["trans_mae_mm"], v1_val["trans_mae_mm"], v2_val["trans_mae_mm"]]
     test = [e8_test["trans_mae_mm"], v1_test["trans_mae_mm"], v2_test["trans_mae_mm"]]
+    if v3_val:
+        val.append(v3_val["trans_mae_mm"])
+        test.append(v3_test["trans_mae_mm"])
+
+    # The noise floor, drawn as a band around the frozen control. Without it a
+    # reader reads the wiggles as structure; every point past depth 4 sits
+    # inside it. Measured: two runs of one config differ by 0.524 mm (mean
+    # |gap| over six matched steps), results/V1-visual-last4-seed43.
+    FLOOR_MM = 0.524
 
     # ---------------------------------------------------------------- fig 1
     fig, ax = plt.subplots(figsize=(5.4, 3.3))
     ax.plot(depths, val, "o-", color=VAL_C, lw=1.8, ms=7, label="validation (44 ep)")
     ax.plot(depths, test, "s-", color=TEST_C, lw=1.8, ms=7, label="test (84 ep)")
     ax.axhline(test[0], color=CTRL_C, ls=":", lw=1.2, zorder=0)
-    ax.annotate("frozen-vision control, test", (8.15, test[0]), color=CTRL_C,
+    xmax = max(depths)
+    ax.fill_between([-0.8, xmax + 0.8],
+                    min(test) - FLOOR_MM / 2, min(test) + FLOOR_MM / 2,
+                    color="#999999", alpha=0.18, lw=0, zorder=0)
+    ax.annotate(f"seed-to-seed spread ({FLOOR_MM:.2f} mm)",
+                (xmax + 0.7, min(test)), color="#666666", fontsize=7,
+                va="center", ha="right", xytext=(0, 16),
+                textcoords="offset points")
+    ax.annotate("frozen-vision control, test", (xmax + 0.15, test[0]), color=CTRL_C,
                 fontsize=7.5, va="center", ha="right", xytext=(0, -9),
                 textcoords="offset points")
     for d, v, t in zip(depths, val, test):
@@ -102,19 +125,26 @@ def main() -> int:
     ax.set_xticks(depths)
     # En-dash, not "--": matplotlib is not TeX and renders the two hyphens
     # literally, which then sits next to real en-dashes in the caption.
-    ax.set_xticklabels(["0\n(frozen)", "4\n(blocks 20\u201323)", "8\n(blocks 16\u201323)"])
+    labels = ["0\n(frozen)", "4\n(blocks 20\u201323)", "8\n(blocks 16\u201323)"]
+    if v3_val:
+        labels.append("12\n(blocks 12\u201323)")
+    ax.set_xticklabels(labels)
     ax.set_xlabel("visual blocks adapted (of 24)")
     ax.set_ylabel("translation MAE (mm)")
-    ax.set_title("Adaptation depth: validation improves, held-out does not",
+    ax.set_title("Adaptation depth: every step past 4 is inside the noise",
                  fontsize=9.5)
     ax.legend(frameon=False, fontsize=8, loc="lower left")
-    ax.set_xlim(-0.8, 8.8)
+    ax.set_xlim(-0.8, max(depths) + 0.8)
     save(fig, "depth_series")
 
     # ---------------------------------------------------------------- fig 2
     rot = [e8_test["rot_mae_deg"], v1_test["rot_mae_deg"], v2_test["rot_mae_deg"]]
+    if v3_test:
+        rot.append(v3_test["rot_mae_deg"])
     mag = [e8_test["magnitude_ratio"], v1_test["magnitude_ratio"],
            v2_test["magnitude_ratio"]]
+    if v3_test:
+        mag.append(v3_test["magnitude_ratio"])
 
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(6.6, 2.9))
     a1.plot(depths, rot, "s-", color=TEST_C, lw=1.8, ms=7)

@@ -12,15 +12,13 @@ PY := /home/user/anaconda3/envs/sonata-groot/bin/python
 ENVBIN := /home/user/anaconda3/envs/sonata-groot/bin
 LATEX := $(firstword $(wildcard $(ENVBIN)/tectonic) $(shell command -v tectonic latexmk pdflatex 2>/dev/null | head -1))
 
-all: main.pdf supplementary.pdf
-
 # Everything a build actually depends on. The rule used to list only %.tex and
 # preamble.tex, so editing an \input chapter or regenerating a table left the
 # PDF untouched and `make` reported success -- the V2 chapter was written,
 # `make` said nothing to do, and the 61-page PDF on disk was the previous one.
 DEPS := $(wildcard *.tex) $(wildcard tables/*.tex) $(wildcard figures/*.pdf)
 
-all: main.pdf supplementary.pdf
+all: main.pdf supplementary.pdf brief.pdf
 
 %.pdf: %.tex preamble.tex $(DEPS)
 ifeq ($(LATEX),)

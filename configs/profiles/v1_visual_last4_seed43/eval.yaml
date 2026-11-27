@@ -35,3 +35,21 @@ max_samples: null
 
 # Where results land. One JSON per split plus the text report.
 output_dir: runs/eval
+
+# ---------------------------------------------------------------------------
+# THIS RUN MUST NEVER READ THE TEST SPLIT.
+# ---------------------------------------------------------------------------
+# It is a noise-floor control, not an arm: V1 again with `seed: 43` and nothing
+# else changed. A seed replicate has no claim on a held-out split, and this one
+# has been read at least eight times already.
+#
+# This was previously enforced by remembering to pass `SKIP_TEST=1` to
+# `after_training_visual.sh`. On 2026-09-24 the chain was restarted by hand
+# after a loader deadlock, the variable was forgotten, and the test read began.
+# It was killed before any `test.json` was written, so no number was produced --
+# but the safeguard was one human memory deep, which is not a safeguard.
+#
+# `after_training_visual.sh` now reads this field from the profile. The
+# environment variable still works and still overrides nothing: either source
+# saying "do not read test" is sufficient.
+read_test: false

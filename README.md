@@ -3,6 +3,15 @@
 Offline evaluation and fine-tuning of NVIDIA's GR00T-H on robotic-ultrasound
 data, across three embodiments.
 
+> **New here? Read [`STORY.md`](STORY.md) first** — one page on what this
+> project did, what it found, and why, with every number sourced to a file.
+> Then [`HANDOFF.md`](HANDOFF.md) for the current state, and
+> [`docs/README.md`](docs/README.md) for the map.
+>
+> The one-line version: **what worked was giving the policy another
+> observation (a second camera, 33.7× the noise floor), not giving it more
+> capacity to interpret the one it had (0.3–1.4×).**
+
 How closely does the model reproduce what the operator did, given only what the
 probe saw? No closed loop, no simulator. Predicted action chunks are compared
 against recorded actions, against three baselines, on the same frames, through

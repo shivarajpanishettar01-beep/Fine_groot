@@ -33,6 +33,7 @@ ARMS = [
     ("E8", "+ wrist camera, frozen",     "runs/eval/FULLTEST-e8-ckpt20000/e8_fulltest-all/test/episodes.csv", "e8_fulltest"),
     ("V1", "+ depth 4 (blocks 20--23)",  "runs/eval/FULLTEST-v1-ckpt18000/v1_fulltest-all/test/episodes.csv", "v1_fulltest"),
     ("V2", "+ depth 8 (blocks 16--23)",  "runs/eval/FULLTEST-v2-ckpt18000/v2_fulltest-all/test/episodes.csv", "v2_fulltest"),
+    ("V3", "+ depth 12 (blocks 12--23)", "runs/eval/FULLTEST-v3-ckpt18000/v3_fulltest-all/test/episodes.csv", "v3_fulltest"),
 ]
 
 
@@ -81,7 +82,8 @@ def main() -> int:
 
     pairs = [("E8", "E7", "the wrist camera"),
              ("V1", "E8", "depth 0 $\\to$ 4"),
-             ("V2", "V1", "depth 4 $\\to$ 8")]
+             ("V2", "V1", "depth 4 $\\to$ 8"),
+             ("V3", "V2", "depth 8 $\\to$ 12")]
     plines = []
     for a, b, what in pairs:
         x = np.array([data[a][e] for e in shared])

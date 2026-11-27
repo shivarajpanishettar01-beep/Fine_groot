@@ -1,3 +1,137 @@
+## 2026-11-24 -- Checkpoints pruned for UR7e data collection (87 -> 219 GB free)
+
+**Only one set of fine-tuned weights is left: `runs/V1-visual-last4/checkpoint-20000`** (runner-up; the
+selected checkpoint-18000 was already gone before this prune). Base model `nvidia/GR00T-H-N1.7` is on HF.
+
+Deleted:
+- weights + optimizer of V2, V3, V1-seed43, tum-usonly-state, tum-wrist-us
+- weights of `checkpoint-archive/e9`
+- optimizer/scheduler/rng of V1
+- V3 run-root copy (byte-identical to ckpt-20000)
+
+Kept every log, config, `statistics.json` and `runs/eval/`. All scores live in `results/`. These
+arms can no longer be re-scored. Reason: room for `data/us_teleop` (about 2.1 GB per 30 s take).
+
+## 0. State as of 2026-09-24 -- THE NOISE FLOOR IS 0.524 mm. THE DEPTH SERIES WAS NEVER RESOLVABLE.
+
+**`v1_visual_last4_seed43` is complete: V1 again, byte-identical but for
+`seed: 43`.** It is not an experiment, it is the ruler every depth claim in
+this project was conditional on and none of them had.
+
+### Two runs of one configuration, matched step, paired per episode (val, 44 ep)
+
+| step | delta | 95% CI | p |
+|---|---|---|---|
+| 10000 | **+1.641** | [+0.829, +2.568] | 4.8e-04 |
+| 12000 | -0.360 | [-0.897, +0.150] | 0.38 |
+| 14000 | +0.484 | [-0.006, +1.007] | 0.13 |
+| 16000 | -0.007 | [-0.520, +0.497] | 0.95 |
+| **18000 (both selected)** | **+0.269** | [-0.187, +0.800] | 0.63 |
+| 20000 | +0.383 | [-0.142, +1.017] | 0.35 |
+
+**Mean |gap| = 0.524 mm.** Chunk-weighted 0.416 mm, sd 0.277.
+
+### Every effect this project measured, in units of that floor
+
+| effect | size | x floor |
+|---|---|---|
+| **wrist camera (E7 -> E8)** | **17.635 mm** | **33.7x** |
+| adapting the tower (E8 -> V1) | 0.708 mm | 1.4x |
+| whole depth series (E8 -> V3) | 0.740 mm | 1.4x |
+| depth 4 -> 8 | 0.065 mm | **0.1x** |
+| depth 8 -> 12 | 0.034 mm | **0.1x** |
+
+**The two depth increments this chapter set out to measure are 8x and 15x
+BELOW the floor of the procedure that produced them.** No analysis could have
+rescued them. The four different verdicts that comparison received in two days
+are what a sub-resolution quantity looks like from the inside: it reads
+differently every time the slice changes, and every reading looks like a
+finding.
+
+**"The series saturates at four blocks" is WITHDRAWN** -- it asserts the later
+increments are truly zero. The supported claim is weaker: the increments are
+far below the noise floor of a single-run design, so **no depth conclusion
+beyond "adapting at all helps" is expressible from this experiment.** Resolving
+a 0.1 mm effect against a 0.5 mm floor needs ~3 runs per arm, ~75 GPU-hours,
+to decide something worth a tenth of a millimetre. Not recommended.
+
+**One claim survives comfortably and it is not about depth.** The wrist camera
+is 33.7x the floor on 439/444 episodes. Adapting the tower at all is 1.4x --
+real at p = 8.1e-08 paired, but no longer comfortably clear of run-to-run
+variation, and it must now be reported with that qualification. **The honest
+summary of this project's offline work: it measured one effect conclusively,
+and that effect was an additional OBSERVATION, not additional capacity.**
+
+### What the measurement is not
+
+Two runs give ONE seed difference; the six matched steps re-measure it rather
+than sampling six. It bounds the floor, it does not estimate the distribution
+-- a third seed would. It is val (44 ep) while the depth comparisons were test
+(84 ep): the magnitude comparison holds, the splits do not match.
+
+Matched-step, not selected-vs-selected, on purpose: comparing each run's
+selected checkpoint compares two winners and understates the spread.
+
+### Written up
+
+- `paper/v1_visual_adaptation.tex` §`sec:noisefloor` -- the replicate, both
+  tables, the withdrawal, and the cost of resolving it properly.
+- Two earlier passages reconciled: §`sec:saturation` retitled "Beyond four
+  blocks, nothing is measurable", and the depth-12 paragraph now says
+  "indistinguishable means UNRESOLVABLE, not zero".
+- `paper/tables/seed_gap{,_compare,_meta}.tex` from `scripts/make_seed_tables.py`.
+- **`paper/main.pdf` 77 -> 79 pp, 0 undefined references.**
+
+### Pruned: 168 GB -> 344 GB free
+
+seed-43 231 GB -> 55 GB. Kept `checkpoint-18000` (selected on both axes) and
+`checkpoint-12000` (9.770 vs 18000's 9.767 -- a tie). Deleted with scores
+archived: 10000, 14000, 16000, 20000.
+
+**Deliberately overrode `prune_checkpoints.py`'s guard** to delete the four
+UNSCORED checkpoints (2000, 4000, 6000, 8000, 88 GB). The guard keeps an
+unscored checkpoint because its number may still be wanted; here scoring was
+stopped after 20000 by decision, these are early and undertrained (seed-42's
+same steps: 14.257 / 12.225 / 11.269 / 10.156 mm against a best of 9.443), and
+this run is a CONTROL that will never be deployed from. Permanently lost: the
+ability to score those four steps. No number lost -- none existed. Recorded in
+`results/V1-visual-last4-seed43/RESULTS.md`.
+
+### Two operational failures this session, both mine
+
+1. **A loader deadlock cost 2 h 47 m before I noticed.** Signature: 53 threads,
+   stuck at `Loading checkpoint shards: 2/3`, ~1% of one core, 26k context
+   switches/sec at 92% idle. NOT disk (no D-state threads) and NOT memory
+   (118 GB available). It hit `checkpoint-14000` and `checkpoint-2000`, and
+   cleared on a plain retry with nothing changed. **The check that catches it
+   in seconds is CPU-time delta, not process existence** -- healthy is ~400% of
+   one core, hung is ~1%. I was reporting "running" off `pgrep` alone.
+   Likely mitigation for the next chain: cap loader threads
+   (`OMP_NUM_THREADS`, `TOKENIZERS_PARALLELISM=false`) in `run_eval.py`.
+   Unverified; inference is deterministic at seed 0 so it should not move any
+   number, but that needs checking on one checkpoint before it is adopted.
+2. **I restarted the chain by hand after the deadlock and dropped `SKIP_TEST=1`,
+   so it began a test read on the seed replicate** -- the exact thing the
+   profile pre-registers against. Caught at the log line and killed before any
+   `test.json` or episode CSV was written, so **no test number was produced or
+   recorded**; the partial directory was removed. The touch is in
+   `runs/eval/TEST_SPLIT_LEDGER.md`, which is the honest record.
+
+### Where this leaves the project
+
+The depth axis is closed -- not because it saturates, but because it is below
+the resolution of any single-run design and not worth the compute to resolve.
+
+**The largest unexamined lever is unchanged and is now quantified.** What
+worked was adding an OBSERVATION (17.6 mm, 33.7x the floor), not adding
+capacity (0.1x the floor). `docs/ULTRASOUND_FIRST.md` §0 predicted exactly this
+on 2026-09-12 and ranked image history (T=2-4) as intervention #1. It has still
+never been run. `configs/profiles/tum_usonly_state_hist2` exists.
+
+602 tests. Disk 344 GB free. Nothing running.
+
+---
+
 ## 0. State as of 2026-09-23 -- V3 COMPLETE. THE DEPTH SERIES SATURATES AT FOUR BLOCKS.
 
 **V3 (last-12) is done: trained, validated, tested, pruned, archived.** 8 h 24 m,

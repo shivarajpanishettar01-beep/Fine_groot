@@ -316,8 +316,21 @@ $PY scripts/v1_collect_results.py --run "$RUN" --pattern "$TAG-checkpoint-*-val"
 # would turn test back into a selection set, which is what spends it.
 TESTDIR="runs/eval/$TAG-checkpoint-$best-TEST"
 echo
-if [ -n "${SKIP_TEST:-}" ]; then
-  echo "### 3d. SKIPPED -- SKIP_TEST set. A seed replicate has no claim"
+# The profile may forbid the test read itself, so the guarantee does not depend
+# on whoever launches the chain remembering an environment variable. It did
+# once, and the variable was forgotten on a hand-restart.
+PROFILE_READ_TEST=$($PY - <<PYRT 2>/dev/null
+import yaml
+try:
+    cfg = yaml.safe_load(open("$PROFILE/eval.yaml")) or {}
+except Exception:
+    cfg = {}
+print("" if cfg.get("read_test", True) else "no")
+PYRT
+)
+if [ -n "${SKIP_TEST:-}" ] || [ "$PROFILE_READ_TEST" = "no" ]; then
+  echo "### 3d. SKIPPED -- the profile sets read_test: false, or SKIP_TEST"
+  echo "         is set. A seed replicate has no claim"
   echo "         on the test split, and it has been read 8+ times already."
 else
 echo "### 3d. test split, once, on checkpoint-$best"

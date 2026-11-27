@@ -1,0 +1,24 @@
+# us_teleop vein_1 + vein_2 (2026-11-23..25), arm B: A + wrist D415.
+# Built by scripts/convert_us_teleop.py; lives on the Extreme SSD (data/lerobot is a symlink).
+# Split BY SESSION: train = vein_1/1123 + vein_2/1124 (success+recovery),
+# test = vein_1/1124 + vein_2/1125 (success+recovery); failures in split `failure`.
+# No val split: the step budget is fixed a priori and the final checkpoint is scored.
+root: ../data/lerobot
+subset: us_teleop_v12
+streams:
+  - wrist_camera
+  - ultrasound
+phantom_values: []
+min_centre_freq_mhz: 0.0
+pose_source_column: observation.state
+pose_unit_scale: 1.0
+horizon: 16
+chunk_end_policy: drop
+eval_stride: 5
+splits:
+  train: train
+  test: test
+held_out_instructions:
+  enabled: false          # both vein commands appear in train and test
+  key: text
+verify_frame_counts: false

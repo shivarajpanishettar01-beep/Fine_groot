@@ -1,0 +1,28 @@
+{
+  "runs/eval/v1_visual_last4_seed43-checkpoint-18000-val": {
+    "episodes": 44,
+    "mean_unweighted_mm": 13.883230717353852,
+    "mean_chunk_weighted_mm": 9.766671118765181,
+    "median_mm": 12.973805941426761,
+    "iqr_mm": [
+      8.135368505092549,
+      17.44825753473439
+    ],
+    "worst_episode": 1779,
+    "worst_mm": 33.35106916164965,
+    "best_episode": 1793,
+    "best_mm": 4.025744447442582,
+    "win_rate_zero_delta": 0.9545454545454546,
+    "losses_zero_delta": 2,
+    "win_rate_copy_last": 0.9545454545454546,
+    "corr_ratio_vs_displacement": -0.2920372489074257,
+    "low_motion_median_displacement_mm": 18.170128925592117,
+    "high_motion_median_displacement_mm": 38.735182015605126,
+    "low_motion_losses": "2/22",
+    "high_motion_losses": "0/22",
+    "low_motion_median_ratio": 0.4585195519092453,
+    "high_motion_median_ratio": 0.40224153345909386,
+    "lost_median_displacement_mm": 14.617882531025831,
+    "won_median_displacement_mm": 29.601978999759254
+  }
+}

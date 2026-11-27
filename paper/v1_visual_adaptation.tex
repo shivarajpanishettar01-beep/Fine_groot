@@ -13,7 +13,44 @@ an ultrasound policy.
 
 This chapter tests that assumption at its smallest defensible increment: allow
 the \emph{final four} of the backbone's twenty-four visual transformer blocks
-to adapt, and change nothing else.
+to adapt, and change nothing else. It then widens the increment twice, to eight
+blocks and to twelve, and finally --- because by then the answers had stopped
+being stable --- trains one configuration a second time to find out how large a
+difference has to be before it means anything here.
+
+\paragraph{Why this experiment, and what it was really asking.} By the point
+this chapter begins, the report has already diagnosed the policy's central
+failure as one of \emph{observability}: a single B-mode frame does not
+determine probe velocity, so the policy cannot tell a stationary probe from a
+moving one and emits the training set's average motion
+(Chapter~\ref{ch:uslimits}). A partially observed problem admits two distinct
+remedies, and it is worth being explicit that this chapter pursues only one of
+them.
+
+The first is to give the policy \textbf{more capacity to interpret what it
+already sees} --- on the reasoning that a vision tower trained on natural images
+and surgical video may simply be encoding B-mode badly, and that letting it
+adapt would recover information that is present in the frame but not currently
+legible. That is the hypothesis this chapter tests, and it is a reasonable one:
+it is cheap, it is one field in a configuration file, and NVIDIA's own
+post-training guidance recommends adapting the visual backbone for a new
+embodiment.
+
+The second is to give the policy \textbf{more to see}. That remedy is pursued
+in \S\ref{sec:fullphantom}, where a second viewpoint is added, and the
+comparison between the two is the most consequential result in this report.
+We flag it here so the reader can hold both in view: this chapter spends some
+twenty-five GPU-hours on capacity, and a later section spends none on
+observation and moves the number roughly a hundred times further.
+
+\paragraph{What the chapter turned into.} It was designed as a three-point
+sweep with a clean hypothesis. It became, in addition, an account of how a
+measurement apparatus fails: the depth-8-versus-depth-4 comparison was reported
+as a win, then a null, then a null again, then a win, over two days, on the same
+two sets of weights, with only the slice changing. Section~\ref{sec:noisefloor}
+resolves that --- the quantity was below the resolution of the procedure
+measuring it --- and the resolution is, we think, more useful than the sweep the
+chapter set out to run.
 
 \section{What the backbone exposes, and what it does not}
 
@@ -226,7 +263,7 @@ top two are $0.013$~mm apart, comfortably inside the project's run-to-run noise
 floor of roughly $0.5\%$, so the selection between them is arbitrary and both
 are retained.
 
-\section{The benefit saturates at four blocks}
+\section{The first null: depth 8 does not beat depth 4}
 \label{sec:saturation}
 
 Validation is not the claim. On the held-out split the ordering does not
@@ -249,22 +286,24 @@ depth 4 vs depth 0 (frozen) & $62$ / $22$ & $+0.459$~mm & $8.1\times10^{-8}$ \\
 \caption[Adaptation depth]{Translation MAE against adaptation depth. The two
 splits cross: depth~8 is the best arm on validation and is not the best arm on
 test, where it is indistinguishable from depth~4 ($p = 0.665$ paired). Every
-adapted arm clears the frozen control on test at $p < 10^{-6}$. The figure
-predates V3; the complete series, including depth~12, is
-Table~\ref{tab:depthseriesv3}, and depth~12 changes none of this ---
-$+0.034$~mm against depth~8, interval spanning zero.}
+adapted arm clears the frozen control on test at $p < 10^{-6}$. The shaded band
+is the seed-to-seed spread of a single configuration ($0.524$~mm,
+\S\ref{sec:noisefloor}): every point past depth~4 sits inside it, which is the
+real content of the crossing.}
 \label{fig:depthseries}
 \end{figure}
 
 Adapting the visual backbone helps, and the evidence for it is now strong from
 two independent arms at $p \approx 10^{-8}$ and $10^{-9}$. \textbf{Doubling the
-adapted stack from four blocks to eight buys nothing measurable, on either
+adapted stack from four blocks to eight is not measurable here, on either
 split.} Depth 8 against depth 4 is a null on test ($p = 0.665$) and a null on
-validation ($p = 0.513$). Depth~8
-records $9.322$~mm on test against depth~4's $9.253$ --- a gap of $0.069$~mm,
-$0.7\%$, at the edge of the noise floor and in the \emph{wrong} direction from
+validation ($p = 0.513$). Depth~8 records $9.352$~mm on test against depth~4's
+$9.253$ --- a gap of $0.098$~mm, $1.1\%$, in the \emph{wrong} direction from
 what validation predicted --- and the paired test over the same episodes is a
-clean null, better on $40$ and worse on $44$.
+clean null, better on $40$ and worse on $44$. That gap is $0.19\times$ the
+seed-to-seed spread of a single configuration (\S\ref{sec:noisefloor}), which
+is the reason it is not measurable and the reason ``buys nothing'' would be the
+wrong way to say so.
 
 It is tempting to explain this with a generalisation gap. Depth~8 moves from
 $8.852$~mm on validation to $9.352$ on test ($+5.6\%$); depth~4 moves the other
@@ -584,42 +623,12 @@ One consequence is worth stating plainly for anyone continuing this work: the
 temporal ensembling the executor performs already averages across overlapping
 chunks, which is itself a partial remedy for the near-field deficit. Splicing
 \texttt{copy\_last} into the first eight steps of each chunk improves the
-open-loop figure by $7.7\%$ ($9.322 \rightarrow 8.601$\,mm, replicated on three
-arms and both splits, with a \texttt{zero\_delta} placebo that makes it
-$1.340$\,mm worse) and improves the \emph{executed} figure by under $1.2\%$.
+open-loop figure by $7.7\%$ ($9.322 \rightarrow 8.601$\,mm --- measured on
+depth~8's \texttt{checkpoint-20{,}000}, which is why the baseline differs from
+the $9.352$ reported for its selected \texttt{checkpoint-18{,}000} above ---
+replicated on three arms and both splits, with a \texttt{zero\_delta} placebo
+that makes it $1.340$\,mm worse) and improves the \emph{executed} figure by under $1.2\%$.
 The open-loop gain is largely a gain against a metric, not against the robot.
-
-\section{What this chapter cannot settle}
-\label{sec:v1cannot}
-
-The first limit of the original pass is now closed, and the rest are not.
-
-\textbf{Closed.} At four blocks it was not possible to distinguish ``visual
-representation is not the binding constraint'' from ``four blocks is too small
-a lever to show that it is'': $50.4$\,M parameters against an action expert of
-$1.42$\,B that was already training is about $3.4\%$ of what moves. Doubling to
-$100.8$\,M answers it. The lever was large enough, the effect against the
-frozen control is real at $p \approx 10^{-9}$, and the second doubling adds
-nothing on held-out data (Section~\ref{sec:saturation}). The remaining
-uncertainty is not about lever size.
-
-\textbf{Partly answered, and worse than feared.} The concern was that an
-open-loop chunk metric on smooth demonstrations is a weak instrument: a
-constant-velocity baseline that reads no image already beats
-\texttt{copy\_last} on this task. Section~\ref{sec:executor} measures it
-rather than worrying about it, and the finding is sharper than the worry. Under
-the controller the three arms span $0.011$\,mm where the chunk metric spans
-$0.446$, and the chunk metric discriminates between checkpoints roughly twelve
-times more strongly than the executor does. Selection has been moved onto the
-executed error. What remains open is that replay is still not closed loop, so
-neither metric has been validated against a robot.
-
-\textbf{Still open.} Nothing here is a claim about the robot. The adaptation changes
-\texttt{requires\_grad} on existing parameters and leaves the action
-representation, the output shape, the units and the inference interface
-untouched --- verified against the standalone policy-contract path --- but a
-checkpoint that trains successfully offline has not been shown to be safe on a
-UR7e, and this chapter does not show it.
 
 \section{Rescored on the training distribution, and what it reorders}
 \label{sec:fullphantom}
@@ -742,6 +751,18 @@ predicts that image history --- two to four frames, making motion visible in
 the image itself --- is the intervention this failure requires. It has not been
 run.
 
+\paragraph{The depth increments flip sign between slices, and the noise floor
+says why.} Rescored here, depth $8 \to 12$ is $-0.234$~mm with an interval
+excluding zero ($283/161$ episodes). On the arm-only split the same comparison
+was $+0.034$~mm and not significant --- opposite in sign \emph{and} in verdict.
+Neither is wrong: both are correctly computed on the population they describe.
+What reconciles them is \S\ref{sec:noisefloor}. Against a $0.524$~mm floor,
+depth $4 \to 8$ is $0.28\times$ and depth $8 \to 12$ is $0.45\times$ --- both
+below the spread between two runs of one configuration. A sub-resolution
+quantity does not have a stable sign, and re-slicing it will keep producing
+verdicts that look like findings. The wrist camera, at $33.7\times$ the floor,
+is the only effect in this table that a change of slice cannot touch.
+
 \paragraph{The depth increments are a mixture, not a uniform gain.} V2 wins
 \texttt{approach} and \texttt{contact onset} by about $0.24$\,mm and
 \emph{loses} \texttt{sweeping} to V1 ($5.037$ against $4.972$). The aggregate
@@ -794,15 +815,18 @@ Increment & $\Delta$ (mm) & 95\% CI & Better\,/\,worse & $p$ \\
 \end{tabular}
 \end{table}
 
-\paragraph{The series saturates at four blocks.} Unfreezing the tower at all is
-a real effect: $-0.708$\,mm, $62$ of $84$ episodes, interval
-$[-0.946, -0.489]$, $p = 8.1\times10^{-8}$. Every subsequent doubling is
-nothing. Depth $4 \to 8$ moves $-0.065$\,mm with an interval spanning zero;
+\paragraph{Beyond four blocks, nothing is detectable here.} Unfreezing the tower at
+all is a real effect: $-0.708$\,mm, $62$ of $84$ episodes, interval
+$[-0.946, -0.489]$, $p = 8.1\times10^{-8}$. No subsequent doubling is
+detectable. Depth $4 \to 8$ moves $-0.065$\,mm with an interval spanning zero;
 depth $8 \to 12$ moves $+0.034$\,mm, also spanning zero, and in the wrong
 direction. Depths $4$, $8$ and $12$ are mutually indistinguishable on held-out
 data, and the whole series is worth what its first step was worth
 ($-0.740$\,mm against the frozen control, essentially all of it delivered by
-the first four blocks).
+the first four blocks). \S\ref{sec:noisefloor} explains why no design of this
+shape could have said otherwise: both increments are below the spread between
+two runs of one configuration, so ``indistinguishable'' here means
+\emph{unresolvable}, not \emph{zero}.
 
 \paragraph{The three predictions, scored as written.} They were registered in
 the profile header before the run, because a verdict on this comparison had
@@ -835,3 +859,120 @@ not that depth caused it. The episodes are pseudo-replicates for a claim about
 a training configuration, and the honest comparator is the spread between two
 runs of the same configuration, which a seed replicate measures and this series
 does not.
+
+\section{The noise floor, and what it does to this chapter}
+\label{sec:noisefloor}
+
+Every comparison above is between arms trained once each. That design can show
+two checkpoints differ; it cannot show a training configuration caused the
+difference, because the episodes are pseudo-replicates for that question and
+the run is the unit of analysis. The comparator it needs is the spread between
+two runs of the \emph{same} configuration, and until now this report did not
+have one --- it inherited a ``$\sim$0.5\% run-to-run'' figure measured on a
+different arm and never checked it here.
+
+\texttt{v1\_visual\_last4\_seed43} is that measurement: V1 again, byte-identical
+but for \texttt{seed: 43}. It is not an experiment. It is the ruler.
+
+\begin{table}[t]\centering
+\caption[Seed replicate]{The same configuration, twice.
+\inputtable{seed_gap_meta}}
+\label{tab:seedgap}
+\begin{tabular}{lrrr}
+\toprule
+Step & $\Delta$ (mm) & 95\% CI & $p$ \\
+\midrule
+\inputtable{seed_gap} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering
+\caption[Effects against the floor]{Every effect this report measures, in units
+of the noise floor. One of them is unambiguous.}
+\label{tab:vsfloor}
+\begin{tabular}{lrr}
+\toprule
+Effect & Size (mm) & $\times$ noise floor \\
+\midrule
+\inputtable{seed_gap_compare} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The depth increments were never resolvable.} Two identical
+configurations differ by $0.524$~mm on average, and by $0.269$~mm at the
+checkpoint both runs selected. The increments this chapter set out to measure
+are $0.065$~mm and $0.034$~mm --- \textbf{eight and fifteen times below the
+floor of the procedure that produced them}. No analysis could have rescued
+them, and the four different verdicts this comparison received
+(\S\ref{sec:fullphantom}) are what that looks like from the inside: a quantity
+below an instrument's resolution will read differently every time the slice
+changes, and each reading will look like a finding.
+
+We therefore withdraw the phrasing this chapter used before the replicate
+existed --- that the series ``saturates at four blocks'', which asserts the
+later increments are truly zero. What the data supports is weaker and more
+useful: \textbf{the
+increments are far below the noise floor of a single-run design, so no depth
+conclusion beyond ``adapting at all helps'' is expressible from this
+experiment.} Resolving a $0.1$~mm effect against a $0.5$~mm floor would need on
+the order of three runs per arm --- roughly $75$ GPU-hours --- to decide
+something worth a tenth of a millimetre. We do not recommend it.
+
+\paragraph{One claim survives comfortably, and it is not about depth.} The
+wrist camera is $33.7\times$ the floor, on $439$ of $444$ episodes. Adapting
+the tower at all is $1.4\times$ --- real on a paired test at
+$p = 8.1\times10^{-8}$, but no longer comfortably clear of run-to-run
+variation, and we now report it with that qualification rather than without.
+The honest summary of this report's offline work is that it measured one effect
+conclusively, and that effect was an additional \emph{observation}, not
+additional capacity.
+
+\paragraph{What this measurement is not.} Two runs give one seed difference.
+The six matched steps re-measure that single difference rather than sampling
+six of them, so this bounds the floor and does not estimate its distribution;
+a third seed would be needed for that. It is also validation, $44$ episodes,
+while the depth comparisons were test with $84$. The magnitude comparison
+holds; the splits are not the same.
+
+\section{What this chapter still cannot settle}
+\label{sec:v1cannot}
+
+Written after the depth-12 arm and the seed replicate, so it supersedes the
+limits listed when only four blocks had been trained.
+
+\textbf{Closed: lever size.} At four blocks it was not possible to distinguish
+``visual representation is not the binding constraint'' from ``four blocks is
+too small a lever to show that it is'': $50.4$\,M parameters against an action
+expert of $1.42$\,B that was already training is about $3.4\%$ of what moves.
+Tripling to $151.2$\,M answers it. The lever was large enough; the remaining
+uncertainty is not about lever size.
+
+\textbf{Reopened, then closed differently: whether the later increments are
+zero.} An earlier draft of this section said the second doubling ``adds nothing
+on held-out data''. With the seed replicate in hand that claim is too strong and
+is withdrawn: the increments are not demonstrably zero, they are
+\emph{unresolvable} --- $0.28\times$ and $0.45\times$ the spread between two
+runs of one configuration (\S\ref{sec:noisefloor}). The distinction matters,
+because ``zero'' invites the conclusion that the representation is saturated,
+while ``unresolvable'' says only that this experiment could not see it and that
+seeing it would cost roughly three runs per arm.
+
+\textbf{Partly answered, and worse than feared.} The concern was that an
+open-loop chunk metric on smooth demonstrations is a weak instrument: a
+constant-velocity baseline that reads no image already beats
+\texttt{copy\_last} on this task. Section~\ref{sec:executor} measures it
+rather than worrying about it, and the finding is sharper than the worry. Under
+the controller the three arms span $0.011$\,mm where the chunk metric spans
+$0.446$, and the chunk metric discriminates between checkpoints roughly twelve
+times more strongly than the executor does. Selection has been moved onto the
+executed error. What remains open is that replay is still not closed loop, so
+neither metric has been validated against a robot.
+
+\textbf{Still open.} Nothing here is a claim about the robot. The adaptation changes
+\texttt{requires\_grad} on existing parameters and leaves the action
+representation, the output shape, the units and the inference interface
+untouched --- verified against the standalone policy-contract path --- but a
+checkpoint that trains successfully offline has not been shown to be safe on a
+UR7e, and this chapter does not show it.

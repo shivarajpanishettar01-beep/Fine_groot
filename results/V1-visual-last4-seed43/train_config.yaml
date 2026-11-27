@@ -1,0 +1,63 @@
+data:
+  datasets:
+  - dataset_paths:
+    - /home/user/workspace/shiv/fine_Gr00t/sonata-groot/../data/openh/Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all
+    mix_ratio: 1.0
+    embodiment_tag: tum_sonata_franka
+    include_splits:
+    - train
+  shard_size: 1024
+  episode_sampling_rate: 0.1
+  num_shards_per_epoch: 100000
+  video_backend: torchcodec
+  seed: 43
+  allow_padding: false
+model:
+  tune_llm: false
+  tune_visual: true
+  tune_projector: true
+  tune_diffusion_model: true
+  image_target_size:
+  - 236
+  - 414
+  image_crop_size:
+  - 224
+  - 392
+  random_rotation_angle: 5
+  color_jitter_params:
+    brightness: 0.12
+    contrast: 0.15
+    saturation: 0.15
+    hue: 0.02
+  state_dropout_prob: 0.0
+  state_dropout_prob_per_embodiment:
+    tum_sonata_franka: 0.0
+  model_name: nvidia/Cosmos-Reason2-2B
+  use_relative_action: true
+  load_bf16: false
+  reproject_vision: false
+  backbone_trainable_params_fp32: true
+training:
+  optim: adamw_torch
+  start_from_checkpoint: nvidia/GR00T-H-N1.7
+  output_dir: runs/V1-visual-last4-seed43
+  experiment_name: null
+  global_batch_size: 4
+  gradient_accumulation_steps: 8
+  learning_rate: 3.0e-05
+  weight_decay: 1.0e-05
+  warmup_ratio: 0.05
+  max_steps: 20000
+  lr_scheduler_type: cosine
+  max_grad_norm: 1.0
+  save_steps: 2000
+  save_total_limit: 10
+  num_gpus: 1
+  dataloader_num_workers: 2
+  gradient_checkpointing: true
+  deepspeed_stage: 2
+  bf16: true
+  tf32: true
+  use_wandb: false
+  wandb_project: sonata-groot
+  logging_steps: 10
