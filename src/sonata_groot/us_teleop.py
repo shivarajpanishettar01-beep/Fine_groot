@@ -279,7 +279,10 @@ def write_meta(out_root: Path, records: list[dict[str, Any]], tasks: list[str],
         idx = [r["episode_index"] for r in records if r["split"] == name]
         if idx:
             assert idx == list(range(idx[0], idx[-1] + 1)), f"split {name} not contiguous"
-            splits[name] = f"{idx[0]}:{idx[-1] + 1}"
+            # INCLUSIVE end: GR00T-H's own split parser reads "a:b" inclusively, so an
+            # exclusive end put the first test episode into train (found 2026-11-28).
+            # This is the format verify_dataset.py --fix-splits writes.
+            splits[name] = f"{idx[0]}:{idx[-1]}"
     shapes = records[0]["image_shapes"]
     for r in records:
         assert r["image_shapes"] == shapes, f"episode {r['episode_index']} image shapes differ"

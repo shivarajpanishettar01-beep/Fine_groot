@@ -6,7 +6,8 @@
         --train vein_1/session_20261123 --train vein_2/session_20261124 \
         --out "/media/user/Extreme SSD/lerobot/us_teleop_v12" --workers 12
 
-Split is by session (--train names the training sessions; the rest are test).
+Split is by session (--train names the training sessions; the rest are test; no --train
+means a test-only dataset, e.g. a held-out vein).
 Failure episodes go to a separate `failure` split; discards are dropped.
 See sonata_groot/us_teleop.py for the clock, image and schema decisions.
 """
@@ -33,7 +34,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--session", action="append", required=True, type=Path)
-    ap.add_argument("--train", action="append", required=True, metavar="VEIN/SESSION")
+    ap.add_argument("--train", action="append", default=[], metavar="VEIN/SESSION",
+                    help="training sessions; omit for a test-only dataset (e.g. a held-out vein)")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--fps", type=float, default=U.DEFAULT_FPS)
     ap.add_argument("--crf", type=int, default=12, help="x264 CRF (lower = higher quality)")

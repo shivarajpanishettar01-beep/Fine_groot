@@ -552,6 +552,14 @@ class GrootPredictor:
         # a clean no -- more interesting question. `pose_delta` would ask about
         # velocity, but TUM does not carry it.
         self.state_offset_key: str = "eef_pose"
+        # Image-swap ablation (scripts/eval_image_swap.py). None = off, the default.
+        # When set, `image_swap(sample) -> (episode_index, t) | None` names another
+        # frame whose images replace this sample's, for the streams whose key
+        # contains any name in `image_swap_streams` (None = every stream).
+        # State, language and the reference pose are left untouched.
+        self.image_swap = None
+        self.image_swap_streams: set[str] | None = None
+        self._swap_cache: tuple[int, Any] | None = None
 
         self.model_unit_scale = (
             float(self.cfg.pose_unit_scale) if model_unit_scale is None
@@ -591,6 +599,21 @@ class GrootPredictor:
         step = extract_step_data(
             frame, sample.t, observation_configs, self.policy.embodiment_tag
         )
+        if self.image_swap is not None:
+            src = self.image_swap(sample)
+            if src is not None:
+                ep2, t2 = int(src[0]), int(src[1])
+                if self._swap_cache is None or self._swap_cache[0] != ep2:
+                    position = self._position.get(ep2)
+                    assert position is not None, f"swap episode {ep2} not in loader"
+                    self._swap_cache = (ep2, self.loader[position])
+                step2 = extract_step_data(
+                    self._swap_cache[1], t2, observation_configs, self.policy.embodiment_tag
+                )
+                for k in step.images:
+                    if self.image_swap_streams is None or any(
+                            s in k for s in self.image_swap_streams):
+                        step.images[k] = step2.images[k]
 
         # The same unit factor that scales the OUTPUT (below) must scale the
         # translational STATE on the way in, in the other direction. The
