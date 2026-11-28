@@ -26,7 +26,7 @@ trainer_pids() { pgrep -f "gr00t/experiment/launch_train.py|scripts/run_train.py
 
 move_oldest_done() {
   mountpoint -q "$SSD" || { log "GUARD: low space but the Extreme SSD is not mounted; cannot move"; return 1; }
-  for d in $(ls -dtr runs/usv12_*/ 2>/dev/null); do
+  for d in $(ls -dtr runs/usv12_*/ runs/prelim_*/ 2>/dev/null); do
     d=${d%/}
     [ -L "$d" ] && continue                      # already moved
     [ -f "$d/QUEUE_DONE" ] || continue           # only finished + scored runs
@@ -45,10 +45,10 @@ move_oldest_done() {
 
 log "guard start: move<${MOVE_GB} pause<${PAUSE_GB} resume>=${RESUME_GB} GB, free $(free_gb) GB"
 n=0
-while pgrep -f queue_usv12.sh >/dev/null || [ "$paused" = 1 ]; do
+while pgrep -f "queue_(usv12|prelim)[.]sh" >/dev/null || [ "$paused" = 1 ]; do
   f=$(free_gb)
   # flag checkpoint saves (new checkpoint dir appearing) and record space around them
-  for c in runs/usv12_*/checkpoint-*; do
+  for c in runs/usv12_*/checkpoint-* runs/prelim_*/checkpoint-*; do
     [ -d "$c" ] || continue
     if [ -z "${seen[$c]:-}" ]; then seen[$c]=1; log "save: $c appeared (free $f GB)"; fi
   done
