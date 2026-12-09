@@ -1,0 +1,370 @@
+%% =====================================================================================================================
+\chapter{Directions for Improvement and Architectural Novelty}
+\label{ch:ideas}
+
+This chapter collects the ways in which the study could be made stronger and the model ideas that could carry an
+architectural contribution. Nothing in it has been run. Each idea is tied to a failure that the pilot measured, is
+written with its mathematics, and comes with a falsifiable prediction, an estimate of its cost on the existing hardware,
+and an honest statement of how novel it is. The novelty statements rest on a literature search carried out on
+9 December 2026; they say which closest prior work was found, not that no prior work exists.
+
+\section{From measured failures to remedies}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.8cm}X}
+\toprule
+Failure observed in the pilot & Evidence & Remedies in this chapter \\
+\midrule
+Elapsed time predicts the label & time-only \R{time_only_frac}{branch_view}{s1_to_s2}{auroc} vs LoRA \R{groot_lora}{branch_view}{s1_to_s2}{auroc} (branch, S1$\to$S2) & capture protocol (\cref{ch:next}); time-stratified AUROC (\cref{sec:strat}); confound-adversarial LoRA (\cref{sec:calora}); time-matched contrastive pre-training (\cref{sec:tcl}) \\
+Features encode the session & same session \DG{groot_frozen_bmode}{same} vs new session \DG{groot_frozen_bmode}{new} (frozen); PCA in \cref{fig:pca} & leave-one-session-out evaluation (\cref{sec:loso}); session-adversarial head (\cref{sec:calora}); invariant risk minimisation (\cref{sec:irm}) \\
+Mean pooling discards geometry & the target is defined by geometry (two separate lumens) but $\phi$ averages 64 tokens & attention pooling and the lumen-topology head (\cref{sec:topo}) \\
+The prompt cannot reach the feature & cosine 1.0 between prompts (\cref{sec:wrist-leak}) & prompted read-out from query tokens (\cref{sec:prompt}) \\
+Wrist camera leaks position & wrist tokens alone \R{groot_frozen_wrist}{branch_view}{s1_to_s2}{auroc} & black wrist slot (done); explicit position-adversary (\cref{sec:calora}) \\
+Threshold from one episode $\approx 0$ & \cref{fig:threshold} & threshold transfer across sessions (\cref{sec:thresh}) \\
+Classical pipeline segments the shadow & \cref{fig:bifurc} & learned lumen segmentation with topology read-out (\cref{sec:topo}) \\
+\bottomrule
+\end{tabularx}
+\caption{Each failure measured on the pilot data and the remedies proposed for it.}
+\end{table}
+
+%% ---------------------------------------------------------------------------------------------------------------------
+\section{Evaluation-side improvements (no new model)}
+
+These change only how results are computed. They cost minutes, apply to every row, and should be adopted before any new
+model is trained.
+
+\subsection{Leave-one-session-out evaluation}
+\label{sec:loso}
+With six sessions, the two-block split can be complemented by leave-one-session-out (LOSO): for each session $s$, train on
+the other five and test on $s$. This gives six test sessions instead of one per direction, a per-session estimate of
+variability, and many more test episodes for the permutation test. Pooled across folds, with $n_s$ positive--negative pairs
+in fold $s$,
+\begin{equation}
+  \AUROC_{\mathrm{LOSO}} = \frac{\sum_s n_s \AUROC_s}{\sum_s n_s},\qquad n_s = \lvert\set{P}_s\rvert\,\lvert\set{N}_s\rvert,
+\end{equation}
+and the spread $\{\AUROC_s\}$ shows whether a method generalises to every session or only on average. The two-block split
+remains the primary result because its blocks are fixed in advance.
+
+\subsection{Time-stratified AUROC and the incremental value of the image}
+\label{sec:strat}
+The time-only control tells us how much time alone explains; it does not tell us how much the image adds \emph{beyond}
+time. Two statistics answer that directly.
+
+\paragraph{Time-stratified AUROC.} Divide the test frames into $B$ bins of elapsed time (for example 5~s bins) and compute
+the AUROC within each bin, where time is nearly constant and cannot rank frames:
+\begin{equation}
+  \AUROC_{\mathrm{strat}} = \sum_{b=1}^{B} w_b\, \AUROC_b, \qquad w_b = \frac{\lvert\set{P}_b\rvert\lvert\set{N}_b\rvert}{\sum_{b'}\lvert\set{P}_{b'}\rvert\lvert\set{N}_{b'}\rvert}.
+\end{equation}
+Bins with only one class are skipped. A detector that relies on time scores about 0.5 here; a detector that reads anatomy
+keeps its AUROC. The time-only control scores exactly 0.5 in the limit of narrow bins, which makes this a self-calibrating
+metric.
+
+\paragraph{Incremental value.} Fit two logistic models on the training session, one on time alone and one on time and the
+detector score, and compare them on the test session:
+\begin{equation}
+  \mathrm{logit}\,\Prob(y=1) = \beta_0 + \beta_t t \quad\text{vs.}\quad \beta_0 + \beta_t t + \beta_s\,\mathrm{logit}(p),
+\end{equation}
+reporting $\Delta\AUROC = \AUROC(t, p) - \AUROC(t)$ with an episode-bootstrap interval and the paired permutation test of
+\cref{ch:eval}. A detector has shown that it carries anatomical information when $\Delta\AUROC > 0$ with $p < 0.05$.
+Stratified AUROC is a standard tool in biostatistics; making it, together with the incremental-value test, a mandatory
+reporting standard for view detection on demonstration recordings is a methodological contribution of moderate novelty.
+
+\subsection{Time-matched negatives}
+For every positive test frame at elapsed time $t$, draw a negative frame at the same $t$ ($\pm 0.5$~s) from another episode,
+and report the AUROC on these matched pairs. This is the pair-level version of stratification and is easy to explain in a
+paper figure.
+
+\subsection{Threshold transfer across sessions}
+\label{sec:thresh}
+With several training sessions, the threshold can be chosen so that it transfers: for each training session $s$, fit the
+head on the others, compute the threshold $\theta_s$ that achieves the target specificity on $s$, and use the median
+$\theta = \operatorname{median}_s \theta_s$. This replaces the in-sample threshold that failed on the pilot
+(\cref{fig:threshold}) with one that has already been tested on a held-out session.
+
+\subsection{Multiple comparisons}
+Adding new methods adds tests. With $m$ planned comparisons of LoRA against other rows, the Holm procedure orders the
+$p$-values $p_{(1)}\le\dots\le p_{(m)}$ and rejects $H_{(i)}$ while $p_{(i)} \le \alpha/(m-i+1)$. The comparison against the
+time-only control is the primary test and is reported without adjustment; all others are adjusted.
+
+%% ---------------------------------------------------------------------------------------------------------------------
+\section{Data-side improvements}
+
+\begin{itemize}
+  \item \textbf{Counterbalanced timing} (\cref{ch:next}) is the single most important change and is already specified.
+  \item \textbf{Depth-matched vessels.} A phantom configuration, or a second phantom, in which the bifurcated and a
+  non-bifurcated vessel lie at the same depth would turn vessel identity from a possibly depth-driven task into an anatomical
+  one. Prediction: if vessel identity is depth-driven, its AUROC drops towards 0.5 on depth-matched frames.
+  \item \textbf{More than one phantom and operator.} A second phantom tests whether detectors learn the bifurcation or the
+  phantom.
+  \item \textbf{Unlabelled recordings.} The 179 earlier teleoperation bags and every new session contain far more frames than
+  will ever be labelled. They can adapt the encoder without labels (\cref{sec:tcl}).
+  \item \textbf{Beamformed data.} The recorder already stores \texttt{/micrus/beamformed}. An encoder fed with the envelope
+  before log compression and display processing would be less sensitive to gain and dynamic-range settings, one of the
+  session-specific factors.
+\end{itemize}
+
+%% ---------------------------------------------------------------------------------------------------------------------
+\section{Architectural ideas}
+
+The four ideas below are ranked by the strength of their motivation in the pilot data. Each would be a new row (or ablation)
+of the benchmark and would be evaluated with exactly the same head, threshold rule and splits.
+
+\subsection{Idea A: Confound-adversarial LoRA}
+\label{sec:calora}
+
+\paragraph{Motivation.} The pilot shows two shortcuts the encoder can take: elapsed time and the session. If the encoder's
+feature could not predict either, the branch head would have to use something else, ideally the anatomy.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=6mm and 9mm, >=Stealth,
+  b/.style={draw, rounded corners=2pt, align=center, font=\small, minimum height=9mm, inner sep=3pt, fill=#1!15}, b/.default=gray]
+  \node[b=gray] (x) {B-mode\\frame};
+  \node[b=blue, right=of x] (enc) {GR00T-H\\+ LoRA};
+  \node[b=teal, right=of enc] (phi) {$\phi$};
+  \node[b=orange, right=16mm of phi] (det) {branch + phase heads\\$\mathcal{L}_{\mathrm{det}}$ (minimised)};
+  \node[b=black, below right=9mm and 4mm of phi, font=\scriptsize, fill=black!80, text=white] (g1) {GRL $\times(-\lambda_t)$};
+  \node[b=red, right=6mm of g1] (rt) {time regressor $r_t$\\$\mathcal{L}_t$ (class-conditional)};
+  \node[b=black, below=5mm of g1, font=\scriptsize, fill=black!80, text=white] (g2) {GRL $\times(-\lambda_s)$};
+  \node[b=red, right=6mm of g2] (rs) {session classifier $r_s$\\$\mathcal{L}_s$};
+  \draw[->, thick] (x) -- (enc); \draw[->, thick] (enc) -- (phi); \draw[->, thick] (phi) -- (det);
+  \draw[->, thick] (phi) |- (g1); \draw[->, thick] (g1) -- (rt);
+  \draw[->, thick] (phi) |- (g2); \draw[->, thick] (g2) -- (rs);
+\end{tikzpicture}
+\caption{Confound-adversarial LoRA. Two adversary heads try to predict elapsed time and the session from $\phi$. Gradient
+reversal layers (GRL, black) flip their gradients on the way into the encoder, so the encoder learns to make $\phi$
+uninformative about time and session while keeping it informative about the branch view.}
+\label{fig:calora}
+\end{figure}
+
+\paragraph{Architecture and objective.} Two adversary heads are added on $\phi$ during training (\cref{fig:calora}): a time
+regressor $r_t(\phi)$ that predicts the normalised elapsed time $\tilde t$, and a session classifier $r_s(\phi)$ over the
+training sessions. Following domain-adversarial training \cite{ganin2016dann}, the encoder parameters $\vartheta$ (the LoRA
+adapters) and the head parameters solve the saddle-point problem
+\begin{equation}
+  \min_{\vartheta,\, h}\ \max_{r_t,\, r_s}\ \ \mathcal{L}_{\mathrm{det}}(\vartheta, h)
+  - \lambda_t\, \mathcal{L}_{t}(\vartheta, r_t) - \lambda_s\, \mathcal{L}_{s}(\vartheta, r_s),
+\end{equation}
+with $\mathcal{L}_{\mathrm{det}}$ the detection objective of \cref{sec:objective}, $\mathcal{L}_t = \E\,(r_t(\phi) - \tilde t)^2$
+and $\mathcal{L}_s$ the session cross-entropy. A gradient reversal layer implements the maximisation in one backward pass: it
+is the identity in the forward pass and multiplies the gradient by $-\lambda$ in the backward pass, so
+\begin{equation}
+  \frac{\partial \mathcal{L}}{\partial \vartheta} = \frac{\partial \mathcal{L}_{\mathrm{det}}}{\partial \vartheta}
+  - \lambda_t \frac{\partial \mathcal{L}_t}{\partial \vartheta} - \lambda_s \frac{\partial \mathcal{L}_s}{\partial \vartheta},
+\end{equation}
+while the adversaries themselves descend their own losses. The weights $\lambda$ are ramped from 0 to their final value,
+$\lambda(u) = \lambda_{\max}\big(2/(1+e^{-10u}) - 1\big)$ with $u$ the training progress, as in the original method.
+
+\paragraph{Subtlety.} The label itself is correlated with time in the training data. If the encoder removed \emph{all}
+information about time, it would also remove some information about the label. The adversary should therefore be trained on
+negative frames only, or conditioned on the label (predict $\tilde t$ from $\phi$ separately within each class), so that it
+removes the part of the time signal that is not explained by the label. The conditional version,
+$\mathcal{L}_t = \sum_{c\in\{0,1\}} \E[(r_t^{c}(\phi) - \tilde t)^2 \mid y = c]$, is the one we would implement.
+
+\paragraph{Prediction (falsifiable).} On the pilot-style data, the time-stratified AUROC of confound-adversarial LoRA is higher
+than that of plain LoRA, and the probe test ``can a linear model predict $\tilde t$ from $\phi$'' drops towards chance. If the
+stratified AUROC does not rise, the encoder has no anatomical signal to fall back on, which is itself informative.
+
+\paragraph{Cost.} Identical to LoRA (about 11 minutes per task and direction on the workstation GPU) plus two small heads.
+
+\paragraph{Novelty.} Adversarial removal of confounders is established \cite{ganin2016dann} and has recently been benchmarked
+for shortcut mitigation in medical imaging \cite{muller2026shortcut}. We found no work that applies it to the temporal
+position within demonstration episodes, or to adapting VLA perception features. The contribution would be the problem
+framing and the evidence, not the technique.
+
+\subsection{Idea B: Prompted read-out (asking the VLA)}
+\label{sec:prompt}
+
+\paragraph{Motivation.} The pooled image feature cannot depend on language because of causal attention
+(\cref{sec:wrist-leak}). The tokens that come \emph{after} the image, however, can attend to every image token. A question
+placed after the image is therefore a learned, instruction-dependent read-out of the image, the mechanism by which the
+VLA's language pathway normally interacts with vision.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.9]
+  \foreach \i in {0,...,3} {\fill[yellow!50, draw=black!60] (\i*0.45,0) rectangle ++(0.4,0.4);}
+  \foreach \i in {0,...,7} {\fill[black!70, draw=black!60] (2+\i*0.45,0) rectangle ++(0.4,0.4);}
+  \foreach \i in {0,...,7} {\fill[teal!50, draw=black!60] (5.8+\i*0.45,0) rectangle ++(0.4,0.4);}
+  \foreach \i in {0,...,6} {\fill[orange!50, draw=black!60] (9.6+\i*0.45,0) rectangle ++(0.4,0.4);}
+  \fill[red!60, draw=black] (12.8,0) rectangle ++(0.4,0.4);
+  \node[font=\scriptsize, below] at (0.85,0) {prefix};
+  \node[font=\scriptsize, below] at (3.8,0) {wrist (black)};
+  \node[font=\scriptsize, below] at (7.6,0) {64 ultrasound tokens};
+  \node[font=\scriptsize, below, align=center] at (11.1,0) {``Are both branches of\\the vein visible?''};
+  \node[font=\scriptsize, below] at (13.0,-0.55) {last};
+  \foreach \i in {0,...,7} {\draw[-Stealth, red!70, thin] (13.0,0.45) to[out=120,in=60] (5.8+\i*0.45+0.2,0.45);}
+  \draw[-Stealth, thick] (13.0,0.45) -- (13.0,1.9) -- (14.2,1.9) node[right, font=\scriptsize, align=left] {$\phi_q = h^{(16)}_{\mathrm{last}}(x, q)$\\$\to$ shared head};
+\end{tikzpicture}
+\caption{Prompted read-out. The hidden state of the last question token, which attends to all ultrasound tokens (red arcs),
+replaces the mean of the ultrasound tokens as the feature. Unlike $\phi$, it depends on the question.}
+\label{fig:prompt}
+\end{figure}
+
+\paragraph{Architecture.} Append a fixed question $q$ after the image tokens and use the hidden state of its last token as the
+feature (\cref{fig:prompt}):
+\begin{equation}
+  \phi_q(x) = h^{(16)}_{n}(x, q), \qquad n = \text{position of the last question token}.
+\end{equation}
+Because $h^{(16)}_n$ is computed by attention over all earlier positions, it is a content-dependent weighted combination of
+the ultrasound tokens, selected by the question, rather than a uniform average. It can be used frozen, with the shared head,
+or adapted with LoRA and the detection objective exactly as before. Questions can carry the command: ``Is branch A in view?''
+versus ``Is branch B in view?'', which makes the instruction a real input for the first time.
+
+\paragraph{Predictions.} (i) The language ablation becomes meaningful: $\phi_q$ differs between questions, and a branch-A
+question should rank branch-A frames higher than a branch-B question does. (ii) If the VLA's pretraining helps, the frozen
+prompted read-out beats the frozen pooled feature on stratified AUROC.
+
+\paragraph{Cost.} The same forward pass with a few extra tokens; minutes per feature export, about 11 minutes per LoRA run.
+
+\paragraph{Novelty.} Prompting pretrained vision-language models for medical images is established \cite{qin2023medvlm}, and
+zero-shot ultrasound interpretation by general models has been reported to be weak \cite{mese2026appendicitis}, which argues
+for a fine-tuned rather than zero-shot read-out. We found no work comparing query-token read-out with pooled image tokens
+inside a VLA policy backbone for robotic perception, under a temporal-confound control. Moderate to high novelty as a
+design comparison.
+
+\subsection{Idea C: Attention pooling with a lumen-topology head}
+\label{sec:topo}
+
+\paragraph{Motivation.} The target is defined by topology: one lumen (trunk) versus two separate lumens (branches). Mean
+pooling of 64 tokens keeps \emph{what} is in the image but loses \emph{how many} separate dark regions there are and
+\emph{where}. The classical pipeline encodes exactly this prior but fails on real frames because its segmentation is poor
+(\cref{fig:bifurc}). The idea is to combine the learned features with the topological prior.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.85]
+  \foreach \i in {0,...,7} {\foreach \j in {0,...,7} {\fill[teal!25, draw=white] (\i*0.35,\j*0.35) rectangle ++(0.33,0.33);}}
+  \node[font=\scriptsize, below, align=center] at (1.4,0) {$8\times8$ ultrasound\\token grid};
+  \draw[-Stealth, thick] (3,1.4) -- (4,2.2);
+  \draw[-Stealth, thick] (3,1.4) -- (4,0.4);
+  \node[draw, rounded corners, fill=blue!10, font=\scriptsize, align=center, anchor=west] (ap) at (4,2.3) {attention pooling\\$\phi_{\mathrm{att}} = \sum_i \alpha_i h_i$};
+  \node[draw, rounded corners, fill=orange!15, font=\scriptsize, align=center, anchor=west] (seg) at (4,0.3) {lumen map\\$\hat L = \sigma(\mathrm{up}(W h))$};
+  \node[draw, rounded corners, fill=red!10, font=\scriptsize, align=center, anchor=west] (topo) at (7.6,0.3) {persistence:\\$\beta_0(\hat L)$ in ROI};
+  \node[draw, rounded corners, fill=gray!15, font=\scriptsize, align=center, anchor=west] (head) at (7.6,2.3) {shared head};
+  \draw[-Stealth] (ap) -- (head); \draw[-Stealth] (seg) -- (topo);
+  \node[font=\scriptsize, align=left, anchor=west] at (10.6,0.3) {$\mathcal{L}_{\mathrm{topo}}$: $\beta_0^\star = 2$ if both\\branches, 1 otherwise};
+\end{tikzpicture}
+\caption{Attention pooling with an auxiliary lumen-topology head. The topological loss uses only the frame label, not pixel
+masks: a positive frame must contain two lumens in the central region, a trunk frame one.}
+\label{fig:topo}
+\end{figure}
+
+\paragraph{Attention pooling.} Replace the uniform mean by a learned query $w$:
+\begin{equation}
+  \alpha_i = \frac{\exp(w^\top \mathrm{LN}(h_i)/\sqrt{d})}{\sum_j \exp(w^\top \mathrm{LN}(h_j)/\sqrt{d})},\qquad
+  \phi_{\mathrm{att}} = \sum_{i\in\set{U}} \alpha_i h_i .
+\end{equation}
+The weights $\alpha$ also give an interpretable map of where the detector looks.
+
+\paragraph{Lumen-topology head.} A light decoder maps the $8\times8$ grid of ultrasound hidden states to a lumen-probability map
+$\hat L$ at image resolution. No pixel masks exist, but the label fixes the number of separate lumens expected in the central
+region: $\beta_0^\star = 2$ for both-branches frames and $\beta_0^\star = 1$ for trunk frames (``scan along'', ``keep centred''),
+and ``follow one branch'' frames also have $\beta_0^\star = 1$. Persistent homology makes the number of connected components
+differentiable \cite{hu2019topo,clough2020topo}. Thresholding $\hat L$ at decreasing levels, each component $k$ is born at level
+$b_k$ and dies at level $d_k$ when it merges with another; its persistence is $b_k - d_k$. Sorting components by persistence,
+the loss
+\begin{equation}
+  \mathcal{L}_{\mathrm{topo}} = \sum_{k \le \beta_0^\star} \big(1 - (b_k - d_k)\big) + \sum_{k > \beta_0^\star} (b_k - d_k)
+\end{equation}
+rewards exactly $\beta_0^\star$ strong components and penalises any others, following \cite{clough2020topo}. The total loss is
+$\mathcal{L}_{\mathrm{det}} + \lambda_{\mathrm{topo}}\mathcal{L}_{\mathrm{topo}}$, and at test time the feature is
+$\phi_{\mathrm{att}}$, optionally concatenated with the persistence of the two strongest components.
+
+\paragraph{Prediction.} The topology head transfers across sessions better than pooled features because the number of lumens
+does not depend on gain, phantom placement or time; the stratified AUROC of this row exceeds that of plain LoRA. A failure would
+show as $\hat L$ maps that track the acoustic shadow, as the classical pipeline did, which the attention map makes visible.
+
+\paragraph{Cost.} Persistent homology on a $64\times64$ map per frame adds a few milliseconds; training cost close to LoRA.
+
+\paragraph{Novelty.} Topological losses for segmentation are established \cite{hu2019topo,clough2020topo}. Supervising them from
+a frame-level label (the number of lumens implied by the view label), without any pixel masks, on top of a VLA backbone, to
+detect an anatomical view, is a combination we did not find. High novelty, with the highest implementation risk of the four.
+
+\subsection{Idea D: Time-matched contrastive adaptation on unlabelled recordings}
+\label{sec:tcl}
+
+\paragraph{Motivation.} Most recordings will never be labelled, and the encoder's pretraining never saw B-mode phantoms. A
+self-supervised adaptation step could make the features ultrasound-specific; choosing its negatives carefully can also push
+them away from encoding time.
+
+\paragraph{Objective.} For an anchor frame $x$ at elapsed time $t$ in episode $e$, the positive $x^+$ is an augmented view of
+the same frame (\cref{sec:augment}); the negatives $\{x^-_j\}$ are frames from \emph{other} episodes and sessions taken at the
+\emph{same} elapsed time $t \pm 0.5$~s. With projections $z = g(\phi(x))/\lVert g(\phi(x))\rVert$ and temperature $\tau$, the
+InfoNCE loss is
+\begin{equation}
+  \mathcal{L}_{\mathrm{NCE}} = -\log \frac{\exp(z^\top z^+/\tau)}{\exp(z^\top z^+/\tau) + \sum_j \exp(z^\top z^-_j/\tau)} .
+\end{equation}
+Because every negative shares the anchor's elapsed time, time cannot help the model tell positives from negatives; the
+features must differ in image content, and frames from different sessions at the same time must be distinguishable by what
+they show rather than by when they were taken.
+
+\paragraph{Prediction.} After adaptation (and before any labels are used), a linear probe of $\tilde t$ from the features is
+weaker, and the frozen-feature row of the benchmark gains stratified AUROC.
+
+\paragraph{Novelty.} Time-contrastive learning from video is established \cite{sermanet2018tcn}; there, temporal neighbours are
+the negatives. Using negatives \emph{matched in elapsed time across episodes} as a debiasing device is, to our knowledge, not
+standard. Moderate novelty.
+
+\subsection{Further options}
+\label{sec:irm}
+
+\begin{itemize}
+  \item \textbf{Invariant risk minimisation across sessions.} With sessions as environments $e$, IRM \cite{arjovsky2019irm} adds a
+  penalty that makes the same classifier optimal in every environment:
+  $\sum_e R^e(w\cdot\Phi) + \lambda \lVert \nabla_{w \mid w=1} R^e(w\cdot\Phi)\rVert^2$. It needs several training sessions, so it
+  becomes possible with blocks of three, but it is known to be fragile in practice \cite{zhang2023irm}; we would treat it as an
+  ablation of Idea A.
+  \item \textbf{Change-based temporal head.} A causal recurrent head over feature differences $\Delta\phi_k = \phi_k - \phi_{k-m}$,
+  without any absolute-time input, detects the transition from one to two lumens. It is invariant to elapsed time by
+  construction, though it can still learn typical durations.
+  \item \textbf{Ultrasound-native input.} Feed the envelope from the beamformed stream, or normalise each image row by its mean to
+  remove time-gain differences, so that gain settings stop being a session cue.
+  \item \textbf{Ultrasound-specific pretraining.} Image--text encoders pretrained on large ultrasound corpora now exist
+  \cite{jin2026usclip}; such an encoder would be another row of the policy-encoder comparison.
+  \item \textbf{Hybrid classical--learned baseline.} A small segmentation network trained to separate lumen from shadow, followed
+  by the BIFURC-like topology read-out, tuned on the training block only, as a stronger and interpretable external comparison.
+\end{itemize}
+
+%% ---------------------------------------------------------------------------------------------------------------------
+\section{Ranking and recommended order}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm}cccX}
+\toprule
+Idea & Expected impact & Cost & Novelty & Main risk \\
+\midrule
+Stratified AUROC, incremental value, LOSO & high & minutes & moderate & none; it only changes reporting \\
+Threshold transfer across sessions & medium & minutes & low & needs $\ge 2$ training sessions \\
+A. Confound-adversarial LoRA & high & $\sim$1 h per seed set & moderate & removes label-correlated signal if not conditioned \\
+B. Prompted read-out & medium--high & $\sim$1 h & moderate--high & question wording becomes a hyper-parameter \\
+C. Attention pooling + topology head & high if it works & $\sim$1 day to build & high & persistence on noisy maps; implementation effort \\
+D. Time-matched contrastive adaptation & medium & hours & moderate & needs many unlabelled sessions \\
+IRM across sessions & low--medium & $\sim$1 h & low & known instability \\
+\bottomrule
+\end{tabularx}
+\caption{Ideas ranked for the main study. Costs refer to the workstation GPU used for the pilot.}
+\end{table}
+
+The recommended order is:
+\begin{enumerate}
+  \item Adopt the evaluation-side changes for every row (stratified AUROC, incremental value, LOSO, threshold transfer, Holm
+  correction). They cost nothing and make every later claim stronger.
+  \item Run the main study with plain LoRA first, exactly as planned, so that the paper's primary comparison is not changed after
+  seeing data.
+  \item Add Idea B (prompted read-out) and Idea A (confound-adversarial LoRA) as pre-registered secondary rows. Both reuse the
+  existing training code almost unchanged.
+  \item Build Idea C as the architectural contribution if B and A show that the encoder carries anatomical signal; it is the idea
+  most likely to produce a detector that transfers, and the most novel.
+\end{enumerate}
+
+\section{Pre-registration}
+
+To keep the new rows honest, the following should be written down before the main-study data are evaluated: the primary
+comparison (plain LoRA versus the time-only control, two-block split, raw AUROC and stratified AUROC); the secondary rows (A, B,
+optionally C and D) and their hyper-parameters; the Holm-adjusted family of secondary comparisons; and the predictions stated
+above, including what would count as a negative result. Results that contradict the predictions are reported in the same tables.

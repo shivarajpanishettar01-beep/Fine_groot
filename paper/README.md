@@ -15,7 +15,7 @@ Project), or compile locally: `tectonic main.tex`.
 
 ## companion/ — long-form technical companion (no page limit)
 
-`companion/companion.pdf` (38 pages): every component from first principles, with isometric TikZ diagrams (rig,
+`companion/companion.pdf` (47 pages): every component from first principles, improvement and architectural-novelty ideas (chapter 6), with isometric TikZ diagrams (rig,
 detection pipeline, GR00T-H, LoRA), the derivations (attention masking, LoRA parameter count, focal loss, flow matching,
 ACT, DDPM, spatial softmax, Otsu, threshold selection, AUROC/AP/ECE, bootstrap, permutation test, quality gates),
 every pilot result and the list of remaining work. It uses the same generated macros as the paper.
