@@ -28,6 +28,22 @@ Schema is the rig's, unchanged, so the same loader/contract/eval apply:
     action                        7   absolute pose at t+1 (== state[t+1])
     observation.state_delta       6   per-step [dxyz, axis-angle]
     observation.meta.force_torque 6   fx, fy, fz, tx, ty, tz    base
+    observation.meta.teleop_twist 6   commanded vx, vy, vz (m/s), wx, wy, wz (rad/s), in the
+                                      twist's own header frame (recorded per episode); held
+                                      from the last command at or before each grid time
+
+The commanded twist is NOT the action (the action stays the measured next pose); it is
+exported so the command, its pauses and its speed can be analysed and used later.
+
+Per episode, `episodes.jsonl` also gets (2026-12-07, CAPTURE_PROTOCOL.md):
+
+    marks   operator key events from /episode/marks (std_msgs/String, timed by bag receive
+            time) and /episode/events (EpisodeEvent, header stamp): key, name, t_s from the
+            first grid row, the nearest grid frame. Keys A/B/R/F are named view_onset /
+            view_complete / recovery_start / failure_onset.
+    labels  the row of the session's label sheet `labels_<session_id>.csv`, when one exists.
+            Its `command` (A / B / both) sets the episode's language to one fixed sentence,
+            and its `outcome` replaces the recorder's.
 """
 
 from __future__ import annotations
@@ -57,10 +73,39 @@ STREAM_TOPICS: dict[str, str] = {           # stream name -> topic
 DEFAULT_FPS = 15.0
 TRAIN_OUTCOMES = ("success", "recovery")
 
+TWIST_TOPIC = "/teleop/twist"
+TWIST_COLUMN = "observation.meta.teleop_twist"
+TWIST_NAMES = ["vx", "vy", "vz", "wx", "wy", "wz"]
+MARKS_TOPIC = "/episode/marks"        # std_msgs/String (the capture PC's teleop GUI)
+EVENTS_TOPIC = "/episode/events"      # usrig_interfaces/EpisodeEvent (the usrig_episode stack)
+MARK_NAMES = {"A": "view_onset", "B": "view_complete",
+              "R": "recovery_start", "F": "failure_onset"}
+
+# CAPTURE_PROTOCOL.md section 2.4: the only three instructions, copied exactly.
+COMMAND_SENTENCES = {
+    "A": "At the bifurcation of vein 2, take branch A.",
+    "B": "At the bifurcation of vein 2, take branch B.",
+    "both": "At the bifurcation of vein 2, show both branches.",
+}
+# Label-sheet outcome -> the converter's outcome vocabulary.
+LABEL_OUTCOMES = {"success": "success", "recovery_success": "recovery",
+                  "failure": "failure", "discard": "discard"}
+
 
 def vein_task(vein: str) -> str:
-    """`vein_1` -> 'Scan vein 1 with the ultrasound probe.' One fixed command per vein."""
-    n = vein.split("_", 1)[1]
+    """`vein_1` -> 'Scan vein 1 with the ultrasound probe.' One fixed command per vein.
+
+    Only the Nov 2026 `vein_<N>` folders get a sentence from their name. Any other folder
+    (e.g. `bifurcated_vein`, the Dec 2026 campaign) must carry a label sheet whose `command`
+    sets the language; without one this refuses rather than invent a sentence
+    ('Scan vein vein ...' before 2026-12-08).
+    """
+    head, _, n = vein.partition("_")
+    if head != "vein" or not n.isdigit():
+        raise ValueError(
+            f"folder {vein!r} is not vein_<N>, so it has no default instruction: put a "
+            f"labels_<session>.csv with a command (A / B / both) per episode in the session "
+            f"folder (CAPTURE_PROTOCOL.md section 5)")
     return f"Scan vein {n} with the ultrasound probe."
 
 
@@ -82,6 +127,41 @@ def make_grid(starts: Sequence[float], ends: Sequence[float], fps: float) -> np.
     return lo + np.arange(int(np.floor((hi - lo) * fps)) + 1) / fps
 
 
+def hold_previous(src_t: np.ndarray, values: np.ndarray, grid: np.ndarray) -> np.ndarray:
+    """The last value at or before each grid time; zeros before the first sample.
+
+    A teleop command is a step signal (it holds until the next message), so it is
+    sampled, not interpolated: interpolation would invent ramps the operator never sent.
+    """
+    values = np.asarray(values, dtype=np.float64)
+    j = np.searchsorted(np.asarray(src_t), grid, side="right") - 1
+    out = np.zeros((len(grid), values.shape[1]))
+    ok = j >= 0
+    out[ok] = values[j[ok]]
+    return out
+
+
+def parse_mark(text: str) -> tuple[str, str | None]:
+    """(key, name) from a /episode/marks message.
+
+    No mark was ever recorded before 2026-12-07, so the format is not fixed yet. Accepted:
+    a bare key ("A"), or JSON with the key under "key", "mark", "cmd" or "kind"
+    ({"key": "B"}). The name is MARK_NAMES[key] when the key is one of A/B/R/F, else None,
+    and the raw text is kept by the caller either way.
+    """
+    s = text.strip()
+    key = s
+    if s.startswith("{"):
+        try:
+            obj = json.loads(s)
+        except json.JSONDecodeError:
+            obj = {}
+        key = next((str(obj[k]) for k in ("key", "mark", "cmd", "kind") if k in obj), s)
+    key = key.strip()
+    name = MARK_NAMES.get(key.upper()) if len(key) == 1 else None
+    return (key.upper() if name else key), name
+
+
 @dataclass
 class Episode:
     """One source episode and where it lands in the dataset."""
@@ -93,6 +173,11 @@ class Episode:
     episode: int
     outcome: str
     split: str
+    task: str = ""                                   # language; vein_task(vein) when empty
+    labels: dict[str, str] | None = None             # the label-sheet row, if any
+
+    def language(self) -> str:
+        return self.task or vein_task(self.vein)
 
 
 def read_episode(bag_dir: Path, streams: Sequence[str]) -> dict[str, Any]:
@@ -102,17 +187,49 @@ def read_episode(bag_dir: Path, streams: Sequence[str]) -> dict[str, Any]:
 
     ts = get_typestore(Stores.ROS2_HUMBLE)
     topic_stream = {STREAM_TOPICS[s]: s for s in streams}
-    want = {POSE_TOPIC, WRENCH_TOPIC, *topic_stream}
+    want = {POSE_TOPIC, WRENCH_TOPIC, TWIST_TOPIC, *topic_stream}
+    optional = {MARKS_TOPIC, EVENTS_TOPIC}            # absent in some stacks; may be empty
     pt, pose, wt, wrench = [], [], [], []
+    tt, twist, frames = [], [], set()
+    marks: list[dict[str, Any]] = []
     it: dict[str, list[float]] = {s: [] for s in streams}
     im: dict[str, list[np.ndarray]] = {s: [] for s in streams}
     with AnyReader([bag_dir], default_typestore=ts) as r:
-        cons = [c for c in r.connections if c.topic in want]
+        cons = [c for c in r.connections if c.topic in want | optional]
         missing = want - {c.topic for c in cons}
         assert not missing, f"{bag_dir}: missing topics {sorted(missing)}"
-        for c, _, raw in r.messages(connections=cons):
-            m = r.deserialize(raw, c.msgtype)
-            if c.topic == POSE_TOPIC:
+        events_ok = True
+        for c, log_ns, raw in r.messages(connections=cons):
+            if c.topic == EVENTS_TOPIC:
+                # A custom message type: rosbags can only decode it if the bag carries
+                # its definition. Never let an undecodable event stream sink the episode.
+                if not events_ok:
+                    continue
+                try:
+                    m = r.deserialize(raw, c.msgtype)
+                except Exception as e:  # noqa: BLE001
+                    logger.warning("%s: cannot decode %s (%s); its events are skipped",
+                                   bag_dir, EVENTS_TOPIC, e)
+                    events_ok = False
+                    continue
+            else:
+                m = r.deserialize(raw, c.msgtype)
+            if c.topic == TWIST_TOPIC:
+                lin, ang = m.twist.linear, m.twist.angular
+                tt.append(stamp_s(m.header)); frames.add(m.header.frame_id)
+                twist.append([lin.x, lin.y, lin.z, ang.x, ang.y, ang.z])
+            elif c.topic == MARKS_TOPIC:
+                # std_msgs/String has no header: time it by bag receive time, which
+                # tracks the header clock to ~0.2 ms on the capture PC (check.txt).
+                key, name = parse_mark(m.data)
+                marks.append({"topic": c.topic, "t": log_ns * 1e-9, "key": key, "name": name,
+                              "raw": m.data})
+            elif c.topic == EVENTS_TOPIC:
+                if m.kind not in ("key", "view_reached", "phase", "outcome", "perturbation"):
+                    continue
+                marks.append({"topic": c.topic, "t": stamp_s(m.header), "key": m.kind,
+                              "name": None, "raw": m.value})
+            elif c.topic == POSE_TOPIC:
                 p, q = m.pose.position, m.pose.orientation
                 pt.append(stamp_s(m.header)); pose.append([p.x, p.y, p.z, q.x, q.y, q.z, q.w])
             elif c.topic == WRENCH_TOPIC:
@@ -135,7 +252,11 @@ def read_episode(bag_dir: Path, streams: Sequence[str]) -> dict[str, Any]:
 
     pt, pose = _sorted(pt, np.asarray(pose))
     wt, wrench = _sorted(wt, np.asarray(wrench))
-    out = {"pose_t": pt, "pose": pose, "wrench_t": wt, "wrench": wrench, "img_t": {}, "img": {}}
+    assert len(tt) > 0, f"{bag_dir}: {TWIST_TOPIC} has no messages"
+    tt, twist = _sorted(tt, np.asarray(twist))
+    out = {"pose_t": pt, "pose": pose, "wrench_t": wt, "wrench": wrench, "img_t": {}, "img": {},
+           "twist_t": tt, "twist": twist, "twist_frame_id": sorted(frames),
+           "marks": sorted(marks, key=lambda d: d["t"])}
     for s in streams:
         assert len(it[s]) > 1, f"{bag_dir}: {s} has <2 frames"
         t, frames = _sorted(it[s], im[s])
@@ -163,8 +284,18 @@ def resample_episode(data: dict[str, Any], fps: float) -> dict[str, Any]:
         i = nearest_index(data["img_t"][s], grid)
         idx[s] = i
         off[s] = np.abs(data["img_t"][s][i] - grid)
-    return {"grid": grid, "state": state, "force_torque": ft, "img_index": idx, "img_offset": off,
-            "t0": t0}
+    out = {"grid": grid, "state": state, "force_torque": ft, "img_index": idx, "img_offset": off,
+           "t0": t0}
+    if "twist_t" in data:
+        out["teleop_twist"] = hold_previous(np.asarray(data["twist_t"]) - t0, data["twist"], grid)
+    out["marks"] = []
+    for mk in data.get("marks", []):
+        t_rel = float(mk["t"] - t0 - grid[0])          # seconds from the first grid row
+        frame = int(np.clip(np.rint(t_rel * fps), 0, len(grid) - 1))
+        out["marks"].append({"key": mk["key"], "name": mk["name"], "t_s": round(t_rel, 4),
+                             "frame": frame, "inside": bool(0.0 <= t_rel <= grid[-1] - grid[0]),
+                             "topic": mk["topic"], "raw": mk["raw"]})
+    return out
 
 
 def encode_video(frames: Sequence[np.ndarray], order: np.ndarray, path: Path,
@@ -203,6 +334,9 @@ def write_episode(ep: Episode, ep_index: int, task_index: int, out_root: Path,
     action = np.roll(state, -1, axis=0)
     action[-1] = state[-1]
     delta = DS.pose_delta(state)
+    extra_cols = {}
+    if "teleop_twist" in r:
+        extra_cols[TWIST_COLUMN] = pa.array([x.tolist() for x in r["teleop_twist"]])
     table = pa.table({
         "episode_index": pa.array([ep_index] * n, pa.int32()),
         "frame_index": pa.array(list(range(n)), pa.int32()),
@@ -212,6 +346,7 @@ def write_episode(ep: Episode, ep_index: int, task_index: int, out_root: Path,
         "action": pa.array([x.tolist() for x in action]),
         DS.STATE_DELTA_COLUMN: pa.array([x.tolist() for x in delta]),
         FORCE_COLUMN: pa.array([x.tolist() for x in r["force_torque"]]),
+        **extra_cols,
     })
     out_pq = out_root / "data" / f"chunk-{ep_index // 1000:03d}" / f"episode_{ep_index:06d}.parquet"
     out_pq.parent.mkdir(parents=True, exist_ok=True)
@@ -224,8 +359,18 @@ def write_episode(ep: Episode, ep_index: int, task_index: int, out_root: Path,
         sync[s] = {"median_ms": round(float(np.median(o)), 2), "max_ms": round(float(o.max()), 2),
                    "native_frames": int(len(data["img_t"][s])),
                    "unique_frames_used": int(len(np.unique(r["img_index"][s])))}
+    twist_rec = {}
+    if "teleop_twist" in r:
+        speed = np.linalg.norm(r["teleop_twist"][:, :3], axis=1) * 1e3
+        twist_rec = {"has_teleop_twist": True,
+                     "teleop_twist_frame_id": data.get("twist_frame_id", []),
+                     "teleop_zero_frac": round(float(np.mean(speed < 0.1)), 4),
+                     "teleop_max_speed_mm_s": round(float(speed.max()), 2)}
     return {
-        "episode_index": ep_index, "tasks": [vein_task(ep.vein)], "task_index": task_index,
+        **twist_rec,
+        "marks": r["marks"],
+        "labels": ep.labels,
+        "episode_index": ep_index, "tasks": [ep.language()], "task_index": task_index,
         "length": n, "split": ep.split, "vein": ep.vein, "session": ep.session,
         "source_episode": ep.episode, "outcome": ep.outcome,
         "source_bag": f"{ep.vein}/{ep.session}/episode_{ep.episode:03d}",
@@ -234,6 +379,42 @@ def write_episode(ep: Episode, ep_index: int, task_index: int, out_root: Path,
         "image_sync": sync,
         "force_max_n": round(float(np.linalg.norm(r["force_torque"][:, :3], axis=1).max()), 2),
     }
+
+
+def load_labels(session_dir: Path) -> dict[int, dict[str, str]] | None:
+    """The session's label sheet (CAPTURE_PROTOCOL.md section 5) keyed by episode, or None.
+
+    Looks for exactly one `labels_*.csv` in the session directory. Every row must name an
+    episode, a known outcome, and (when given) a known command; anything else is an error,
+    because a silently wrong label trains the wrong behaviour.
+    """
+    files = sorted(Path(session_dir).glob("labels_*.csv"))
+    if not files:
+        return None
+    assert len(files) == 1, f"{session_dir}: more than one label sheet: {[f.name for f in files]}"
+    with open(files[0], newline="") as fh:
+        header = [h.strip() for h in (fh.readline().split(","))]
+    if "type" in header and "command" not in header:
+        # A detection-protocol sheet (CAPTURE_PROTOCOL.md v2, 2026-12-08): no branch command, outcomes ok/discard.
+        # It is read by ../bifurcation-detection, not by this converter.
+        logger.info("%s: detection label sheet (protocol v2); not used for the policy dataset", files[0].name)
+        return None
+    out: dict[int, dict[str, str]] = {}
+    with open(files[0], newline="") as fh:
+        for i, row in enumerate(csv.DictReader(fh), start=2):
+            row = {k.strip(): (v or "").strip() for k, v in row.items() if k}
+            where = f"{files[0].name} line {i}"
+            assert row.get("episode", "").isdigit(), f"{where}: episode {row.get('episode')!r}"
+            ep = int(row["episode"])
+            assert ep not in out, f"{where}: episode {ep} labelled twice"
+            assert row.get("outcome") in LABEL_OUTCOMES, (
+                f"{where}: outcome {row.get('outcome')!r} not in {sorted(LABEL_OUTCOMES)}")
+            cmd = row.get("command", "")
+            assert cmd == "" or cmd in COMMAND_SENTENCES, (
+                f"{where}: command {cmd!r} not in {sorted(COMMAND_SENTENCES)}")
+            assert row["outcome"] == "discard" or cmd, f"{where}: a kept episode needs a command"
+            out[ep] = row
+    return out
 
 
 def plan_episodes(sessions: Sequence[Path], train_sessions: set[tuple[str, str]],
@@ -250,8 +431,23 @@ def plan_episodes(sessions: Sequence[Path], train_sessions: set[tuple[str, str]]
     for sdir in sessions:
         vein, session = sdir.parent.name, sdir.name
         rows = list(csv.DictReader(open(sdir / "episodes.csv")))
+        labels = load_labels(sdir)
+        if labels is not None:
+            have = {int(r["episode"]) for r in rows}
+            assert set(labels) == have, (
+                f"{sdir}: the label sheet and episodes.csv disagree on episodes: only in "
+                f"labels {sorted(set(labels) - have)}, only in episodes.csv {sorted(have - set(labels))}")
         for row in rows:
             outcome = (row.get("outcome") or "").strip()
+            lab = labels.get(int(row["episode"])) if labels is not None else None
+            if lab is not None:
+                outcome = LABEL_OUTCOMES[lab["outcome"]]
+                split_planned = (lab.get("split") or "").strip()
+                in_train = (vein, session) in train_sessions
+                assert split_planned in ("", "train" if in_train else "test"), (
+                    f"{sdir} episode {row['episode']}: label sheet says split "
+                    f"{split_planned!r} but this session is {'train' if in_train else 'test'} "
+                    f"in this conversion (--train)")
             if outcome == "discard":
                 continue
             assert outcome in ("success", "recovery", "failure"), (
@@ -263,9 +459,10 @@ def plan_episodes(sessions: Sequence[Path], train_sessions: set[tuple[str, str]]
             key = f"{vein}/{session}/episode_{k:03d}"
             split = ("failure" if outcome == "failure"
                      else "train" if (vein, session) in train_sessions else "test")
+            task = COMMAND_SENTENCES[lab["command"]] if lab and lab.get("command") else ""
             eps.append(Episode(bag_dir=overrides.get(key, meta_dir), meta_dir=meta_dir,
                                vein=vein, session=session, episode=k,
-                               outcome=outcome, split=split))
+                               outcome=outcome, split=split, task=task, labels=lab))
     order = {"train": 0, "test": 1, "failure": 2}
     return sorted(eps, key=lambda e: (order[e.split], e.vein, e.session, e.episode))
 
@@ -302,6 +499,9 @@ def write_meta(out_root: Path, records: list[dict[str, Any]], tasks: list[str],
                                     "names": list(DS.STATE_DELTA_NAMES)},
             FORCE_COLUMN: {"dtype": "float32", "shape": [6],
                            "names": ["fx", "fy", "fz", "tx", "ty", "tz"]},
+            # Only datasets converted after 2026-12-07 carry it (resplit copies older ones).
+            **({TWIST_COLUMN: {"dtype": "float32", "shape": [6], "names": TWIST_NAMES}}
+               if records and all(r.get("has_teleop_twist") for r in records) else {}),
             **{video_key(s): {"dtype": "video", "shape": [*shapes[s], 3],
                               "names": ["height", "width", "channels"],
                               "video_info": {"video.fps": fps, "video.codec": "h264"}}

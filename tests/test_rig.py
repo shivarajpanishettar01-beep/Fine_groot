@@ -316,6 +316,8 @@ def test_video_key_matches_the_lerobot_convention():
 
 def test_camera_spec_parsing():
     import importlib.util, pathlib, sys
+    if not pathlib.Path("scripts/convert_rig_bags.py").exists():
+        pytest.skip("convert_rig_bags.py is archived (archive/scripts) since 2026-12-07")
     sys.path.insert(0, "scripts")
     spec = importlib.util.spec_from_file_location(
         "_crb", pathlib.Path("scripts/convert_rig_bags.py"))

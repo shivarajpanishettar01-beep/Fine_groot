@@ -134,14 +134,15 @@ def register_our_config(embodiment_config: str | None):
 
     from gr00t.configs.data.embodiment_configs import MODALITY_CONFIGS
 
-    registered = max(MODALITY_CONFIGS[tag_value]["action"].delta_indices)
+    deltas = list(MODALITY_CONFIGS[tag_value]["action"].delta_indices)
+    registered = len(deltas)
     assert registered == horizon, (
         f"registration did not take: {tag_value} still has horizon "
         f"{registered}, expected {horizon}"
     )
     logging.info(
-        "registered %s with action horizon %d (delta_indices 1..%d)",
-        tag_value, horizon, horizon,
+        "registered %s with action horizon %d (action_alignment %s, delta_indices %d..%d)",
+        tag_value, horizon, cfg.action_alignment, deltas[0], deltas[-1],
     )
     return cfg
 

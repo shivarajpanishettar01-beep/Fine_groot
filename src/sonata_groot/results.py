@@ -132,8 +132,12 @@ class EpisodeRecorder:
         save_arrays: bool = True,
         deadband_mm: float = 0.1,
         model_provenance: dict[str, Any] | None = None,
+        fps: float = A.FPS,
     ):
         self.output_dir = Path(output_dir)
+        # The dataset's frame rate. us_teleop is 15 Hz; the 30 Hz default made
+        # horizon_seconds read 0.53 s for a 1.07 s chunk (fixed 2026-12-07).
+        self.fps = float(fps)
         self.episodes_dir = self.output_dir / "episodes"
         self.methods = list(methods)
         self.horizon = int(horizon)
@@ -278,7 +282,7 @@ class EpisodeRecorder:
                 "split": self.split or buf.rows[0]["split"],
                 "n_chunks": len(buf.t),
                 "horizon": self.horizon,
-                "horizon_seconds": A.horizon_seconds(self.horizon),
+                "horizon_seconds": A.horizon_seconds(self.horizon, self.fps),
                 "chunk_starts": [int(v) for v in buf.t],
                 "phase_counts": {str(p): int(c) for p, c in zip(phases, counts)},
                 "files": {
@@ -357,7 +361,7 @@ class EpisodeRecorder:
             "methods": self.methods,
             "model_provenance": self.model_provenance,
             "horizon": self.horizon,
-            "horizon_seconds": A.horizon_seconds(self.horizon),
+            "horizon_seconds": A.horizon_seconds(self.horizon, self.fps),
             "chunk_dim": A.RELATIVE_DIM,
             "sign_deadband_mm": self.deadband_mm,
             "arrays_saved": self.save_arrays,

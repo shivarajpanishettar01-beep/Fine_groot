@@ -124,13 +124,17 @@ class RunConfig:
                 "for model selection."
             )
 
+    def _fps(self) -> float:
+        """The dataset's frame rate from info.json; 30 (TUM SonATA) when unknown."""
+        return float((self.dataset_revision or {}).get("fps") or 30.0)
+
     def summary(self) -> str:
         return (
             f"{self.run_name}\n"
             f"  embodiment  {self.embodiment_tag}  from {self.base_model}\n"
             f"  streams     {', '.join(self.streams)}\n"
             f"  targets     horizon {self.horizon} "
-            f"({self.horizon / 30:.2f} s at 30 Hz), relative EEF + rot6d, "
+            f"({self.horizon / self._fps():.2f} s at {self._fps():g} Hz), relative EEF + rot6d, "
             f"chunk-end={self.chunk_end_policy}\n"
             f"  state       dropout {self.state_dropout_prob} "
             f"({'vision-only' if self.state_dropout_prob >= 1.0 else 'state visible'})\n"

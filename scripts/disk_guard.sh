@@ -26,11 +26,14 @@ trainer_pids() { pgrep -f "gr00t/experiment/launch_train.py|scripts/run_train.py
 
 move_oldest_done() {
   mountpoint -q "$SSD" || { log "GUARD: low space but the Extreme SSD is not mounted; cannot move"; return 1; }
-  for d in $(ls -dtr runs/usv12_*/ runs/prelim_*/ 2>/dev/null); do
+  # Two drives share the label "Extreme SSD"; whichever is plugged in first gets this path.
+  # Only the data SSD already has sonata-groot-runs/, so never create it here (2026-12-07).
+  [ -d "$DEST" ] || { log "GUARD: $DEST does not exist -- the drive at $SSD is not the data SSD; cannot move"; return 1; }
+  for d in $(ls -dtr runs/usv12_*/ runs/prelim_*/ runs/bif_lang_np_*/ runs/bif2_*/ 2>/dev/null); do
     d=${d%/}
     [ -L "$d" ] && continue                      # already moved
     [ -f "$d/QUEUE_DONE" ] || continue           # only finished + scored runs
-    name=$(basename "$d"); mkdir -p "$DEST"
+    name=$(basename "$d")
     log "GUARD: moving $name ($(du -sh "$d" | cut -f1)) to SSD"
     rsync -a "$d/" "$DEST/$name/" || { log "GUARD: rsync failed for $name; left in place"; return 1; }
     if diff -rq "$d" "$DEST/$name" >/dev/null; then

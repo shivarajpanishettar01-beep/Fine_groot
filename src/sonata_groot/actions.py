@@ -525,9 +525,10 @@ def to_relative_chunk(
     """Absolute pose trajectory -> one reference-relative action chunk.
 
     The reference is `absolute_pose[t]`; the targets are
-    `absolute_pose[t+1 .. t+horizon]`. This mirrors GR00T-H's SonATA config,
-    where the state reference has `delta_indices=[0]` and the action has
-    `delta_indices=list(range(1, H+1))`.
+    `absolute_pose[t+1 .. t+horizon]`. The model's chunk matches this only
+    when its action delta_indices point at those poses: 1..H when the action
+    column is the current pose (SonATA), 0..H-1 when action[t] == state[t+1]
+    (us_teleop and the rig). See `action_alignment`.
 
     Rotation is composed through matrices, which is why this function needs no
     unwrapping: a rotation matrix has no +/-pi discontinuity to cross.

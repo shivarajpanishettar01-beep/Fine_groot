@@ -69,6 +69,12 @@ class EmbodimentConfig:
         default_factory=lambda: ["tpv_camera", "wrist_camera", "ultrasound"]
     )
     action_horizon: int = 16
+    # What the dataset's `action` column holds at row t: "current_pose" (TUM
+    # SonATA, action delta_indices 1..H) or "next_pose" (action[t] == state[t+1]:
+    # HKBU, rig, us_teleop, usann exports; delta_indices 0..H-1). Either way
+    # chunk step k is the pose at t+k, which is what the eval scores. See
+    # sonata_groot.action_alignment; run_train.py checks it against the parquet.
+    action_alignment: str = "current_pose"
     language_key: str = "task"
     # Pose rotation encoding in the dataset. SonATA stores Euler; HKBU and our
     # own writer store a quaternion. Threaded into the ActionConfig so the
@@ -120,6 +126,11 @@ def load_embodiment_config(path: str | Path | None = None) -> EmbodimentConfig:
         f"tag must be {SONATA_TAG} or {NEW_EMBODIMENT_TAG}, got {cfg.tag!r}. "
         f"Any other Open-H tag would apply another robot's column mapping to "
         f"SonATA parquet."
+    )
+    from .action_alignment import ALIGNMENTS
+
+    assert cfg.action_alignment in ALIGNMENTS, (
+        f"action_alignment must be one of {ALIGNMENTS}, got {cfg.action_alignment!r}"
     )
     assert int(cfg.image_history) >= 1, (
         f"image_history must be >= 1, got {cfg.image_history}"
@@ -196,7 +207,8 @@ def build_modality_config(cfg: EmbodimentConfig) -> dict:
       video      the three streams, delta_indices [0]
       state      joint_angles + force_torque embedded, eef_pose pass-through
       action     eef_pose, REL_XYZ_ROT6D, Euler in, xyz+rot6d out,
-                 delta_indices 1..H, temporal_meanstd normalisation
+                 delta_indices 1..H (current_pose) or 0..H-1 (next_pose),
+                 temporal_meanstd normalisation
       language   `task`, resolved from episodes.jsonl -> tasks.jsonl
 
     Two deliberate departures:
@@ -217,6 +229,8 @@ def build_modality_config(cfg: EmbodimentConfig) -> dict:
         ActionType,
         ModalityConfig,
     )
+
+    from .action_alignment import action_delta_indices
 
     horizon = int(cfg.action_horizon)
     assert horizon >= 1, f"action_horizon must be >= 1, got {horizon}"
@@ -247,7 +261,9 @@ def build_modality_config(cfg: EmbodimentConfig) -> dict:
             pass_through_keys=["eef_pose"],
         ),
         "action": ModalityConfig(
-            delta_indices=list(range(1, horizon + 1)),
+            # Chunk step k must be the pose at t+k. Which action ROW holds it
+            # depends on the dataset schema -- see action_alignment.
+            delta_indices=action_delta_indices(cfg.action_alignment, horizon),
             modality_keys=["eef_pose"],
             action_configs=[
                 ActionConfig(
@@ -295,7 +311,7 @@ def register_config(cfg: EmbodimentConfig, *, force: bool = True) -> str:
 
     if not force:
         existing = MODALITY_CONFIGS[value]
-        existing_horizon = max(existing["action"].delta_indices)
+        existing_horizon = len(existing["action"].delta_indices)
         logger.info(
             "keeping NVIDIA's registered config for %s (horizon %d); "
             "configs/embodiment.yaml:action_horizon=%d is ignored",

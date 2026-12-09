@@ -602,7 +602,7 @@ def check_groot_h(root: Path | None) -> list[Result]:
         from gr00t.configs.data.embodiment_configs import MODALITY_CONFIGS
 
         if SONATA_TAG_VALUE in MODALITY_CONFIGS:
-            horizon = max(MODALITY_CONFIGS[SONATA_TAG_VALUE]["action"].delta_indices)
+            horizon = len(MODALITY_CONFIGS[SONATA_TAG_VALUE]["action"].delta_indices)
             out.append(
                 Result(
                     3, "SonATA embodiment registered", OK,

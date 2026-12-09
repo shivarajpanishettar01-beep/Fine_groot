@@ -1,0 +1,23 @@
+# Bifurcation dataset v2 (CAPTURE_PROTOCOL.md), converted with scripts/convert_us_teleop.py:
+#   --train <the 8 train sessions>  (the 2 test sessions are fixed in advance and never trained on)
+#   --out ../data/lerobot/us_teleop_bif2
+# Language = the label sheet's command (3 fixed sentences); failures go to `failure`, discards are dropped.
+root: ../data/lerobot
+subset: us_teleop_bif2
+streams:
+  - wrist_camera
+  - ultrasound
+phantom_values: []
+min_centre_freq_mhz: 0.0
+pose_source_column: observation.state
+pose_unit_scale: 1.0
+horizon: 16
+chunk_end_policy: drop
+eval_stride: 5
+splits:
+  train: train
+  test: test
+held_out_instructions:
+  enabled: false          # A, B and both appear in train and test
+  key: text
+verify_frame_counts: false

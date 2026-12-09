@@ -1,3 +1,9 @@
+## 2026-11-29 -- Model locations: several runs now live on the Extreme SSD
+
+`runs/V1-visual-last4`, `runs/usv12_{A_s42,A_s43,B_s42,C_s42}` are symlinks to
+`/media/user/Extreme SSD/sonata-groot-runs/`. Each was verified byte-for-byte before the NVMe copy was removed.
+The SSD must be mounted to load them. Full table: `runs/MODEL_LOCATIONS.md`.
+
 ## 2026-11-24 -- Checkpoints pruned for UR7e data collection (87 -> 219 GB free)
 
 **Only one set of fine-tuned weights is left: `runs/V1-visual-last4/checkpoint-20000`** (runner-up; the

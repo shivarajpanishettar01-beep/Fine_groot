@@ -9,6 +9,9 @@
 Split is by session (--train names the training sessions; the rest are test; no --train
 means a test-only dataset, e.g. a held-out vein).
 Failure episodes go to a separate `failure` split; discards are dropped.
+A session folder holding `labels_<session_id>.csv` (CAPTURE_PROTOCOL.md section 5) uses it:
+its outcome and command (-> one fixed instruction sentence) win over episodes.csv, and the
+commanded /teleop/twist and the key marks are exported too (see sonata_groot/us_teleop.py).
 See sonata_groot/us_teleop.py for the clock, image and schema decisions.
 """
 
@@ -22,6 +25,7 @@ from pathlib import Path
 import sys
 import time
 
+from sonata_groot import modality as Mo
 from sonata_groot import us_teleop as U
 
 
@@ -59,13 +63,15 @@ def main() -> int:
     eps = U.plan_episodes(args.session, train, overrides)
     if args.limit:
         eps = eps[: args.limit]
-    tasks = sorted({U.vein_task(e.vein) for e in eps})
+    # Language: the label sheet's fixed command sentence when a session has one
+    # (CAPTURE_PROTOCOL.md), else one sentence per vein (the Nov 2026 sessions).
+    tasks = sorted({e.language() for e in eps})
     tix = {t: i for i, t in enumerate(tasks)}
     counts = {s: sum(e.split == s for e in eps) for s in ("train", "test", "failure")}
     print(f"{len(eps)} episodes {counts}, streams={streams}, fps={args.fps}, crf={args.crf}",
           file=sys.stderr)
 
-    jobs = [(e, i, tix[U.vein_task(e.vein)], str(args.out), streams, args.fps, args.crf)
+    jobs = [(e, i, tix[e.language()], str(args.out), streams, args.fps, args.crf)
             for i, e in enumerate(eps)]
     records, t0 = [], time.time()
     with ProcessPoolExecutor(args.workers) as pool:
@@ -79,6 +85,12 @@ def main() -> int:
         "train_sessions": sorted("/".join(t) for t in train),
         "bag_overrides": sorted(overrides), "x264_crf": args.crf,
         "clock": "header stamp"})
+    # modality.json in the UR layout (reference pose = observation.state, plus pose_delta and
+    # force). Without it, run_train.py used to fall back to the TUM SonATA layout, which reads
+    # the reference pose from the action column and has no pose_delta (found 2026-12-07).
+    Mo.write_modality_json(args.out, streams=streams, state_groups=Mo.RIG_STATE_GROUPS,
+                           action_groups=Mo.RIG_ACTION_GROUPS, overwrite=True)
+    Mo.verify_modality_json(args.out)
     print(json.dumps({"out": str(args.out), "episodes": info["total_episodes"],
                       "frames": info["total_frames"], "splits": info["splits"],
                       "tasks": tasks}, indent=2))

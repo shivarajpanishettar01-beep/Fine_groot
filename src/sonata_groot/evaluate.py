@@ -347,6 +347,7 @@ def evaluate_all_splits(
             save_arrays=save_arrays,
             deadband_mm=float(kwargs.get("deadband_mm", 0.1)),
             model_provenance=model_provenance,
+            fps=float((getattr(dataset, "info", None) or {}).get("fps", A.FPS)),
         )
 
     for split in splits:
@@ -569,13 +570,33 @@ class GrootPredictor:
             f"model_unit_scale must be positive, got {model_unit_scale}"
         )
 
-        model_horizon = max(self.modality_configs["action"].delta_indices)
+        model_horizon = len(self.modality_configs["action"].delta_indices)
         assert model_horizon == self.cfg.horizon, (
             f"the checkpoint predicts {model_horizon} steps but ground-truth "
             f"chunks are {self.cfg.horizon}. Set configs/dataset.yaml:horizon "
             f"and configs/embodiment.yaml:action_horizon to the same value, "
             f"and regenerate temporal_stats.json."
         )
+        # A checkpoint trained before the 2026-12-07 alignment fix used action
+        # delta_indices 1..H. On next_pose data that model predicts the poses
+        # at t+2..t+H+1, one grid step ahead of the target scored here.
+        from . import action_alignment as AL
+
+        first_delta = int(self.modality_configs["action"].delta_indices[0])
+        detected = AL.detect_alignment(self.loader.dataset_path)
+        self.action_alignment = {"checkpoint_first_delta": first_delta,
+                                 "dataset": detected}
+        if detected is not None:
+            expected = AL.action_delta_indices(detected, model_horizon)[0]
+            if first_delta != expected:
+                logger.warning(
+                    "ALIGNMENT MISMATCH: this checkpoint reads action rows from "
+                    "t+%d but the dataset stores the %s, so its chunk is one "
+                    "step %s the ground truth scored here. Its open-loop numbers "
+                    "are not comparable with a model trained after the fix.",
+                    first_delta, detected.replace("_", " "),
+                    "ahead of" if first_delta > expected else "behind",
+                )
 
     def _episode_frame(self, episode_index: int):
         if self._cached_episode != episode_index:

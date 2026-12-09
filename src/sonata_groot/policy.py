@@ -338,7 +338,8 @@ class GrootHPolicy:
 
     @property
     def horizon(self) -> int:
-        return int(max(self.modality_configs["action"].delta_indices))
+        # len, not max: next_pose checkpoints use delta_indices 0..H-1.
+        return len(self.modality_configs["action"].delta_indices)
 
     @property
     def action_key(self) -> str:

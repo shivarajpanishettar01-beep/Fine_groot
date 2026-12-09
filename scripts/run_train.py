@@ -28,10 +28,12 @@ from __future__ import annotations
 import _bootstrap  # noqa: F401
 import argparse
 import contextlib
+import json
 import logging
 from pathlib import Path
 import sys
 
+from sonata_groot import action_alignment as AL
 from sonata_groot import modality as Mo
 from sonata_groot import runconfig as R
 from sonata_groot import train as T
@@ -164,8 +166,20 @@ def _run_train(args, configs, dataset_cfg, embodiment_cfg, train_cfg) -> int:
 
     modality_path = dataset_path / "meta" / "modality.json"
     if not modality_path.exists():
-        Mo.write_modality_json(dataset_path, streams=dataset_cfg.streams)
+        # The default groups are TUM SonATA's (reference pose read from the action
+        # column, no pose_delta). A UR teleop dataset needs the UR layout instead.
+        info = json.loads((dataset_path / "meta" / "info.json").read_text())
+        if str(info.get("robot_type", "")).startswith("ur7e_teleop"):
+            Mo.write_modality_json(dataset_path, streams=info.get("image_streams", dataset_cfg.streams),
+                                   state_groups=Mo.RIG_STATE_GROUPS,
+                                   action_groups=Mo.RIG_ACTION_GROUPS)
+        else:
+            Mo.write_modality_json(dataset_path, streams=dataset_cfg.streams)
     Mo.verify_modality_json(dataset_path)
+    # Refuse a profile whose action_alignment disagrees with what the parquet
+    # actually stores (the one-step shift found in AUDIT_REPORT.md section D).
+    detected = AL.check_alignment(embodiment_cfg.action_alignment, dataset_path)
+    logging.info("action alignment: %s (verified against the parquet)", detected)
 
     meta = dataset_path / "meta"
     stats_present = (meta / "stats.json").exists() and (meta / "temporal_stats.json").exists()

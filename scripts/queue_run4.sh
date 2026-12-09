@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Train + score the rss27 prelim runs (B1 x3, B2 x2, B3 x2) on the prelim session split, one at a time.
+# Train + score the rss27 RUN4 Run 2 (bif + annotated language) (B1 recipe x3 seeds) on configs/prelim_split_v2.yaml
+# (held out: vein_2/session_20261125; dataset us_teleop_bif_lang), one at a time. Copy of queue_prelim.sh.
 #
-#   nohup ./scripts/queue_usv12.sh > runs/prelim_queue.log 2>&1 &
+#   setsid nohup ./scripts/queue_run4.sh > runs/run4_queue.log 2>&1 &
 #
 # Per run: train 10k steps (save_total_limit 1) -> strip optimizer/scheduler/rng from the
 # final checkpoint -> delete the run-root weight copy if byte-identical -> score the final
@@ -12,24 +13,13 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 export SONATA_ROOT=../data/lerobot
 PY="conda run --no-capture-output -n sonata-groot python"
-RUNS="${RUNS:-prelim_B1_s42 prelim_B1_s43 prelim_B1_s44 prelim_B2_s42 prelim_B2_s43 prelim_B3_s42 prelim_B3_s43}"
+RUNS="${RUNS:-prelim_bif_lang_B1_s42 prelim_bif_lang_B1_s43 prelim_bif_lang_B1_s44}"
 
 echo "=== queue start $(date -Is)  runs: $RUNS"
-echo "=== waiting for option-C evals (post_usv12) to free the GPU"
-while pgrep -f "scripts/post_usv12[.]sh" >/dev/null; do sleep 60; done
-# B2 memory/speed probe: 40 steps of the exact B2 config, nothing kept. Fails loudly before B2's real turn.
-if [ ! -f runs/_probe_B2/PROBE_DONE ]; then
-  rm -rf configs/profiles/_probe_B2 && cp -r configs/profiles/prelim_B2_s42 configs/profiles/_probe_B2
-  sed -i 's/^max_steps: .*/max_steps: 40/; s/^save_steps: .*/save_steps: 100000/; s#^output_dir: .*#output_dir: runs/_probe_B2#' configs/profiles/_probe_B2/train.yaml
-  $PY scripts/run_train.py --config-dir configs/profiles/_probe_B2 --output-dir runs/_probe_B2 --skip-prepare --allow-dirty 2>&1 \
-     | tr '\r' '\n' | grep -E "peak VRAM|/40 \[|Error|Traceback|out of memory" | tail -6
-  echo "=== B2_PROBE exit ${PIPESTATUS[0]}"
-  rm -rf runs/_probe_B2/checkpoint-* runs/_probe_B2/model-*.safetensors; mkdir -p runs/_probe_B2; touch runs/_probe_B2/PROBE_DONE
-fi
-if [ ! -f runs/eval/prelim-baselines-test/QUEUE_DONE ]; then
-  $PY scripts/run_eval.py --config-dir configs/profiles/prelim_B1_s42 --baselines-only \
-      --splits test failure --seed 0 --output-dir runs/eval/prelim-baselines-test \
-      && touch runs/eval/prelim-baselines-test/QUEUE_DONE
+if [ ! -f runs/eval/prelim-bif-baselines-test/QUEUE_DONE ]; then
+  $PY scripts/run_eval.py --config-dir configs/profiles/prelim_bif_lang_B1_s42 --baselines-only \
+      --splits test failure --seed 0 --output-dir runs/eval/prelim-bif-baselines-test \
+      && touch runs/eval/prelim-bif-baselines-test/QUEUE_DONE
 fi
 
 for P in $RUNS; do
