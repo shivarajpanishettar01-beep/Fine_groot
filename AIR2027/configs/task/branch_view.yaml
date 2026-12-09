@@ -1,0 +1,6 @@
+name: branch_view
+# PRIMARY. Positive = step description contains "branches of" (source paper rule: "keep both branches of ..."
+# and "follow the branches of ..."). Negative = other in-contact views of the bifurcated vein.
+mask: branch_task
+label: both_branches_visible
+strict_variant: branch_view_strict   # "both branches of" only

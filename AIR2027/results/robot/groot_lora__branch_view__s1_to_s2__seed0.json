@@ -1,0 +1,15 @@
+{
+  "n_target_episodes": 3,
+  "n_nontarget_episodes": 5,
+  "detection_success": 0.3333333333333333,
+  "wrong_vein_fp_rate": 1.0,
+  "fp_per_min": 2.630425252082429,
+  "time_to_detection_mean": -0.966666666666665,
+  "time_to_detection_std": 0.0,
+  "detection_stability": 1.0,
+  "theta": 0.0004057626938447357,
+  "theta_source": "in_sample",
+  "method": "groot_lora",
+  "task": "branch_view",
+  "split": "s1_to_s2"
+}

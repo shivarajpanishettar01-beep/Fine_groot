@@ -1,0 +1,3 @@
+name: logistic
+# StandardScaler + L2 logistic regression, C = 1 (source paper view head; fixed before any held-out number)
+C: 1.0

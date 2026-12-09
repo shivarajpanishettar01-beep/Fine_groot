@@ -1,0 +1,38 @@
+{
+  "n": 1919,
+  "n_pos": 298,
+  "auroc": 0.13398701605190266,
+  "auprc": 0.08799873777470343,
+  "prevalence": 0.1552892131318395,
+  "sens_at_spec90": 0.0,
+  "sens_at_spec95": 0.0,
+  "ece": 0.7694566810260252,
+  "sens_at_theta": 1.0,
+  "spec_at_theta": 0.0,
+  "auroc_ci": [
+    0.0006833981001727105,
+    0.4040172114137202
+  ],
+  "auprc_ci": [
+    0.027855716697857733,
+    0.1839261065597062
+  ],
+  "n_test_episodes": 7,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8
+  ],
+  "theta": 4.044497181610041e-09,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "groot_full",
+  "task": "branch_view",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "train with scripts/train_groot.py full (GPU env)"
+}

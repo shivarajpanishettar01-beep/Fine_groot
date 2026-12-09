@@ -1,0 +1,16 @@
+# Where the inputs live. `{ssd}` = the data SSD (BIFDET_SSD_ROOT, default "/media/user/Extreme SSD").
+# Relative paths are relative to this repo.
+
+# Operator-labelled bifurcated-vein dataset (10 episodes, 30 fps, per-frame step descriptions).
+# This is the dataset the source paper's view head was scored on (rss27 RUN4, Run 1).
+labelled_dataset: "{ssd}/us_vein2_openh_submit"
+
+# GR00T-H image-token features cached by RUN4 (sonata-groot scripts/export_view_features.py).
+# Rows follow frame_list.npz (labelled frames only, 3743 of 8927).
+run4_features: "{ssd}/code/run4/rss27-intent-main/results/view_head_vla/features"
+
+# Pixel cache of the source paper (48x64 grey grid per frame), for the "pixels" reproduction row.
+run4_pixel_frames: "{ssd}/code/run4/rss27-intent-main/results/bifurcation_visibility/frames"
+
+# sonata-groot (GR00T-H loading, fine-tuning, feature export)
+sonata_groot: "../sonata-groot"

@@ -1,0 +1,28 @@
+\begin{table}[t]
+\caption{Ablations, branch-view AUROC on the held-out session (time-only control: \R{time_only_frac}{branch_view}{s1_to_s2}{auroc} S1$\to$S2, \R{time_only_frac}{branch_view}{s2_to_s1}{auroc} S2$\to$S1). Action fine-tuned: mean (range) over three seeds.}
+\label{tab:ablation}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcc}
+\toprule
+Variant & S1$\to$S2 & S2$\to$S1 \\
+\midrule
+\multicolumn{3}{l}{\textit{Encoder adaptation}} \\
+\quad frozen & 0.14 & 0.15 \\
+\quad LoRA (ours) & 0.24 & 0.14 \\
+\quad full fine-tune & 0.13 & 0.10 \\
+\quad action fine-tuned (neg.\ ctrl.) & 0.23 (0.17--0.29) & 0.25 (0.16--0.42) \\
+\multicolumn{3}{l}{\textit{Input tokens (frozen)}} \\
+\quad B-mode only, wrist slot blank & 0.14 & 0.15 \\
+\quad ultrasound tokens, real wrist image & 0.33 & 0.17 \\
+\quad wrist + ultrasound tokens & 0.36 & 0.14 \\
+\quad wrist tokens only & 0.68 & 0.10 \\
+\multicolumn{3}{l}{\textit{Head (frozen, ultrasound tokens)}} \\
+\quad logistic regression & 0.33 & 0.17 \\
+\quad two-layer MLP & 0.47 & 0.25 \\
+\multicolumn{3}{l}{\textit{Label definition (frozen, ultrasound tokens)}} \\
+\quad strict (holding both branches) & 0.28 & 0.65 \\
+\quad time-only control, strict label & 0.77 & 1.00 \\
+\bottomrule
+\end{tabular}
+\end{table}

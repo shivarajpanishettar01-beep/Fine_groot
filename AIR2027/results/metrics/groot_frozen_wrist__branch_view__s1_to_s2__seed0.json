@@ -1,0 +1,38 @@
+{
+  "n": 1919,
+  "n_pos": 298,
+  "auroc": 0.683659105117812,
+  "auprc": 0.2037552101200129,
+  "prevalence": 0.1552892131318395,
+  "sens_at_spec90": 0.026845637583892617,
+  "sens_at_spec95": 0.006711409395973154,
+  "ece": 0.4806739458110488,
+  "sens_at_theta": 0.9899328859060402,
+  "spec_at_theta": 0.2270203578038248,
+  "auroc_ci": [
+    0.4352105002774089,
+    0.8612754525750221
+  ],
+  "auprc_ci": [
+    0.07320655317441578,
+    0.35347435138830413
+  ],
+  "n_test_episodes": 7,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8
+  ],
+  "theta": 0.0029395406600087885,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "groot_frozen_wrist",
+  "task": "branch_view",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "GR00T-H N1.7 base backbone, frozen, mean over wrist image tokens"
+}

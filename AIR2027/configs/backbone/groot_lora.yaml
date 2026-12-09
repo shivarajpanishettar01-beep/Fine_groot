@@ -1,0 +1,17 @@
+# OURS: LoRA on the GR00T-H VLM (language-model q/k/v/o + vision-block qkv/proj), detection objective.
+# Input: B-mode only (wrist slot black). Base weights: GR00T-H N1.7 backbone in the B1 pipeline.
+name: groot_lora
+pipeline_profile: prelim_bif_B1_s42
+train:
+  rank: 16
+  alpha: 32
+  dropout: 0.05
+  steps: 600
+  batch: 16
+  lr_adapter: 0.0001
+  lr_head: 0.001
+  weight_decay: 0.01
+  phase_weight: 0.5            # focal(branch) + 0.5 * CE(phase)
+  hard_negative_factor: 3.0
+  phase_batch: 8
+  augment: true

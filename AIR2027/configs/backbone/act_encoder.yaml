@@ -1,0 +1,4 @@
+# LeRobot 0.6.0 ACT (vendored: src/bifdet/third_party/lerobot), behaviour cloning on the us_teleop_bif train split
+# (the negative control's data), B-mode only 224x224 + 12-d state, chunk 16, ImageNet ResNet18, 20k steps, batch 32,
+# lr 1e-4 (backbone 1e-5). Pooled feature: ResNet18 layer4 spatial mean, 512-d. Run: scripts/train_policy.py act
+name: act_encoder

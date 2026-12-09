@@ -1,0 +1,39 @@
+{
+  "n": 3305,
+  "n_pos": 2241,
+  "auroc": 0.7651787182145457,
+  "auprc": 0.8349666223444526,
+  "prevalence": 0.6780635400907715,
+  "sens_at_spec90": 0.2766622043730477,
+  "sens_at_spec95": 0.23337795626952254,
+  "ece": 0.2894133923700563,
+  "sens_at_theta": 0.9352967425256582,
+  "spec_at_theta": 0.5169172932330827,
+  "auroc_ci": [
+    0.3654840013139189,
+    0.9963546391446111
+  ],
+  "auprc_ci": [
+    0.5610431632475741,
+    0.9996847677485851
+  ],
+  "n_test_episodes": 8,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8,
+    9
+  ],
+  "theta": 0.0007168028387241067,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "raw_cnn",
+  "task": "vein_identity",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "train with scripts/train.py --config configs/backbone/raw_cnn.yaml, then export features"
+}

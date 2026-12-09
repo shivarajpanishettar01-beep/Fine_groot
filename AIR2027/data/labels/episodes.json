@@ -1,0 +1,193 @@
+{
+  "dataset": "us_vein2_openh_submit",
+  "fps": 30.0,
+  "episodes": {
+    "0": {
+      "session": "session_20261125",
+      "n_frames": 895,
+      "duration_s": 29.8,
+      "view_windows_s": [
+        [
+          18.233333333333334,
+          22.033333333333335
+        ]
+      ],
+      "target": true,
+      "phases": {
+        "probe_lifted": 490,
+        "scan_along": 290,
+        "both_branches": 115
+      },
+      "n_branch_task": 405,
+      "n_branch_pos": 115,
+      "n_vein_task": 405,
+      "n_vein_pos": 405
+    },
+    "1": {
+      "session": "session_20261125",
+      "n_frames": 893,
+      "duration_s": 29.733333333333334,
+      "view_windows_s": [],
+      "target": false,
+      "phases": {
+        "probe_lifted": 513,
+        "scan_along": 275,
+        "slide_across": 105
+      },
+      "n_branch_task": 275,
+      "n_branch_pos": 0,
+      "n_vein_task": 275,
+      "n_vein_pos": 275
+    },
+    "2": {
+      "session": "session_20261125",
+      "n_frames": 890,
+      "duration_s": 29.633333333333333,
+      "view_windows_s": [
+        [
+          19.633333333333333,
+          21.7
+        ]
+      ],
+      "target": true,
+      "phases": {
+        "probe_lifted": 506,
+        "scan_along": 321,
+        "both_branches": 63
+      },
+      "n_branch_task": 284,
+      "n_branch_pos": 63,
+      "n_vein_task": 384,
+      "n_vein_pos": 384
+    },
+    "3": {
+      "session": "session_20261125",
+      "n_frames": 894,
+      "duration_s": 29.766666666666666,
+      "view_windows_s": [],
+      "target": false,
+      "phases": {
+        "probe_lifted": 494,
+        "scan_along": 400
+      },
+      "n_branch_task": 400,
+      "n_branch_pos": 0,
+      "n_vein_task": 400,
+      "n_vein_pos": 400
+    },
+    "4": {
+      "session": "session_20261124",
+      "n_frames": 894,
+      "duration_s": 29.766666666666666,
+      "view_windows_s": [
+        [
+          13.233333333333333,
+          15.8
+        ],
+        [
+          22.1,
+          24.766666666666666
+        ]
+      ],
+      "target": true,
+      "phases": {
+        "probe_lifted": 370,
+        "scan_along": 188,
+        "wrong_vein": 91,
+        "slide_across": 86,
+        "both_branches": 81,
+        "follow_branches": 78
+      },
+      "n_branch_task": 347,
+      "n_branch_pos": 159,
+      "n_vein_task": 438,
+      "n_vein_pos": 347
+    },
+    "5": {
+      "session": "session_20261125",
+      "n_frames": 894,
+      "duration_s": 29.766666666666666,
+      "view_windows_s": [],
+      "target": false,
+      "phases": {
+        "probe_lifted": 418,
+        "scan_along": 259,
+        "wrong_vein": 174,
+        "slide_across": 43
+      },
+      "n_branch_task": 216,
+      "n_branch_pos": 0,
+      "n_vein_task": 433,
+      "n_vein_pos": 259
+    },
+    "6": {
+      "session": "session_20261125",
+      "n_frames": 891,
+      "duration_s": 29.666666666666668,
+      "view_windows_s": [
+        [
+          21.333333333333332,
+          25.3
+        ]
+      ],
+      "target": true,
+      "phases": {
+        "probe_lifted": 351,
+        "scan_along": 283,
+        "follow_branches": 120,
+        "wrong_vein": 70,
+        "slide_across": 67
+      },
+      "n_branch_task": 224,
+      "n_branch_pos": 120,
+      "n_vein_task": 473,
+      "n_vein_pos": 403
+    },
+    "7": {
+      "session": "session_20261124",
+      "n_frames": 892,
+      "duration_s": 29.7,
+      "view_windows_s": [],
+      "target": false,
+      "phases": {
+        "probe_lifted": 778,
+        "wrong_vein": 114
+      },
+      "n_branch_task": 0,
+      "n_branch_pos": 0,
+      "n_vein_task": 0,
+      "n_vein_pos": 0
+    },
+    "8": {
+      "session": "session_20261125",
+      "n_frames": 893,
+      "duration_s": 29.733333333333334,
+      "view_windows_s": [],
+      "target": false,
+      "phases": {
+        "wrong_vein": 445,
+        "probe_lifted": 333,
+        "scan_along": 115
+      },
+      "n_branch_task": 115,
+      "n_branch_pos": 0,
+      "n_vein_task": 524,
+      "n_vein_pos": 115
+    },
+    "9": {
+      "session": "session_20261125",
+      "n_frames": 891,
+      "duration_s": 29.666666666666668,
+      "view_windows_s": [],
+      "target": false,
+      "phases": {
+        "probe_lifted": 480,
+        "wrong_vein": 411
+      },
+      "n_branch_task": 0,
+      "n_branch_pos": 0,
+      "n_vein_task": 411,
+      "n_vein_pos": 0
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "n": 347,
+  "n_pos": 159,
+  "auroc": 0.28626388331326114,
+  "auprc": 0.3387275644568819,
+  "prevalence": 0.45821325648414984,
+  "sens_at_spec90": 0.0,
+  "sens_at_spec95": 0.0,
+  "ece": 0.6467999905807864,
+  "sens_at_theta": 0.6037735849056604,
+  "spec_at_theta": 0.11170212765957446,
+  "auroc_ci": [
+    0.28626388331326114,
+    0.28626388331326114
+  ],
+  "auprc_ci": [
+    0.3387275644568819,
+    0.3387275644568819
+  ],
+  "n_test_episodes": 1,
+  "test_episodes": [
+    4
+  ],
+  "theta": 3.9749502320773906e-05,
+  "theta_source": "loeo_train_session",
+  "n_train_episodes": 7,
+  "method": "raw_cnn",
+  "task": "branch_view",
+  "split": "s2_to_s1",
+  "seed": 0,
+  "description": "train with scripts/train.py --config configs/backbone/raw_cnn.yaml, then export features"
+}

@@ -1,0 +1,4 @@
+name: temporal_mlp
+# causal window of T frames; WindowMeanHead (CPU, cached features) or GRUHead (inside LoRA training)
+window: 8
+hidden: 128

@@ -1,0 +1,60 @@
+{
+  "session": "session_20261124",
+  "n_episodes": 2,
+  "n_target": 1,
+  "n_no_view": 1,
+  "time_only_loeo_auroc": NaN,
+  "onset_spread_s": 0.0,
+  "early_onset_share": 0.0,
+  "onsets_s": [
+    13.233333333333333
+  ],
+  "duration_cv": 0.0015854412134227466,
+  "lifted_share": 0.6427771556550952,
+  "min_positive_frames": 159,
+  "one_branch_frames": 0,
+  "gates": [
+    {
+      "gate": "G1 time confound (time-only LOEO AUROC <= 0.65)",
+      "pass": false,
+      "hard": true,
+      "value": "nan"
+    },
+    {
+      "gate": "G2 onset spread (P90-P10 >= 15 s, >= 25% in first third)",
+      "pass": false,
+      "hard": true,
+      "value": "spread 0.0 s, early 0%"
+    },
+    {
+      "gate": "G3 episode mix (>= 6 view, >= 4 no view, >= 2 view-first)",
+      "pass": false,
+      "hard": true,
+      "value": "1 view, 1 no view, 0 view-first"
+    },
+    {
+      "gate": "G4 duration spread (CV >= 0.2)",
+      "pass": false,
+      "hard": true,
+      "value": "CV 0.00, 30-30 s"
+    },
+    {
+      "gate": "lifted share <= 25%",
+      "pass": false,
+      "hard": false,
+      "value": "64%"
+    },
+    {
+      "gate": "positives per view episode >= 30 frames",
+      "pass": true,
+      "hard": false,
+      "value": "min 159"
+    },
+    {
+      "gate": "one-branch negatives present",
+      "pass": false,
+      "hard": false,
+      "value": "0 frames"
+    }
+  ]
+}

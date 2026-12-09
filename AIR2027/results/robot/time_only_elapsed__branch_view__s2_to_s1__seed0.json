@@ -1,0 +1,15 @@
+{
+  "n_target_episodes": 1,
+  "n_nontarget_episodes": 1,
+  "detection_success": 0.0,
+  "wrong_vein_fp_rate": 1.0,
+  "fp_per_min": 2.2126613398893746,
+  "time_to_detection_mean": NaN,
+  "time_to_detection_std": NaN,
+  "detection_stability": 0.2830188679245283,
+  "theta": 0.4184593792337398,
+  "theta_source": "loeo_train_session",
+  "method": "time_only_elapsed",
+  "task": "branch_view",
+  "split": "s2_to_s1"
+}

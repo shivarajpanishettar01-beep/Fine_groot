@@ -1,0 +1,27 @@
+\begin{table*}[t]
+\caption{Frame-level cross-session detection on the pilot data. Every row uses the same shared logistic head, the same threshold rule and the same session-held-out split. AUROC with 95\% episode-bootstrap intervals in brackets where the test side has more than one episode; S2$\to$S1 tests on a single episode, so its interval is degenerate and omitted. AUPRC and Sens.\ (sensitivity at the threshold selected on the training session for specificity 0.90) refer to branch view, S1$\to$S2. The action fine-tuned row is the mean (range) over three seeds and is the negative control; its action-training data contained S1, so its S2$\to$S1 column is not held out for that model. S1 holds a single labelled episode, so the S1$\to$S2 threshold (and hence Sens.) is selected on in-sample training scores.}
+\label{tab:frame}
+\small
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{4}{c}{Branch view (primary)} & \multicolumn{2}{c}{Vein identity (secondary)} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}
+Method & AUROC S1$\to$S2 & AUPRC & Sens. & AUROC S2$\to$S1 & AUROC S1$\to$S2 & AUROC S2$\to$S1 \\
+\midrule
+Chance & 0.50 & 0.16 & 0.00 & 0.50 & 0.50 & 0.50 \\
+Time-only (episode position) & 0.87 {\scriptsize[0.76,\,0.96]} & 0.40 & 0.49 & 0.51 & 0.54 {\scriptsize[0.24,\,0.90]} & 1.00 \\
+Time-only (elapsed s) & 0.87 {\scriptsize[0.76,\,0.96]} & 0.40 & 0.47 & 0.51 & 0.54 {\scriptsize[0.24,\,0.90]} & 1.00 \\
+Raw pixels + LR & 0.30 {\scriptsize[0.12,\,0.53]} & 0.10 & 1.00 & 0.66 & 0.69 {\scriptsize[0.28,\,0.98]} & 1.00 \\
+Raw-pixel CNN & 0.28 {\scriptsize[0.07,\,0.49]} & 0.11 & 0.99 & 0.29 & 0.77 {\scriptsize[0.37,\,1.00]} & 1.00 \\
+BIFURC-like classical & 0.48 {\scriptsize[0.10,\,0.59]} & 0.15 & 0.00 & 0.45 & 0.49 {\scriptsize[0.31,\,0.65]} & 0.42 \\
+ACT encoder & 0.11 {\scriptsize[0.01,\,0.29]} & 0.09 & 0.87 & 0.35 & 0.77 {\scriptsize[0.24,\,0.99]} & 1.00 \\
+Diffusion Policy encoder & 0.33 {\scriptsize[0.18,\,0.55]} & 0.11 & 1.00 & 0.43 & 0.45 {\scriptsize[0.10,\,0.78]} & 0.92 \\
+GR00T-H, frozen & 0.14 {\scriptsize[0.05,\,0.29]} & 0.09 & 0.93 & 0.15 & 0.91 {\scriptsize[0.67,\,1.00]} & 1.00 \\
+\midrule
+\textbf{GR00T-H, LoRA (ours)} & 0.24 {\scriptsize[0.10,\,0.46]} & 0.10 & 1.00 & 0.14 & 0.89 {\scriptsize[0.75,\,1.00]} & 1.00 \\
+GR00T-H, full fine-tune & 0.13 {\scriptsize[0.00,\,0.40]} & 0.09 & 1.00 & 0.10 & 0.85 {\scriptsize[0.57,\,0.99]} & 1.00 \\
+\midrule
+GR00T-H, action fine-tuned (neg. ctrl.) & 0.23 (0.17--0.29) & 0.10 & 1.00 & 0.25 (0.16--0.42) & 0.91 (0.89--0.94) & 1.00 (1.00--1.00) \\
+\bottomrule
+\end{tabular}
+\end{table*}

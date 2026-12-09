@@ -1,0 +1,38 @@
+{
+  "n": 1919,
+  "n_pos": 298,
+  "auroc": 0.10875091603906778,
+  "auprc": 0.08775291139572401,
+  "prevalence": 0.1552892131318395,
+  "sens_at_spec90": 0.0,
+  "sens_at_spec95": 0.0,
+  "ece": 0.7391784842774924,
+  "sens_at_theta": 0.8691275167785235,
+  "spec_at_theta": 0.0006169031462060457,
+  "auroc_ci": [
+    0.012413142743696646,
+    0.29156859992347356
+  ],
+  "auprc_ci": [
+    0.024906620233535702,
+    0.17777893397016847
+  ],
+  "n_test_episodes": 7,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8
+  ],
+  "theta": 0.003811299335211516,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "act_encoder",
+  "task": "branch_view",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "train with scripts/train_policy.py act (GPU env)"
+}

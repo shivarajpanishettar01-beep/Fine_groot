@@ -1,0 +1,192 @@
+%% =====================================================================================================================
+\chapter{Pilot Results and Their Interpretation}
+\label{ch:results}
+
+All results in this chapter come from the pilot data (two sessions, \nEpisodes{} episodes) and a single training seed per
+trained detector, except the three action-fine-tuned seeds. They are a pilot, not the paper's final evidence: S1 contains
+one usable episode, so S1$\to$S2 trains on one episode and S2$\to$S1 tests on one episode.
+
+\section{Reproduction of the source study}
+
+\input{../generated/tab_faith}
+
+\Cref{tab:faith} lists the S1$\to$S2 rows of the faithfulness check. Agreement to four decimals means that the labels,
+the split, the feature alignment and the head are identical to the source study's; the new results below can therefore be
+compared with it directly.
+
+\section{Frame-level detection}
+
+\begingroup\renewcommand{\small}{\scriptsize}\setlength{\tabcolsep}{2.2pt}\input{../generated/tab_frame}\endgroup
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_roc_pr}
+\caption{ROC and precision-recall curves for branch view, trained on S1 and tested on S2.}
+\label{fig:roc-c}
+\end{figure}
+
+\Cref{tab:frame} is the main comparison, and \cref{fig:roc-c} shows the branch-view curves.
+
+\paragraph{Branch view.} Trained on S1 and tested on S2, the time-only control reaches
+\R{time_only_frac}{branch_view}{s1_to_s2}{auroc} \R{time_only_frac}{branch_view}{s1_to_s2}{ci}. The best image-based row is
+the BIFURC-like pipeline at \R{bifurc_like}{branch_view}{s1_to_s2}{auroc}, close to chance, followed by the Diffusion Policy
+encoder (\R{diffusion_encoder}{branch_view}{s1_to_s2}{auroc}), raw pixels (\R{pixels}{branch_view}{s1_to_s2}{auroc}), the
+raw-pixel CNN (\R{raw_cnn}{branch_view}{s1_to_s2}{auroc}), LoRA-adapted GR00T-H (\R{groot_lora}{branch_view}{s1_to_s2}{auroc}),
+the action-fine-tuned control (\R{groot_action_ft_us}{branch_view}{s1_to_s2}{auroc}), frozen GR00T-H
+(\R{groot_frozen_bmode}{branch_view}{s1_to_s2}{auroc}), full fine-tuning (\R{groot_full}{branch_view}{s1_to_s2}{auroc}) and
+the ACT encoder (\R{act_encoder}{branch_view}{s1_to_s2}{auroc}), all to be read against the control's
+\R{time_only_frac}{branch_view}{s1_to_s2}{auroc}. In the reverse direction, with a single S1 test episode, the control drops
+to \R{time_only_frac}{branch_view}{s2_to_s1}{auroc} and raw pixels reach \R{pixels}{branch_view}{s2_to_s1}{auroc}; these
+single-episode values carry no interval and support no conclusion.
+
+\paragraph{Vessel identity.} Here the order reverses. Frozen GR00T-H reaches
+\R{groot_frozen_bmode}{vein_identity}{s1_to_s2}{auroc} \R{groot_frozen_bmode}{vein_identity}{s1_to_s2}{ci} and LoRA
+\R{groot_lora}{vein_identity}{s1_to_s2}{auroc}, against \R{time_only_frac}{vein_identity}{s1_to_s2}{auroc} for the time-only
+control. Vessel identity is not tied to a moment in the episode in the same way, so the clock does not help, and the
+image features clearly carry information about which vein is under the probe. That information may be the depth of the
+phantom tube rather than its branching shape.
+
+\paragraph{Sensitivity at the training threshold.} For most image rows the sensitivity at the S1 threshold is close to
+1.00. This is not a strength: as shown in \cref{fig:threshold}, the threshold chosen on the in-sample scores of a single
+training episode is essentially zero, so nearly every test frame is above it, and the matching specificity is close to
+zero. The time-only control, whose one-dimensional head cannot separate the training frames perfectly, has a meaningful
+threshold and a sensitivity of \R{time_only_frac}{branch_view}{s1_to_s2}{sens_at_theta}.
+
+\section{Why several detectors are below chance}
+\label{sec:below-chance}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_pca}
+\caption{The first two principal components of the frozen GR00T-H features of all branch-view task frames. (a) Frames of
+S1 (one episode) occupy a region of their own. (b) The same frames coloured by label: target frames are spread over the
+map rather than forming a separate cluster.}
+\label{fig:pca}
+\end{figure}
+
+An AUROC well below 0.5 on the held-out session (frozen GR00T-H: \R{groot_frozen_bmode}{branch_view}{s1_to_s2}{auroc},
+against \R{time_only_frac}{branch_view}{s1_to_s2}{auroc} for the control) means that the head's direction, learned on S1,
+points the wrong way on S2. \Cref{fig:pca} shows why this is possible. The dominant directions of the feature space separate
+\emph{sessions} rather than labels: the single S1 episode occupies its own region, and inside each session the target frames
+are not a separate cluster. A head fitted on one episode picks whatever direction separates that episode's target frames
+from its other frames; with one episode, that direction can be dominated by episode-specific factors (the probe's
+position, the gain, the stage of the episode at which the view occurred), and on a new session those factors are arranged
+differently. A ranking can then be systematically reversed, which is what an AUROC below 0.5 expresses. The remedy is not
+a different head but more training episodes and sessions in which these factors vary independently of the label.
+
+\section{Paired comparisons}
+
+\input{../generated/tab_stats}
+
+The permutation tests (\cref{tab:stats}) compare LoRA-adapted GR00T-H with every other row on identical frames. The only
+difference distinguishable from zero at the 0.05 level is the one against the time-only control: LoRA trails it by
+\ST{time_only_frac}{branch_view}{dauroc} AUROC \ST{time_only_frac}{branch_view}{ci}, $p = \ST{time_only_frac}{branch_view}{p}$.
+Against frozen GR00T-H, the detection objective gains \ST{groot_frozen_bmode}{branch_view}{dauroc}
+($p = \ST{groot_frozen_bmode}{branch_view}{p}$), a shift in the right direction that seven test episodes cannot confirm.
+
+\section{Robot-level replay}
+
+\input{../generated/tab_robot}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{fig_score_heatmap}
+\caption{Replayed scores of six detectors on every S2 episode (rows) over time (columns), trained on S1. Cyan boxes:
+human view windows. A useful detector would be bright inside the boxes and dark elsewhere. The time-only score is a smooth
+ramp; the image detectors are bright for most of each episode, including the five episodes without any view window
+(episodes 1, 3, 5, 8, 9).}
+\label{fig:heatmap}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\textwidth]{fig_timelines}
+\caption{LoRA GR00T-H scores on three S2 episodes: an episode with a true detection, a non-target episode with false
+detections and a target episode with a missed view.}
+\label{fig:timelines-c}
+\end{figure}
+
+\Cref{tab:robot} and \cref{fig:heatmap} show what a robot would experience. LoRA-adapted GR00T-H detects the view in
+\RB{groot_lora}{s1_to_s2}{success} target episodes and fires falsely in \RB{groot_lora}{s1_to_s2}{wvfp} non-target episodes
+(\RB{groot_lora}{s1_to_s2}{fpmin} false detections per minute). The causal time-only control detects
+\RB{time_only_elapsed}{s1_to_s2}{success} and also fires in \RB{time_only_elapsed}{s1_to_s2}{wvfp}: its score is a ramp that
+crosses the threshold at roughly the same time in every episode, whether or not the view appears. The heat map makes the
+failure of the image detectors visible: their scores are high for most of every episode once the probe has settled, so
+their high stability values reflect a score that is high everywhere, not one that is high at the view.
+
+\section{Same session versus new session}
+\label{sec:degradation}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\textwidth]{fig_degradation}
+\caption{Branch-view AUROC on unseen episodes of a session seen in training (leave-one-episode-out inside S2) and on a new
+session (mean of both directions).}
+\label{fig:degradation-c}
+\end{figure}
+
+\Cref{fig:degradation-c} is the most direct evidence of session shortcuts. Scored on other episodes of the same session
+(leave-one-episode-out inside S2), frozen GR00T-H reaches \DG{groot_frozen_bmode}{same}, LoRA \DG{groot_lora}{same} and raw
+pixels \DG{pixels}{same}, against \DG{time_only_frac}{same} for the control. On a new session they reach
+\DG{groot_frozen_bmode}{new}, \DG{groot_lora}{new} and \DG{pixels}{new}, against \DG{time_only_frac}{new}. An evaluation by
+episode would have reported image detectors that beat the clock; the evaluation by session shows the opposite. This is the
+same phenomenon as hospital-specific signals in radiograph classifiers \cite{zech2018confound}: the features recognise the
+acquisition context.
+
+\section{Ablations}
+
+\input{../generated/tab_ablation}
+
+\Cref{tab:ablation} varies one factor at a time.
+\begin{itemize}
+  \item \textbf{Adaptation.} Neither LoRA (\R{groot_lora}{branch_view}{s1_to_s2}{auroc}) nor full fine-tuning
+  (\R{groot_full}{branch_view}{s1_to_s2}{auroc}) approaches the control (\R{time_only_frac}{branch_view}{s1_to_s2}{auroc}).
+  Full fine-tuning is not better than LoRA, as expected with one training episode.
+  \item \textbf{Wrist camera.} The wrist tokens alone reach \R{groot_frozen_wrist}{branch_view}{s1_to_s2}{auroc} on
+  S1$\to$S2, more than any ultrasound-only feature and still below the control (\R{time_only_frac}{branch_view}{s1_to_s2}{auroc}).
+  With the real wrist image in context, the ultrasound-token feature moves from
+  \R{groot_frozen_bmode}{branch_view}{s1_to_s2}{auroc} to \R{groot_frozen_us}{branch_view}{s1_to_s2}{auroc}. This is the
+  leakage path of \cref{sec:wrist-leak}, and it justifies the black wrist slot.
+  \item \textbf{Head.} A two-layer MLP instead of logistic regression changes the frozen ultrasound-token feature from
+  \R{groot_frozen_us}{branch_view}{s1_to_s2}{auroc} to \R{groot_frozen_us_mlp}{branch_view}{s1_to_s2}{auroc}, still far below
+  the control.
+  \item \textbf{Label.} Under the strict label (only frames in which both branches are held in view), the control reaches
+  \R{time_only_frac}{branch_view_strict}{s1_to_s2}{auroc} and the frozen feature
+  \R{groot_frozen_us}{branch_view_strict}{s1_to_s2}{auroc}. The conclusion does not depend on which positive definition is
+  used.
+\end{itemize}
+
+\section{Training behaviour}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_training}
+\caption{Training losses. (a) The detection objective of LoRA and full fine-tuning falls by two orders of magnitude within
+a few hundred steps in every task and direction. (b) The behaviour-cloning losses of ACT and Diffusion Policy decrease
+steadily over 20{,}000 steps.}
+\label{fig:training}
+\end{figure}
+
+\Cref{fig:training} shows that every trained encoder optimised its objective. The detection objective reaches a very low
+loss quickly, which on a training session of one episode means that the encoder can memorise the session; the weak
+held-out results are therefore not a failure to train but a failure to generalise across sessions. The behaviour-cloning
+losses decrease smoothly, so the policy encoders received a normal amount of training on their own task.
+
+\section{Summary of the pilot evidence}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+Question & Answer on the pilot data \\
+\midrule
+Does any image-based detector beat time on branch view? & No. The best image row reaches \R{bifurc_like}{branch_view}{s1_to_s2}{auroc}, the time-only control \R{time_only_frac}{branch_view}{s1_to_s2}{auroc}. \\
+Does detection-objective LoRA help? & Slightly: \ST{groot_frozen_bmode}{branch_view}{dauroc} AUROC over frozen, not significant with seven episodes. \\
+Do image features work within a session? & Yes (frozen GR00T-H \DG{groot_frozen_bmode}{same} on unseen episodes of S2), but not across sessions (\DG{groot_frozen_bmode}{new}). \\
+Is vessel identity recognised? & Yes, well above the control (\R{groot_frozen_bmode}{vein_identity}{s1_to_s2}{auroc} vs \R{time_only_frac}{vein_identity}{s1_to_s2}{auroc}), possibly from depth. \\
+Is the wrist camera a confound? & Yes: its tokens alone reach \R{groot_frozen_wrist}{branch_view}{s1_to_s2}{auroc} on branch view. \\
+Is the comparison fair to the VLA? & Yes in design (same head, threshold, split, inputs), but the training side is a single episode for every row. \\
+\bottomrule
+\end{tabularx}
+\end{table}

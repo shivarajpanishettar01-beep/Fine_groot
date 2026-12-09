@@ -1,0 +1,4 @@
+name: s1_to_s2
+train_session: session_20261124
+test_session: session_20261125
+# On the existing data S1 has ONE labelled episode (ep 4): threshold falls back to in-sample scores.

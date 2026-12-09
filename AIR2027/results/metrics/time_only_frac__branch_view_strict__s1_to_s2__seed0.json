@@ -1,0 +1,38 @@
+{
+  "n": 1919,
+  "n_pos": 178,
+  "auroc": 0.7722411890363927,
+  "auprc": 0.1677692672655417,
+  "prevalence": 0.09275664408546118,
+  "sens_at_spec90": 0.0,
+  "sens_at_spec95": 0.0,
+  "ece": 0.19109500804409885,
+  "sens_at_theta": 0.24157303370786518,
+  "spec_at_theta": 0.813325674899483,
+  "auroc_ci": [
+    0.5954441276464685,
+    0.9365520137962564
+  ],
+  "auprc_ci": [
+    0.04934758027180979,
+    0.5920854738475317
+  ],
+  "n_test_episodes": 7,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8
+  ],
+  "theta": 0.1910320772784896,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "time_only_frac",
+  "task": "branch_view_strict",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "position in episode (0-1), source paper's control; not causal"
+}

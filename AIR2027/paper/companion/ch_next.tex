@@ -1,0 +1,133 @@
+%% =====================================================================================================================
+\chapter{The Main Study: Capture Protocol, Gates and Remaining Work}
+\label{ch:next}
+
+\section{What the main study must achieve}
+
+The pilot shows that on data recorded in the usual way the view's timing predicts the label. The main study must make the
+image the only reliable source of information about the branch view. In terms of the time-only control, the target is
+that, within each session, a detector that sees only elapsed time ranks branch-view frames close to chance. If an image
+detector then beats the control across sessions, the result can be attributed to the image.
+
+\section{Design of the capture}
+
+\paragraph{Sessions and blocks.} Six sessions on four days. A session is one setup of the rig: between sessions the phantom
+is removed and replaced, fresh gel is applied and the probe is remounted. Sessions on days 1 and 2 form block S1, sessions on
+days 3 and 4 form block S2. The blocks are fixed before recording so that the split cannot be chosen after the results are
+known. Each side of the benchmark then has three sessions and about 78 episodes.
+
+\paragraph{Episode types.} Twenty-six episodes per session, in a random order printed on the session sheet:
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{lcX}
+\toprule
+Type & per session & What it contributes \\
+\midrule
+T-long & 6 & start far up the trunk (FAR tape mark): late onsets \\
+T-short & 4 & start just before the split (NEAR mark): early onsets \\
+T-first & 4 & start with both branches in view, then scan away: onset at contact, positives before negatives \\
+T-revisit & 4 & reach the view, leave it, return: two onsets per episode \\
+One-branch & 3 & follow a single branch: the hardest negatives, on the bifurcated vein \\
+Wrong vein & 5 & stay on vein 1 or vein 3: non-target episodes for the wrong-vein FP audit \\
+Recovery & 0 (on hold) & start on the wrong vein and find the view; to be added later \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Why this breaks the confound.} Let $T_{\mathrm{on}}$ be the onset time of the view in a target episode and $D$
+the episode duration. In the pilot, $T_{\mathrm{on}}$ lay between \onsetMin~s and \onsetMax~s and $D \approx 30$~s in
+every episode, so the conditional probability $\Prob(y = 1 \mid t)$ rose steeply with $t$. In the new design $T_{\mathrm{on}}$
+ranges from about 0~s (T-first) to more than 20~s (T-long), positives occur both before and after negatives within an
+episode (T-first, T-revisit), $D$ is not fixed, and non-target episodes have the same range of durations. Under such a
+mixture $\Prob(y=1\mid t)$ becomes nearly flat in $t$, and the time-only AUROC approaches 0.5. The gates below check this
+on the recorded data rather than assuming it.
+
+\paragraph{Recording rules.} Frame averaging 1--2 (it was 4), force mode with one setpoint for the whole campaign, speed
+$\le 10$~mm/s on the vector norm, a 15~N hard stop, no fixed recording length, lowering and lifting $\le 2$~s each, the wrist
+camera recorded but never used as an input, and the third-person webcam switched off to save storage.
+
+\paragraph{Labels.} Every frame receives exactly one phrase from a fixed vocabulary of ten, in which ``follow the branches of
+bifurcated vein'' is used only when both lumens are visible and separate and ``follow one branch of bifurcated vein'' is used
+otherwise. A second annotator labels 10\% of the episodes, and Cohen's $\kappa$ on the per-frame branch label must be at
+least 0.8:
+\begin{equation}
+  \kappa = \frac{p_o - p_e}{1 - p_e}, \qquad p_e = \sum_{c\in\{0,1\}} \hat\pi^{(1)}_c\, \hat\pi^{(2)}_c ,
+\end{equation}
+where $p_o$ is the observed agreement and $\hat\pi^{(a)}_c$ the share of frames annotator $a$ labels as class $c$.
+
+\section{Quality gates}
+
+Each session is checked on the day it is recorded, after labelling. Let $\set{E}_s$ be its episodes, $\set{T}_s$ the target
+episodes, $a_e$ the first onset and $D_e$ the duration of episode $e$, and $c_e$ its first contact time.
+
+\begin{definition}[Gates]
+\begin{align}
+  \text{G1 (time confound):}\quad & \AUROC_{\mathrm{LOEO}}(\text{time-only}, s) \le 0.65, \\
+  \text{G2 (onset spread):}\quad & Q_{0.9}(\{a_e\}) - Q_{0.1}(\{a_e\}) \ge 15\text{ s} \ \text{and}\
+  \tfrac{1}{\lvert\set{T}_s\rvert}\textstyle\sum_{e\in\set{T}_s}\ind[a_e \le D_e/3] \ge 0.25, \\
+  \text{G3 (episode mix):}\quad & \lvert\set{T}_s\rvert \ge 6,\ \lvert\set{E}_s\setminus\set{T}_s\rvert \ge 4,\
+  \textstyle\sum_{e\in\set{T}_s}\ind[a_e - c_e \le 3\text{ s}] \ge 2, \\
+  \text{G4 (durations):}\quad & \operatorname{std}(\{D_e\}) / \operatorname{mean}(\{D_e\}) \ge 0.2 .
+\end{align}
+\end{definition}
+
+G1 is the decisive gate: it measures the confound directly. The other three gates check that the design was followed. On
+the pilot S2 session the gates give a within-session time-only AUROC of \gateTimeAuroc{} and an onset spread of
+\gateOnsetSpread~s, and all four fail.
+
+\section{Threats to validity}
+
+\begin{itemize}
+  \item \textbf{Small number of episodes.} Every inferential statement is limited by the number of test episodes; seven
+  episodes allow $p$-values no smaller than about 0.008. The main study raises this to about 78 per block.
+  \item \textbf{One phantom, one operator.} Results may not transfer to other phantoms, operators or to human anatomy.
+  \item \textbf{Depth as a cue for vessel identity.} The bifurcated and non-bifurcated veins may lie at different depths.
+  \item \textbf{Label quality.} Pilot labels were model-assisted drafts; the main study requires reviewed labels and an
+  agreement measurement.
+  \item \textbf{Single seeds.} Every trained detector except the action-fine-tuned control was run with one seed on the
+  pilot data.
+  \item \textbf{Untuned classical baseline.} The BIFURC-like pipeline was not tuned and is a lower bound.
+  \item \textbf{Offline only.} All robot-level metrics come from replay of recorded episodes, not from closed-loop control.
+  \item \textbf{Session-specific factors.} Even with six sessions, factors shared by all sessions (the same phantom, the
+  same imaging preset) cannot be ruled out as cues.
+\end{itemize}
+
+\section{What remains to be done}
+\label{sec:todo}
+
+\subsection{Before training on the new data}
+\begin{enumerate}
+  \item Record the remaining sessions following the printed plan, including the wrong-vein and one-branch episodes that the
+  first session (\texttt{session\_20261208}) lacks. Set frame averaging to 1--2 and the speed limit to 10~mm/s.
+  \item Label every frame of every session in usann with the fixed phrase vocabulary, have a second person label three
+  episodes per session, and compute $\kappa$.
+  \item Write the episode-to-session map and the block file (\texttt{data/splits/blocks.json}).
+  \item Run \texttt{build\_labels.py} and \texttt{check\_session.py} per session; a session that fails G1 is kept but the
+  cause must be fixed in the next session.
+  \item Run the faithfulness check again, then extract the frame cache and the frozen GR00T-H features for every frame.
+\end{enumerate}
+
+\subsection{Training and evaluation}
+\begin{enumerate}
+  \item Mine hard negatives on each training block and train LoRA GR00T-H for both tasks and both directions, with three seeds.
+  \item Train the raw-pixel CNN and full fine-tuning with three seeds; retrain ACT and Diffusion Policy if their behaviour-cloning
+  data are extended.
+  \item Tune the BIFURC-like parameters on the training block only, so that it is a fair external comparison.
+  \item Run frame-level evaluation, robot-level replay, ablations and permutation tests; regenerate every table, figure and
+  macro, and recompile the paper and this document.
+\end{enumerate}
+
+\subsection{Writing}
+\begin{enumerate}
+  \item Replace the two \TBD{outcome} sentences of the paper's abstract and discussion with the outcome that the main study
+  supports, and fill the main-study table.
+  \item Add a photograph of the rig, author names, affiliations and the target venue.
+  \item Check the page numbers and volumes of the bibliography.
+\end{enumerate}
+
+\subsection{Beyond the paper}
+Temporal heads over short windows; conditioning the head on the instruction (pooling text tokens) so that a branch-A or
+branch-B command can change the output; depth-matched vessel configurations; closed-loop use of the detector on the robot;
+additional phantoms and in-vivo data.

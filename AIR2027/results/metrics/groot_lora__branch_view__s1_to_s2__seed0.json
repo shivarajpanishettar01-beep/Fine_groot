@@ -1,0 +1,38 @@
+{
+  "n": 1919,
+  "n_pos": 298,
+  "auroc": 0.24408352620182258,
+  "auprc": 0.10054941325938377,
+  "prevalence": 0.1552892131318395,
+  "sens_at_spec90": 0.0,
+  "sens_at_spec95": 0.0,
+  "ece": 0.6912274259942318,
+  "sens_at_theta": 1.0,
+  "spec_at_theta": 0.0,
+  "auroc_ci": [
+    0.10106020695997835,
+    0.4617326921801116
+  ],
+  "auprc_ci": [
+    0.0261348702017339,
+    0.23110539894632323
+  ],
+  "n_test_episodes": 7,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8
+  ],
+  "theta": 0.0004057626938447357,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "groot_lora",
+  "task": "branch_view",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "train with scripts/train_groot.py lora (GPU env)"
+}

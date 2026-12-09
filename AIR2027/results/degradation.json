@@ -1,0 +1,50 @@
+{
+  "time_only_frac": {
+    "other_episode_same_session": 0.7901556334850058,
+    "new_session_mean": 0.6912359912716446,
+    "new_session": [
+      0.8730380202791382,
+      0.5094339622641509
+    ]
+  },
+  "pixels": {
+    "other_episode_same_session": 0.9451214967974861,
+    "new_session_mean": 0.4796558568315502,
+    "new_session": [
+      0.2953548021148599,
+      0.6639569115482404
+    ]
+  },
+  "bifurc_like": {
+    "other_episode_same_session": 0.1585078810412,
+    "new_session_mean": 0.46461955377892566,
+    "new_session": [
+      0.4826480464043654,
+      0.4465910611534859
+    ]
+  },
+  "groot_frozen_bmode": {
+    "other_episode_same_session": 0.9130508137739154,
+    "new_session_mean": 0.14637534882569855,
+    "new_session": [
+      0.1383281096679902,
+      0.1544225879834069
+    ]
+  },
+  "groot_action_ft_s43_us": {
+    "other_episode_same_session": 0.9040342981588132,
+    "new_session_mean": 0.20795294228980343,
+    "new_session": [
+      0.22542013588430374,
+      0.1904857486953031
+    ]
+  },
+  "groot_lora": {
+    "other_episode_same_session": 0.8768315605993482,
+    "new_session_mean": 0.19112379173733574,
+    "new_session": [
+      0.24408352620182258,
+      0.13816405727284892
+    ]
+  }
+}

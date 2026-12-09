@@ -1,0 +1,12 @@
+{
+  "theta": 1.394114719575806e-16,
+  "target_spec": 0.9,
+  "source": "train_session",
+  "train_session": "session_20261124",
+  "theta_source": "in_sample",
+  "train_spec_at_theta": 0.9010989010989011,
+  "n_train_frames": 438,
+  "n_train_episodes": 1,
+  "n_calibration_frames": 438,
+  "description": "RUN3 B1 action-fine-tuned (seed 44), frozen, mean over us image tokens; NEGATIVE CONTROL"
+}

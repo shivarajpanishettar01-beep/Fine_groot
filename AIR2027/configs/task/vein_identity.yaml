@@ -1,0 +1,4 @@
+name: vein_identity
+# SECONDARY. Bifurcated vs non-bifurcated vein. Caveat (source paper): may reflect tube depth, not anatomy.
+mask: vein_task
+label: on_bifurcated_vein

@@ -1,0 +1,15 @@
+# Upper bound, expected to overfit on the current data. Same pipeline, objective, data and steps as groot_lora,
+# but no adapters: every vision-block and kept language-layer weight is trainable (fp32 master weights, bf16 compute).
+name: groot_full
+pipeline_profile: prelim_bif_B1_s42
+train:
+  full: true
+  steps: 600
+  batch: 16
+  lr_adapter: 0.00001          # backbone LR (10x below LoRA's adapter LR)
+  lr_head: 0.001
+  weight_decay: 0.01
+  phase_weight: 0.5
+  hard_negative_factor: 3.0
+  phase_batch: 8
+  augment: true

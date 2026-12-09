@@ -1,0 +1,201 @@
+{
+  "git_hash": "not-a-git-repository",
+  "grid": [
+    48,
+    64
+  ],
+  "n_pca": 30,
+  "fps": 30.0,
+  "episode_to_recording": {
+    "0": {
+      "recording": "session_20261125/episode_005",
+      "ncc": 0.9999991047334627,
+      "runner_up_ncc": 0.9898342171280414
+    },
+    "1": {
+      "recording": "session_20261125/episode_008",
+      "ncc": 0.9993531767697078,
+      "runner_up_ncc": 0.9909083714444742
+    },
+    "2": {
+      "recording": "session_20261125/episode_011",
+      "ncc": 0.9999489750505891,
+      "runner_up_ncc": 0.9965169198461131
+    },
+    "3": {
+      "recording": "session_20261125/episode_020",
+      "ncc": 0.999472962288704,
+      "runner_up_ncc": 0.9903626476023575
+    },
+    "4": {
+      "recording": "session_20261124/episode_019",
+      "ncc": 0.9999983291791523,
+      "runner_up_ncc": 0.9482446776390941
+    },
+    "5": {
+      "recording": "session_20261125/episode_009",
+      "ncc": 0.9999993209963068,
+      "runner_up_ncc": 0.9942325333724539
+    },
+    "6": {
+      "recording": "session_20261125/episode_015",
+      "ncc": 0.9999983175598239,
+      "runner_up_ncc": 0.9878234441514001
+    },
+    "7": {
+      "recording": "session_20261124/episode_028",
+      "ncc": 0.9999955773934468,
+      "runner_up_ncc": 0.9405942859782305
+    },
+    "8": {
+      "recording": "session_20261125/episode_004",
+      "ncc": 0.9999974084793384,
+      "runner_up_ncc": 0.9930929612587908
+    },
+    "9": {
+      "recording": "session_20261125/episode_013",
+      "ncc": 0.9999993337925054,
+      "runner_up_ncc": 0.9896583773377196
+    }
+  },
+  "results": {
+    "vein_type": {
+      "by_episode": {
+        "n_frames": 3743,
+        "n_positive": 2588,
+        "image_auroc": 0.9087399720320896,
+        "non_image_auroc": 0.21862341676870273,
+        "brightness_auroc": 0.2638574974741899,
+        "null_mean": 0.43899286487526806,
+        "null_max": 0.7361163004896359,
+        "n_null": 100,
+        "null_p": 0.009900990099009901,
+        "per_episode_auroc": {
+          "4": 1.0,
+          "5": 0.5779967159277505,
+          "6": 1.0,
+          "8": 0.9820771765706389
+        }
+      },
+      "train_session_20261124_test_session_20261125": {
+        "n_frames": 3743,
+        "n_positive": 2588,
+        "image_auroc": 0.6918849164410357,
+        "non_image_auroc": 0.5448166936752858,
+        "brightness_auroc": 0.3759935313518066,
+        "null_mean": 0.486768809763066,
+        "null_max": 0.8288693912683583,
+        "n_null": 97,
+        "null_p": 0.08163265306122448,
+        "per_episode_auroc": {
+          "5": 0.0016642258021568365,
+          "6": 1.0,
+          "8": 0.6833847135112151
+        },
+        "test_episodes": [
+          0,
+          1,
+          2,
+          3,
+          5,
+          6,
+          8,
+          9
+        ]
+      },
+      "train_session_20261125_test_session_20261124": {
+        "n_frames": 3743,
+        "n_positive": 2588,
+        "image_auroc": 1.0,
+        "non_image_auroc": 0.2687082370079488,
+        "brightness_auroc": 0.0878170820533933,
+        "null_mean": 0.44830047555388775,
+        "null_max": 0.9981524249422633,
+        "n_null": 97,
+        "null_p": 0.01020408163265306,
+        "per_episode_auroc": {
+          "4": 1.0
+        },
+        "test_episodes": [
+          4
+        ]
+      }
+    },
+    "branch_view": {
+      "by_episode": {
+        "n_frames": 2266,
+        "n_positive": 457,
+        "image_auroc": 0.7633489493935622,
+        "non_image_auroc": 0.6458069487234384,
+        "brightness_auroc": 0.20954732779090202,
+        "null_mean": 0.483518878661073,
+        "null_max": 0.9365395427286356,
+        "n_null": 78,
+        "null_p": 0.06329113924050633,
+        "per_episode_auroc": {
+          "0": 0.9882458770614692,
+          "2": 0.43349134525605115,
+          "4": 0.5707547169811321,
+          "6": 1.0
+        }
+      },
+      "train_session_20261124_test_session_20261125": {
+        "n_frames": 2266,
+        "n_positive": 457,
+        "image_auroc": 0.36430304435492217,
+        "non_image_auroc": 0.8593936959950979,
+        "brightness_auroc": 0.4800158573090602,
+        "null_mean": 0.4952022858078669,
+        "null_max": 0.9543888392413861,
+        "n_null": 62,
+        "null_p": 0.6984126984126984,
+        "per_episode_auroc": {
+          "0": 0.69904047976012,
+          "2": 0.5341162105867988,
+          "6": 0.9020833333333333
+        },
+        "test_episodes": [
+          0,
+          1,
+          2,
+          3,
+          5,
+          6,
+          8
+        ]
+      },
+      "train_session_20261125_test_session_20261124": {
+        "n_frames": 2266,
+        "n_positive": 457,
+        "image_auroc": 0.5707547169811321,
+        "non_image_auroc": 0.13113876622507695,
+        "brightness_auroc": 0.4624648735447612,
+        "null_mean": 0.48005165167649955,
+        "null_max": 0.9850152905198777,
+        "n_null": 62,
+        "null_p": 0.36507936507936506,
+        "per_episode_auroc": {
+          "4": 0.5707547169811321
+        },
+        "test_episodes": [
+          4
+        ]
+      }
+    }
+  },
+  "macros": {
+    "bifVisGitHash": "not-a-git-repository",
+    "bifVisNEpisodes": "10",
+    "bifVisNFrames": "3743",
+    "bifVisAUROC": "0.91",
+    "bifVisNonImage": "0.22",
+    "bifVisBright": "0.26",
+    "bifVisNullP": "0.01",
+    "bifVisDayFwd": "1.00",
+    "bifVisDayFwdNTest": "1",
+    "bifVisDayBack": "0.69",
+    "bifVisDayBackP": "0.08",
+    "bifVisBranchAUROC": "0.76"
+  },
+  "note": "Splits: by_episode = leave one episode out. train_<day>_test_<day> = recording-day split; day assignment comes from matching force traces to the pilot recordings."
+}

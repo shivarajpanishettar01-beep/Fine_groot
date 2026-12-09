@@ -1,0 +1,32 @@
+{
+  "n": 438,
+  "n_pos": 347,
+  "auroc": 0.5,
+  "auprc": 0.7922374429223744,
+  "prevalence": 0.7922374429223744,
+  "sens_at_spec90": 0.0,
+  "sens_at_spec95": 0.0,
+  "ece": 0.11417256186195701,
+  "sens_at_theta": 0.0,
+  "spec_at_theta": 1.0,
+  "auroc_ci": [
+    0.5,
+    0.5
+  ],
+  "auprc_ci": [
+    0.7922374429223744,
+    0.7922374429223744
+  ],
+  "n_test_episodes": 1,
+  "test_episodes": [
+    4
+  ],
+  "theta": 0.7743549678949859,
+  "theta_source": "loeo_train_session",
+  "n_train_episodes": 8,
+  "method": "chance",
+  "task": "vein_identity",
+  "split": "s2_to_s1",
+  "seed": 0,
+  "description": "constant input"
+}

@@ -1,0 +1,4 @@
+name: s2_to_s1
+train_session: session_20261125
+test_session: session_20261124
+# On the existing data the test side is ONE episode (ep 4): bootstrap intervals are degenerate.

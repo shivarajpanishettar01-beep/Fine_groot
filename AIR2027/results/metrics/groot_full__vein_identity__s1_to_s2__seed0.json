@@ -1,0 +1,39 @@
+{
+  "n": 3305,
+  "n_pos": 2241,
+  "auroc": 0.8453609760680147,
+  "auprc": 0.9114899662098466,
+  "prevalence": 0.6780635400907715,
+  "sens_at_spec90": 0.499330655957162,
+  "sens_at_spec95": 0.49888442659527,
+  "ece": 0.3489638267150313,
+  "sens_at_theta": 1.0,
+  "spec_at_theta": 0.0,
+  "auroc_ci": [
+    0.5705526258347114,
+    0.9884766320362983
+  ],
+  "auprc_ci": [
+    0.7401789457460771,
+    0.996352115783987
+  ],
+  "n_test_episodes": 8,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8,
+    9
+  ],
+  "theta": 2.0313323102883323e-20,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "groot_full",
+  "task": "vein_identity",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "train with scripts/train_groot.py full (GPU env)"
+}

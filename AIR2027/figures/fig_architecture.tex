@@ -1,0 +1,14 @@
+% Fig 2: architecture. Backbone -> pooled image tokens -> head -> threshold + refractory. No action expert, no stop branch.
+\documentclass[tikz,border=4pt]{standalone}
+\usetikzlibrary{arrows.meta,positioning}
+\begin{document}
+\begin{tikzpicture}[node distance=7mm, box/.style={draw, rounded corners, align=center, minimum height=10mm, font=\small}, >=Stealth]
+\node[box] (img) {B-mode frame\\(+ optional instruction)};
+\node[box, right=of img] (bb) {Encoder\\(GR00T-H frozen / LoRA / full,\\raw CNN, ACT, diffusion)};
+\node[box, right=of bb] (pool) {Mean over\\image tokens\\$\phi \in \mathbb{R}^{D}$};
+\node[box, right=of pool] (head) {Shared head\\(logistic / MLP /\\temporal)};
+\node[box, right=of head] (rule) {Threshold $\theta$\\(train session)\\+ 1\,s refractory};
+\node[box, right=of rule] (out) {View\\detected};
+\draw[->] (img) -- (bb); \draw[->] (bb) -- (pool); \draw[->] (pool) -- (head); \draw[->] (head) -- node[above, font=\scriptsize]{$p_t$} (rule); \draw[->] (rule) -- (out);
+\end{tikzpicture}
+\end{document}

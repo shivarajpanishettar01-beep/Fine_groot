@@ -1,0 +1,245 @@
+%% =====================================================================================================================
+\chapter{The Robot, the Recordings and the Labels}
+\label{ch:data}
+
+\section{Clinical motivation}
+
+Peripheral and central venous access are among the most frequent invasive procedures in medicine. They are performed
+under ultrasound guidance because the operator must see the vessel, avoid the artery that usually runs beside it, and
+place the needle in a straight, uncomplicated segment. Bifurcations, where one vessel divides into two, matter in this
+setting for three reasons. They are anatomical landmarks that let a scanning system know where along the vessel tree
+it is; they mark regions where a needle should not be placed, because the vessel wall geometry is complex and the
+lumen changes shape; and they are what an operator is often asked to find first when the target segment is defined
+relative to them. A robotic scanner that is meant to support or automate such procedures therefore needs a perception
+module that answers, for every image, the question \emph{is the bifurcation in view now?}
+
+\section{Ultrasound image formation in brief}
+
+The probe is a linear array of piezoelectric elements. It transmits short pulses into the tissue and records the echoes.
+For each of its $L$ scan lines (here $L = 128$) the received radio-frequency (RF) signal $r(\tau)$ is a function of the
+echo delay $\tau$, which maps to depth $z = c\tau/2$ with the speed of sound $c \approx 1540$~m/s. The B-mode image is
+obtained by envelope detection and logarithmic compression:
+\begin{equation}
+  I(z, \ell) = \operatorname{clip}\!\left( \frac{20\log_{10} \lvert \mathcal{H}\{r_\ell\}(z) \rvert - I_0}{\mathrm{DR}},\, 0,\, 1 \right),
+\end{equation}
+where $\mathcal{H}$ is the analytic signal (Hilbert transform), $I_0$ an offset set by the gain and $\mathrm{DR}$ the
+displayed dynamic range (72~dB in our recordings). Three physical effects shape the image and motivate the
+augmentations of \cref{sec:augment}:
+\begin{itemize}
+  \item \textbf{Attenuation.} The amplitude decays with depth as $\exp(-\alpha f z)$, with $\alpha$ of the order of
+  $0.5$~dB\,cm$^{-1}$\,MHz$^{-1}$ in soft tissue and $f$ the centre frequency (12~MHz here). Time-gain compensation
+  (TGC) multiplies the signal by a user-set, depth-dependent gain curve to compensate.
+  \item \textbf{Speckle.} The echo of a resolution cell is the sum of many sub-resolution scatterers with random phases.
+  The envelope is then approximately Rayleigh distributed, and the image can be modelled as the product of the
+  underlying echogenicity and a multiplicative noise field. This is why speckle augmentation is multiplicative.
+  \item \textbf{Anechoic lumens.} Blood (or the fluid in a phantom tube) scatters very little, so a vessel cut in
+  cross-section appears as a dark ellipse with a bright posterior wall. In a transverse view of a bifurcation, a single
+  dark ellipse (the trunk) widens, becomes a figure-of-eight and then separates into two ellipses (the branches).
+\end{itemize}
+
+\section{The robotic platform}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[iso, scale=0.8]
+  % table
+  \isobox{-1}{-1}{-0.25}{9}{7}{0.25}{gray}
+  % phantom block
+  \isobox{1}{1}{0}{4.2}{3.2}{1.0}{orange}
+  % veins on the phantom surface (drawn on the top face)
+  \draw[line width=2.2pt, blue!70!black] (1.4,2.6,1) -- (2.8,2.6,1) -- (4.0,2.15,1);
+  \draw[line width=2.2pt, blue!70!black] (2.8,2.6,1) -- (4.0,3.05,1);
+  \draw[line width=1.8pt, blue!50!black] (1.4,1.6,1) -- (4.9,1.6,1);
+  \draw[line width=1.8pt, blue!50!black] (1.4,3.7,1) -- (4.9,3.7,1);
+  % robot base and links
+  \isobox{6}{3}{0}{1.2}{1.2}{0.6}{black}
+  \isobox{6.25}{3.25}{0.6}{0.7}{0.7}{2.4}{gray}
+  \isobox{3.2}{3.25}{2.8}{3.75}{0.6}{0.55}{gray}
+  \isobox{3.2}{2.6}{1.8}{0.55}{0.65}{1.55}{gray}
+  % force-torque sensor + probe
+  \isobox{3.2}{2.55}{1.55}{0.55}{0.75}{0.25}{red}
+  \isobox{3.3}{2.6}{1.0}{0.35}{0.65}{0.55}{white}
+  % wrist camera
+  \isobox{2.35}{2.65}{2.0}{0.55}{0.45}{0.35}{blue}
+  % labels (drawn last, with leader lines)
+  \tikzset{lab/.style={font=\scriptsize, fill=white, inner sep=1pt, align=left}}
+  \node[lab, anchor=west] (la) at (8.5,4.5,3.2) {UR7e arm (6 DoF, force mode)};
+  \draw[gray] (la.west) -- (6.6,3.6,2.4);
+  \node[lab, anchor=east] (lb) at (0.5,4.5,3.2) {wrist camera (D415)};
+  \draw[gray] (lb.east) -- (2.5,2.9,2.2);
+  \node[lab, anchor=east] (lc) at (0.2,3.6,1.9) {force/torque sensor};
+  \draw[gray] (lc.east) -- (3.25,2.6,1.65);
+  \node[lab, anchor=east] (ld) at (-0.2,2.6,1.2) {Telemed MPRO-L40S linear probe};
+  \draw[gray] (ld.east) -- (3.3,2.9,1.2);
+  \node[lab, anchor=west] (le) at (5.8,0.2,1.6) {bifurcated vein (vein 2)};
+  \draw[gray] (le.west) -- (3.6,2.3,1);
+  \node[lab, anchor=west] (lf) at (6.2,0.6,0.6) {vein 1 / vein 3};
+  \draw[gray] (lf.west) -- (4.6,1.6,1);
+  \node[lab] at (2.5,0.4,-0.1) {vascular phantom};
+\end{tikzpicture}
+\caption{Isometric sketch of the recording platform (not to scale). A UR7e arm holds the linear ultrasound probe through
+a force/torque sensor. A wrist camera looks at the phantom from outside. The phantom contains a bifurcated vein and
+two non-bifurcated veins. The operator teleoperates the probe in force mode, so contact pressure is regulated while
+the operator commands in-plane motion and tilt.}
+\label{fig:rig}
+\end{figure}
+
+\Cref{fig:rig} sketches the platform. A Universal Robots UR7e arm carries a Telemed MPRO-L40S linear probe through a
+force/torque sensor. The probe is imaged by the MicrUs ultrasound engine at a centre frequency of 12~MHz, a depth of
+40~mm, a focus of 16~mm and a dynamic range of 72~dB, producing $793 \times 800$ B-mode images with a pixel spacing of
+0.051~mm. An Intel RealSense D415 on the wrist records the scene from outside. The operator drives the probe with a
+teleoperation interface in the robot's force mode: the robot regulates the contact force along the probe axis to a
+setpoint (7~N in the pilot recordings) and executes the commanded in-plane velocity and tilt.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{llrl}
+\toprule
+Stream (ROS 2 topic) & Content & Rate & Used by \\
+\midrule
+\texttt{/micrus/bmode} & B-mode image, $793\times800$, 8-bit & 27.4~Hz & every detector \\
+\texttt{/micrus/frame\_info} & imaging settings per frame & 27.4~Hz & quality checks \\
+\texttt{/robot/tcp\_pose} & probe pose (position, quaternion) & 50~Hz & BC state, replay \\
+\texttt{/robot/wrench} & contact force and torque & 50~Hz & BC state, contact check \\
+\texttt{/teleop/twist} & commanded probe velocity & 50~Hz & data analysis \\
+\texttt{/wrist/d415/color/image\_raw} & wrist RGB, $640\times480$ & 15~Hz & ablation only \\
+\bottomrule
+\end{tabular}
+\caption{Recorded streams. The detectors of the main comparison read only the B-mode image. The wrist camera is used
+only in the input ablation, because it reveals the probe position (\cref{sec:wrist-leak}).}
+\label{tab:streams}
+\end{table}
+
+\section{From recordings to a frame-level dataset}
+
+\subsection{Clocks and alignment}
+Each message carries a header time stamp set at acquisition. Stamps, not the arrival time at the recorder, define the
+time axis: the wrist camera arrives about 70~ms after its stamp, whereas pose and wrench arrive within a fraction of a
+millisecond, so arrival times would misalign the streams. For a target time grid $\{t_k\}$ and a stream with stamps
+$\{u_j\}$ and samples $\{v_j\}$, image streams take the nearest sample,
+\begin{equation}
+  \hat v(t_k) = v_{j^*(k)}, \qquad j^*(k) = \argmin_j \lvert u_j - t_k \rvert,
+\end{equation}
+positions are interpolated linearly, and orientations are interpolated on the unit-quaternion sphere by spherical
+linear interpolation:
+\begin{equation}
+  \operatorname{slerp}(q_0, q_1; \lambda) = \frac{\sin((1-\lambda)\Omega)}{\sin\Omega} q_0 + \frac{\sin(\lambda\Omega)}{\sin\Omega} q_1,
+  \qquad \cos\Omega = \langle q_0, q_1 \rangle,\quad \lambda = \frac{t_k - u_j}{u_{j+1} - u_j}.
+\end{equation}
+
+\subsection{The pilot dataset}
+The labelled pilot dataset was exported at \fps~frames per second, one row per ultrasound frame. It contains \nEpisodes{}
+episodes (\nFrames{} frames, mean duration \epDuration~s) of the bifurcated vein recorded on two consecutive days. We
+call the two recording sessions S1 (\texttt{session\_20261124}, \nSOneEp{} episodes) and S2
+(\texttt{session\_20261125}, \nSTwoEp{} episodes). The episode-to-session assignment was obtained in the source study
+by matching each episode's force trace to the raw recordings.
+
+The behaviour-cloning encoders (ACT, Diffusion Policy) and the action-fine-tuned GR00T-H control were trained on a
+different, larger dataset: the training split of the full teleoperation recordings (121 episodes on three veins,
+54{,}039 frames at 15~Hz), which excludes S2 but contains S1. This is noted wherever it matters.
+
+\section{Labels}
+\label{sec:labels}
+
+\subsection{From words to phases}
+Every frame of the pilot data carries a free-text step description, such as ``Keep both branches of bifurcated vein in
+view.'' A deterministic parser maps each description to one of six \emph{phases} by matching fixed phrases, in a fixed
+order (first match wins), and refuses any description that matches no rule:
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l>{\raggedright\arraybackslash}p{6.2cm}X}
+\toprule
+Phase & Matching phrases & Meaning \\
+\midrule
+both\_branches & ``both branches of'' & holding both branches in view \\
+follow\_branches & ``follow the branches of'', ``follow one branch of'' & moving past the split along the branches \\
+probe\_lifted & ``lower the probe onto'', ``lift the probe off'', ``above the phantom without settling'' & no stable contact \\
+wrong\_vein & ``stays on non bifurcated'', ``slides away from'', ``does not come into the middle'' & on vein 1 or vein 3 \\
+slide\_across & ``slide sideways'' & moving between veins \\
+scan\_along & ``scan along'', ``keep (bifurcated) vein centred/centered'' & on the trunk, one lumen \\
+\bottomrule
+\end{tabularx}
+\caption{Phase rules. The phase is the auxiliary target of the detection objective (\cref{sec:objective}).}
+\end{table}
+
+\subsection{Task masks and labels}
+The source study defined the tasks through three phrase sets that we reproduce exactly. Let $d_{e,k}$ be the normalised
+(lower-case, whitespace-collapsed) description of a frame and $\mathrm{has}(d, \mathcal{P})$ indicate that $d$ contains
+at least one phrase of the set $\mathcal{P}$. With
+$\mathcal{P}_{\mathrm{br}} = \{\text{``branches of''}\}$,
+$\mathcal{P}_{\mathrm{oth}} = \{\text{``bifurcated vein centered''}, \text{``toward the trunk''}, \text{``keep vein centr''},
+\text{``keep vein centered''}\}$,
+$\mathcal{P}_{\mathrm{tb}} = \{\text{``toward the branches''}\}$ and
+$\mathcal{P}_{\mathrm{nb}} = \{\text{``stays on non bifurcated''}\}$, define the indicators
+\begin{align}
+  b_{e,k} &= \mathrm{has}(d_{e,k}, \mathcal{P}_{\mathrm{br}}), \qquad
+  o_{e,k} = \mathrm{has}(d_{e,k}, \mathcal{P}_{\mathrm{oth}}), \\
+  \mathrm{bif}_{e,k} &= b_{e,k} \lor o_{e,k} \lor \mathrm{has}(d_{e,k}, \mathcal{P}_{\mathrm{tb}}), \qquad
+  \mathrm{nbif}_{e,k} = \mathrm{has}(d_{e,k}, \mathcal{P}_{\mathrm{nb}}) \land \lnot \mathrm{bif}_{e,k}.
+\end{align}
+The two tasks are then
+\begin{align}
+  \text{branch view:}\quad & m_{e,k} = b_{e,k} \lor o_{e,k}, && y_{e,k} = b_{e,k}, \\
+  \text{vessel identity:}\quad & m_{e,k} = \mathrm{bif}_{e,k} \lor \mathrm{nbif}_{e,k}, && y_{e,k} = \mathrm{bif}_{e,k}.
+\end{align}
+Frames with $m_{e,k}=0$ are outside the task: they are never scored at frame level, but they are replayed at robot level
+and can be mined as hard negatives. The phrase ``branches of'' matches both ``keep both branches of \dots'' and ``follow
+the branches of \dots'', so the source study's positive class contains both phases. The strict variant uses only
+``both branches of''. For the main study, the capture protocol (\cref{ch:next}) reserves ``follow the branches'' for
+frames in which both lumens are visible and separate, and introduces ``follow one branch of'' for the other frames;
+the latter phrase does not contain ``branches of'', so under the new vocabulary the source study's rule coincides with
+the anatomical claim.
+
+\subsection{Task sizes on the pilot data}
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{S1 (\texttt{session\_20261124})} & \multicolumn{3}{c}{S2 (\texttt{session\_20261125})} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Task & frames & positive & episodes & frames & positive & episodes \\
+\midrule
+Branch view & \nBranchSOne & \nBranchSOnePos & \nBranchSOneEp & \nBranchSTwo & \nBranchSTwoPos & \nBranchSTwoEp \\
+Vessel identity & \nVeinSOne & \nVeinSOnePos & \nVeinSOneEp & \nVeinSTwo & \nVeinSTwoPos & \nVeinSTwoEp \\
+\bottomrule
+\end{tabular}
+\caption{Task sizes. S1 contributes a single episode with task frames, which is the main weakness of the pilot.}
+\label{tab:sizes}
+\end{table}
+
+\subsection{Human view windows}
+For robot-level evaluation each episode needs the times at which the operator's view of the branches begins and ends.
+They are derived from the positive frames: maximal runs of consecutive positive frames are found, and two runs closer
+than 1~s are merged into one window. The window set of episode $e$ is $\set{W}_e = \{[a_1, b_1], [a_2, b_2], \dots\}$, and
+its onsets are $\{a_i\}$. Episodes with $\set{W}_e = \emptyset$ are \emph{non-target} episodes.
+
+\section{The timing structure of the pilot data}
+\label{sec:timing}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_confound}
+\caption{(a) Timeline of every pilot episode: the target view (green) occurs only between \onsetMin~s and \onsetMax~s,
+and the probe is lifted or settling for a large share of each episode. (b) Share of branch-view task frames that are
+positive, by position in the episode.}
+\label{fig:confound-c}
+\end{figure}
+
+\Cref{fig:confound-c} shows the property that dominates every result in this document. All pilot episodes last about
+30~s, every view onset falls between \onsetMin~s and \onsetMax~s, and \liftedShare\% of all frames are frames in which
+the probe is being lowered, lifted or has not yet settled. Within the branch-view task, the probability that a frame is
+positive rises almost monotonically with its position in the episode. A detector given only the time of a frame can
+therefore rank frames well, and it will continue to do so on a new session recorded the same way.
+
+\section{The first session recorded for the main study}
+
+A first session under the new protocol (\texttt{session\_20261208}) contains 18 recordings, of which 17 are readable (one
+bag is corrupt). All streams are present at the expected rates, the wrist--B-mode synchronisation has a median offset of
+17~ms, peak contact force stays below 15~N, and episode lengths vary between 15 and 45~s. The session has no per-frame
+labels yet, contains only target episodes (no wrong-vein or one-branch episodes) and was recorded with B-mode frame
+averaging still at 4; four recordings contain B-mode freezes of about 3.6~s. It is usable once labelled, and the
+missing episode types are scheduled in the following sessions (\cref{ch:next}).

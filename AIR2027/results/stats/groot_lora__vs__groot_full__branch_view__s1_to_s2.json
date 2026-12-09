@@ -1,0 +1,19 @@
+{
+  "ours": "groot_lora",
+  "other": "groot_full",
+  "task": "branch_view",
+  "split": "s1_to_s2",
+  "delta_auroc": 0.11009651014991992,
+  "p": 0.36572685462907417,
+  "delta_auroc_ci": [
+    -0.13737166390441374,
+    0.2529199715148852
+  ],
+  "delta_auprc": 0.012550675484680335,
+  "delta_auprc_ci": [
+    -0.006842779575417858,
+    0.05212702692907162
+  ],
+  "n_episodes": 7,
+  "min_p_possible": 0.007751937984496124
+}

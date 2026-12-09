@@ -1,0 +1,1005 @@
+{
+  "git_hash": "ebb58aa8e20e083fecde772e2f32a869f230a3f4",
+  "classifier": "StandardScaler + L2 logistic regression, C=1",
+  "n_boot": 2000,
+  "boot_seed": 0,
+  "n_null": 100,
+  "days": [
+    "session_20261124",
+    "session_20261125"
+  ],
+  "splits": {
+    "train_session_20261124_test_session_20261125": "session_20261124",
+    "train_session_20261125_test_session_20261124": "session_20261125"
+  },
+  "ft_train_days_vein_2": [
+    "session_20261124"
+  ],
+  "test_days_seen_in_finetuning": {
+    "train_session_20261124_test_session_20261125": [],
+    "train_session_20261125_test_session_20261124": [
+      "session_20261124"
+    ],
+    "by_episode": [
+      "session_20261124"
+    ]
+  },
+  "feature_settings": {
+    "base": {
+      "model": "prelim_bif_B1_s42/checkpoint-10000",
+      "base_backbone": "GR00T-H-N1.7 (Hugging Face snapshot)",
+      "base_info": {
+        "loaded": 494,
+        "differ_from_finetuned": 46,
+        "skipped_not_in_model": 0
+      },
+      "layer": "Qwen3Backbone output (backbone_features), last kept hidden layer",
+      "pooling": "mean over image tokens (image_mask); per camera = equal contiguous token blocks",
+      "images": "labelled RGB frames resized bilinear to training video size {'wrist_camera': (480, 640), 'ultrasound': (800, 794)}, then the checkpoint's processor",
+      "language": "Scan vein 2 with the ultrasound probe.",
+      "cameras": [
+        "wrist_camera",
+        "ultrasound"
+      ],
+      "dim": 2048,
+      "n_image_tokens": [
+        128
+      ]
+    },
+    "ft_s42": {
+      "model": "prelim_bif_B1_s42/checkpoint-10000",
+      "base_backbone": null,
+      "base_info": null,
+      "layer": "Qwen3Backbone output (backbone_features), last kept hidden layer",
+      "pooling": "mean over image tokens (image_mask); per camera = equal contiguous token blocks",
+      "images": "labelled RGB frames resized bilinear to training video size {'wrist_camera': (480, 640), 'ultrasound': (800, 794)}, then the checkpoint's processor",
+      "language": "Scan vein 2 with the ultrasound probe.",
+      "cameras": [
+        "wrist_camera",
+        "ultrasound"
+      ],
+      "dim": 2048,
+      "n_image_tokens": [
+        128
+      ]
+    },
+    "ft_s43": {
+      "model": "prelim_bif_B1_s43/checkpoint-10000",
+      "base_backbone": null,
+      "base_info": null,
+      "layer": "Qwen3Backbone output (backbone_features), last kept hidden layer",
+      "pooling": "mean over image tokens (image_mask); per camera = equal contiguous token blocks",
+      "images": "labelled RGB frames resized bilinear to training video size {'wrist_camera': (480, 640), 'ultrasound': (800, 794)}, then the checkpoint's processor",
+      "language": "Scan vein 2 with the ultrasound probe.",
+      "cameras": [
+        "wrist_camera",
+        "ultrasound"
+      ],
+      "dim": 2048,
+      "n_image_tokens": [
+        128
+      ]
+    },
+    "ft_s44": {
+      "model": "prelim_bif_B1_s44/checkpoint-10000",
+      "base_backbone": null,
+      "base_info": null,
+      "layer": "Qwen3Backbone output (backbone_features), last kept hidden layer",
+      "pooling": "mean over image tokens (image_mask); per camera = equal contiguous token blocks",
+      "images": "labelled RGB frames resized bilinear to training video size {'wrist_camera': (480, 640), 'ultrasound': (800, 794)}, then the checkpoint's processor",
+      "language": "Scan vein 2 with the ultrasound probe.",
+      "cameras": [
+        "wrist_camera",
+        "ultrasound"
+      ],
+      "dim": 2048,
+      "n_image_tokens": [
+        128
+      ]
+    }
+  },
+  "n_episodes": 10,
+  "results": {
+    "pixels": {
+      "vein_type": {
+        "by_episode": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 3743,
+          "auroc": 0.9429979860428085,
+          "ci95": [
+            0.7832658880438688,
+            0.998579649473311
+          ],
+          "controls": {
+            "time_in_episode": 0.15751821594170898,
+            "force_torque": 0.3979649665121071,
+            "brightness": 0.2638574974741899
+          },
+          "null_mean": 0.4536146181675067,
+          "n_null": 100,
+          "null_p": 0.009900990099009901,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ]
+        },
+        "train_session_20261124_test_session_20261125": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 3305,
+          "auroc": 0.6899456640261966,
+          "ci95": [
+            0.2771153479526609,
+            0.9770322961298507
+          ],
+          "controls": {
+            "time_in_episode": 0.5357323194197006,
+            "force_torque": 0.4421573092704989,
+            "brightness": 0.3759935313518066
+          },
+          "null_mean": 0.49520905292057554,
+          "n_null": 97,
+          "null_p": 0.09183673469387756,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6,
+            8,
+            9
+          ]
+        },
+        "train_session_20261125_test_session_20261124": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 438,
+          "auroc": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "controls": {
+            "time_in_episode": 1.0,
+            "force_torque": 0.2825790923773633,
+            "brightness": 0.0878170820533933
+          },
+          "null_mean": 0.45792673417702756,
+          "n_null": 97,
+          "null_p": 0.02040816326530612,
+          "test_episodes": [
+            4
+          ]
+        }
+      },
+      "branch_view": {
+        "by_episode": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 2266,
+          "auroc": 0.8024616765431292,
+          "ci95": [
+            0.5341987462274234,
+            0.9940746634026928
+          ],
+          "controls": {
+            "time_in_episode": 0.7149784749967644,
+            "force_torque": 0.252828974505058,
+            "brightness": 0.20954732779090202
+          },
+          "null_mean": 0.44268934169319807,
+          "n_null": 78,
+          "null_p": 0.02531645569620253,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8
+          ]
+        },
+        "train_session_20261124_test_session_20261125": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 1919,
+          "auroc": 0.2953548021148599,
+          "ci95": [
+            0.12122815599885632,
+            0.5273441937991966
+          ],
+          "controls": {
+            "time_in_episode": 0.8730380202791382,
+            "force_torque": 0.38568971013832715,
+            "brightness": 0.4800158573090602
+          },
+          "null_mean": 0.4866601510346197,
+          "n_null": 62,
+          "null_p": 0.7619047619047619,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6,
+            8
+          ]
+        },
+        "train_session_20261125_test_session_20261124": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 347,
+          "auroc": 0.6639569115482404,
+          "ci95": [
+            0.6639569115482404,
+            0.6639569115482404
+          ],
+          "controls": {
+            "time_in_episode": 0.5094339622641509,
+            "force_torque": 0.0718586912886391,
+            "brightness": 0.4624648735447612
+          },
+          "null_mean": 0.5012751575975908,
+          "n_null": 62,
+          "null_p": 0.2857142857142857,
+          "test_episodes": [
+            4
+          ]
+        }
+      }
+    },
+    "base": {
+      "vein_type": {
+        "by_episode": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 3743,
+          "auroc": 0.9409979124430439,
+          "ci95": [
+            0.7630299727723837,
+            1.0
+          ],
+          "controls": {
+            "time_in_episode": 0.15751821594170898,
+            "force_torque": 0.3979649665121071,
+            "brightness": 0.2638574974741899
+          },
+          "null_mean": 0.4657316734546646,
+          "n_null": 100,
+          "null_p": 0.009900990099009901,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ]
+        },
+        "train_session_20261124_test_session_20261125": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 3305,
+          "auroc": 0.8194295561527647,
+          "ci95": [
+            0.5001270042040984,
+            0.9943643763434994
+          ],
+          "controls": {
+            "time_in_episode": 0.5357323194197006,
+            "force_torque": 0.4421573092704989,
+            "brightness": 0.3759935313518066
+          },
+          "null_mean": 0.4604765973783289,
+          "n_null": 97,
+          "null_p": 0.01020408163265306,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6,
+            8,
+            9
+          ]
+        },
+        "train_session_20261125_test_session_20261124": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 438,
+          "auroc": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "controls": {
+            "time_in_episode": 1.0,
+            "force_torque": 0.2825790923773633,
+            "brightness": 0.0878170820533933
+          },
+          "null_mean": 0.40944830430387497,
+          "n_null": 97,
+          "null_p": 0.01020408163265306,
+          "test_episodes": [
+            4
+          ]
+        }
+      },
+      "branch_view": {
+        "by_episode": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 2266,
+          "auroc": 0.7986120939189296,
+          "ci95": [
+            0.577848229523709,
+            0.97725901908928
+          ],
+          "controls": {
+            "time_in_episode": 0.7149784749967644,
+            "force_torque": 0.252828974505058,
+            "brightness": 0.20954732779090202
+          },
+          "null_mean": 0.4395002998291063,
+          "n_null": 78,
+          "null_p": 0.05063291139240506,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8
+          ]
+        },
+        "train_session_20261124_test_session_20261125": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 1919,
+          "auroc": 0.3562905489609944,
+          "ci95": [
+            0.05436212619709611,
+            0.8516301010439346
+          ],
+          "controls": {
+            "time_in_episode": 0.8730380202791382,
+            "force_torque": 0.38568971013832715,
+            "brightness": 0.4800158573090602
+          },
+          "null_mean": 0.4692406731558102,
+          "n_null": 62,
+          "null_p": 0.6666666666666666,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6,
+            8
+          ]
+        },
+        "train_session_20261125_test_session_20261124": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 347,
+          "auroc": 0.14311521477318345,
+          "ci95": [
+            0.14311521477318345,
+            0.14311521477318345
+          ],
+          "controls": {
+            "time_in_episode": 0.5094339622641509,
+            "force_torque": 0.0718586912886391,
+            "brightness": 0.4624648735447612
+          },
+          "null_mean": 0.4277898359213954,
+          "n_null": 62,
+          "null_p": 0.873015873015873,
+          "test_episodes": [
+            4
+          ]
+        }
+      }
+    },
+    "ft_s42": {
+      "vein_type": {
+        "by_episode": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 3743,
+          "auroc": 0.9364096362164368,
+          "ci95": [
+            0.7374007018872836,
+            1.0
+          ],
+          "controls": {
+            "time_in_episode": 0.15751821594170898,
+            "force_torque": 0.3979649665121071,
+            "brightness": 0.2638574974741899
+          },
+          "null_mean": 0.45307040003028254,
+          "n_null": 100,
+          "null_p": 0.009900990099009901,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "test_days_seen_in_finetuning": [
+            "session_20261124"
+          ]
+        },
+        "train_session_20261124_test_session_20261125": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 3305,
+          "auroc": 0.8418561463900716,
+          "ci95": [
+            0.5560652849549468,
+            0.998955537392067
+          ],
+          "controls": {
+            "time_in_episode": 0.5357323194197006,
+            "force_torque": 0.4421573092704989,
+            "brightness": 0.3759935313518066
+          },
+          "null_mean": 0.4636045994490122,
+          "n_null": 97,
+          "null_p": 0.01020408163265306,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6,
+            8,
+            9
+          ],
+          "test_days_seen_in_finetuning": []
+        },
+        "train_session_20261125_test_session_20261124": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 438,
+          "auroc": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "controls": {
+            "time_in_episode": 1.0,
+            "force_torque": 0.2825790923773633,
+            "brightness": 0.0878170820533933
+          },
+          "null_mean": 0.41525593836261165,
+          "n_null": 97,
+          "null_p": 0.01020408163265306,
+          "test_episodes": [
+            4
+          ],
+          "test_days_seen_in_finetuning": [
+            "session_20261124"
+          ]
+        }
+      },
+      "branch_view": {
+        "by_episode": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 2266,
+          "auroc": 0.6754206115060486,
+          "ci95": [
+            0.4646356565998792,
+            0.9898749162035567
+          ],
+          "controls": {
+            "time_in_episode": 0.7149784749967644,
+            "force_torque": 0.252828974505058,
+            "brightness": 0.20954732779090202
+          },
+          "null_mean": 0.4560635939789381,
+          "n_null": 78,
+          "null_p": 0.12658227848101267,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8
+          ],
+          "test_days_seen_in_finetuning": [
+            "session_20261124"
+          ]
+        },
+        "train_session_20261124_test_session_20261125": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 1919,
+          "auroc": 0.22801092208389054,
+          "ci95": [
+            0.03482290375877736,
+            0.5119713483684072
+          ],
+          "controls": {
+            "time_in_episode": 0.8730380202791382,
+            "force_torque": 0.38568971013832715,
+            "brightness": 0.4800158573090602
+          },
+          "null_mean": 0.4304029901952171,
+          "n_null": 62,
+          "null_p": 0.7619047619047619,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6,
+            8
+          ],
+          "test_days_seen_in_finetuning": []
+        },
+        "train_session_20261125_test_session_20261124": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 347,
+          "auroc": 0.4056603773584906,
+          "ci95": [
+            0.4056603773584906,
+            0.4056603773584906
+          ],
+          "controls": {
+            "time_in_episode": 0.5094339622641509,
+            "force_torque": 0.0718586912886391,
+            "brightness": 0.4624648735447612
+          },
+          "null_mean": 0.4604233902383729,
+          "n_null": 62,
+          "null_p": 0.6349206349206349,
+          "test_episodes": [
+            4
+          ],
+          "test_days_seen_in_finetuning": [
+            "session_20261124"
+          ]
+        }
+      }
+    },
+    "ft_s43": {
+      "vein_type": {
+        "by_episode": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 3743,
+          "auroc": 0.9971670781562589,
+          "ci95": [
+            0.9869011842710451,
+            1.0
+          ],
+          "controls": {
+            "time_in_episode": 0.15751821594170898,
+            "force_torque": 0.3979649665121071,
+            "brightness": 0.2638574974741899
+          },
+          "null_mean": 0.461548203566883,
+          "n_null": 100,
+          "null_p": 0.009900990099009901,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "test_days_seen_in_finetuning": [
+            "session_20261124"
+          ]
+        },
+        "train_session_20261124_test_session_20261125": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 3305,
+          "auroc": 0.9194996359707837,
+          "ci95": [
+            0.8027746324105242,
+            0.9999711376866859
+          ],
+          "controls": {
+            "time_in_episode": 0.5357323194197006,
+            "force_torque": 0.4421573092704989,
+            "brightness": 0.3759935313518066
+          },
+          "null_mean": 0.46176905252612527,
+          "n_null": 97,
+          "null_p": 0.01020408163265306,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6,
+            8,
+            9
+          ],
+          "test_days_seen_in_finetuning": []
+        },
+        "train_session_20261125_test_session_20261124": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 438,
+          "auroc": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "controls": {
+            "time_in_episode": 1.0,
+            "force_torque": 0.2825790923773633,
+            "brightness": 0.0878170820533933
+          },
+          "null_mean": 0.4167209280499203,
+          "n_null": 97,
+          "null_p": 0.01020408163265306,
+          "test_episodes": [
+            4
+          ],
+          "test_days_seen_in_finetuning": [
+            "session_20261124"
+          ]
+        }
+      },
+      "branch_view": {
+        "by_episode": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 2266,
+          "auroc": 0.799902747386336,
+          "ci95": [
+            0.5736581755755078,
+            0.9909293506587611
+          ],
+          "controls": {
+            "time_in_episode": 0.7149784749967644,
+            "force_torque": 0.252828974505058,
+            "brightness": 0.20954732779090202
+          },
+          "null_mean": 0.45974288247698125,
+          "n_null": 78,
+          "null_p": 0.02531645569620253,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8
+          ],
+          "test_days_seen_in_finetuning": [
+            "session_20261124"
+          ]
+        },
+        "train_session_20261124_test_session_20261125": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 1919,
+          "auroc": 0.17550998016801295,
+          "ci95": [
+            0.007574256643841204,
+            0.48573731050752467
+          ],
+          "controls": {
+            "time_in_episode": 0.8730380202791382,
+            "force_torque": 0.38568971013832715,
+            "brightness": 0.4800158573090602
+          },
+          "null_mean": 0.4260411277946657,
+          "n_null": 62,
+          "null_p": 0.8412698412698413,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6,
+            8
+          ],
+          "test_days_seen_in_finetuning": []
+        },
+        "train_session_20261125_test_session_20261124": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 347,
+          "auroc": 0.19593871269904994,
+          "ci95": [
+            0.19593871269904994,
+            0.19593871269904994
+          ],
+          "controls": {
+            "time_in_episode": 0.5094339622641509,
+            "force_torque": 0.0718586912886391,
+            "brightness": 0.4624648735447612
+          },
+          "null_mean": 0.4838118557990171,
+          "n_null": 62,
+          "null_p": 0.8253968253968254,
+          "test_episodes": [
+            4
+          ],
+          "test_days_seen_in_finetuning": [
+            "session_20261124"
+          ]
+        }
+      }
+    },
+    "ft_s44": {
+      "vein_type": {
+        "by_episode": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 3743,
+          "auroc": 0.9816079206728355,
+          "ci95": [
+            0.9347066266295421,
+            1.0
+          ],
+          "controls": {
+            "time_in_episode": 0.15751821594170898,
+            "force_torque": 0.3979649665121071,
+            "brightness": 0.2638574974741899
+          },
+          "null_mean": 0.4535457094712022,
+          "n_null": 100,
+          "null_p": 0.009900990099009901,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "test_days_seen_in_finetuning": [
+            "session_20261124"
+          ]
+        },
+        "train_session_20261124_test_session_20261125": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 3305,
+          "auroc": 0.8739123159303883,
+          "ci95": [
+            0.6818007436361057,
+            0.9996203053026053
+          ],
+          "controls": {
+            "time_in_episode": 0.5357323194197006,
+            "force_torque": 0.4421573092704989,
+            "brightness": 0.3759935313518066
+          },
+          "null_mean": 0.46042441736841916,
+          "n_null": 97,
+          "null_p": 0.02040816326530612,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6,
+            8,
+            9
+          ],
+          "test_days_seen_in_finetuning": []
+        },
+        "train_session_20261125_test_session_20261124": {
+          "n_frames": 3743,
+          "n_positive": 2588,
+          "n_scored": 438,
+          "auroc": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "controls": {
+            "time_in_episode": 1.0,
+            "force_torque": 0.2825790923773633,
+            "brightness": 0.0878170820533933
+          },
+          "null_mean": 0.37611303307145094,
+          "n_null": 97,
+          "null_p": 0.01020408163265306,
+          "test_episodes": [
+            4
+          ],
+          "test_days_seen_in_finetuning": [
+            "session_20261124"
+          ]
+        }
+      },
+      "branch_view": {
+        "by_episode": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 2266,
+          "auroc": 0.7136999176255846,
+          "ci95": [
+            0.47958565176807166,
+            0.9365981488159635
+          ],
+          "controls": {
+            "time_in_episode": 0.7149784749967644,
+            "force_torque": 0.252828974505058,
+            "brightness": 0.20954732779090202
+          },
+          "null_mean": 0.44052098679729884,
+          "n_null": 78,
+          "null_p": 0.10126582278481013,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8
+          ],
+          "test_days_seen_in_finetuning": [
+            "session_20261124"
+          ]
+        },
+        "train_session_20261124_test_session_20261125": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 1919,
+          "auroc": 0.1446720683644614,
+          "ci95": [
+            0.01764239028944911,
+            0.43123380304502756
+          ],
+          "controls": {
+            "time_in_episode": 0.8730380202791382,
+            "force_torque": 0.38568971013832715,
+            "brightness": 0.4800158573090602
+          },
+          "null_mean": 0.43291116589060735,
+          "n_null": 62,
+          "null_p": 0.8412698412698413,
+          "test_episodes": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            6,
+            8
+          ],
+          "test_days_seen_in_finetuning": []
+        },
+        "train_session_20261125_test_session_20261124": {
+          "n_frames": 2266,
+          "n_positive": 457,
+          "n_scored": 347,
+          "auroc": 0.17355814264686203,
+          "ci95": [
+            0.17355814264686203,
+            0.17355814264686203
+          ],
+          "controls": {
+            "time_in_episode": 0.5094339622641509,
+            "force_torque": 0.0718586912886391,
+            "brightness": 0.4624648735447612
+          },
+          "null_mean": 0.4561846437803225,
+          "n_null": 62,
+          "null_p": 0.8412698412698413,
+          "test_episodes": [
+            4
+          ],
+          "test_days_seen_in_finetuning": [
+            "session_20261124"
+          ]
+        }
+      }
+    }
+  },
+  "macros": {
+    "viewHeadGitHash": "ebb58aa8e20e083fecde772e2f32a869f230a3f4",
+    "viewHeadC": "1",
+    "viewHeadVeinAUROCPixels": "0.94",
+    "viewHeadVeinAUROCPixelsCI": "0.78--1.00",
+    "viewHeadVeinAUROCBase": "0.94",
+    "viewHeadVeinAUROCBaseCI": "0.76--1.00",
+    "viewHeadVeinAUROCFineTuned": "0.97 (0.94--1.00, n=3)",
+    "viewHeadVeinAUROCFineTunedS42": "0.94",
+    "viewHeadVeinAUROCFineTunedS43": "1.00",
+    "viewHeadVeinAUROCFineTunedS44": "0.98",
+    "viewHeadVeinAUROCFineTunedSeenDay": "yes",
+    "viewHeadVeinDayFwdPixels": "1.00",
+    "viewHeadVeinDayFwdPixelsCI": "1.00--1.00",
+    "viewHeadVeinDayFwdBase": "1.00",
+    "viewHeadVeinDayFwdBaseCI": "1.00--1.00",
+    "viewHeadVeinDayFwdFineTuned": "1.00 (1.00--1.00, n=3)",
+    "viewHeadVeinDayFwdFineTunedS42": "1.00",
+    "viewHeadVeinDayFwdFineTunedS43": "1.00",
+    "viewHeadVeinDayFwdFineTunedS44": "1.00",
+    "viewHeadVeinDayFwdFineTunedSeenDay": "yes",
+    "viewHeadVeinDayBackPixels": "0.69",
+    "viewHeadVeinDayBackPixelsCI": "0.28--0.98",
+    "viewHeadVeinDayBackBase": "0.82",
+    "viewHeadVeinDayBackBaseCI": "0.50--0.99",
+    "viewHeadVeinDayBackFineTuned": "0.88 (0.84--0.92, n=3)",
+    "viewHeadVeinDayBackFineTunedS42": "0.84",
+    "viewHeadVeinDayBackFineTunedS43": "0.92",
+    "viewHeadVeinDayBackFineTunedS44": "0.87",
+    "viewHeadVeinDayBackFineTunedSeenDay": "no",
+    "viewHeadBranchAUROCPixels": "0.80",
+    "viewHeadBranchAUROCPixelsCI": "0.53--0.99",
+    "viewHeadBranchAUROCBase": "0.80",
+    "viewHeadBranchAUROCBaseCI": "0.58--0.98",
+    "viewHeadBranchAUROCFineTuned": "0.73 (0.68--0.80, n=3)",
+    "viewHeadBranchAUROCFineTunedS42": "0.68",
+    "viewHeadBranchAUROCFineTunedS43": "0.80",
+    "viewHeadBranchAUROCFineTunedS44": "0.71",
+    "viewHeadBranchAUROCFineTunedSeenDay": "yes",
+    "viewHeadBranchDayFwdPixels": "0.66",
+    "viewHeadBranchDayFwdPixelsCI": "0.66--0.66",
+    "viewHeadBranchDayFwdBase": "0.14",
+    "viewHeadBranchDayFwdBaseCI": "0.14--0.14",
+    "viewHeadBranchDayFwdFineTuned": "0.26 (0.17--0.41, n=3)",
+    "viewHeadBranchDayFwdFineTunedS42": "0.41",
+    "viewHeadBranchDayFwdFineTunedS43": "0.20",
+    "viewHeadBranchDayFwdFineTunedS44": "0.17",
+    "viewHeadBranchDayFwdFineTunedSeenDay": "yes",
+    "viewHeadBranchDayBackPixels": "0.30",
+    "viewHeadBranchDayBackPixelsCI": "0.12--0.53",
+    "viewHeadBranchDayBackBase": "0.36",
+    "viewHeadBranchDayBackBaseCI": "0.05--0.85",
+    "viewHeadBranchDayBackFineTuned": "0.18 (0.14--0.23, n=3)",
+    "viewHeadBranchDayBackFineTunedS42": "0.23",
+    "viewHeadBranchDayBackFineTunedS43": "0.18",
+    "viewHeadBranchDayBackFineTunedS44": "0.14",
+    "viewHeadBranchDayBackFineTunedSeenDay": "no"
+  },
+  "note": "DayFwd = train on the later day, test on the earlier (pilot convention). Fine-tuned rows whose test day is in test_days_seen_in_finetuning are NOT held out for that checkpoint."
+}

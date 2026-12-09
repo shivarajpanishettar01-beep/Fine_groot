@@ -1,0 +1,39 @@
+{
+  "n": 3305,
+  "n_pos": 2241,
+  "auroc": 0.9145739180615529,
+  "auprc": 0.9547168411593001,
+  "prevalence": 0.6780635400907715,
+  "sens_at_spec90": 0.7568049977688532,
+  "sens_at_spec95": 0.6108879964301651,
+  "ece": 0.1106394282553397,
+  "sens_at_theta": 1.0,
+  "spec_at_theta": 0.0,
+  "auroc_ci": [
+    0.6691863172307483,
+    0.9981089638279015
+  ],
+  "auprc_ci": [
+    0.8374053265585746,
+    0.9996874510312199
+  ],
+  "n_test_episodes": 8,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8,
+    9
+  ],
+  "theta": 4.3731160985771573e-05,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "groot_frozen_bmode",
+  "task": "vein_identity",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "GR00T-H N1.7 base backbone, frozen, B-mode only (wrist slot black), mean over ultrasound tokens; every frame"
+}

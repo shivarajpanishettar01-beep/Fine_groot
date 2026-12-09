@@ -1,0 +1,38 @@
+{
+  "n": 1919,
+  "n_pos": 298,
+  "auroc": 0.2953548021148599,
+  "auprc": 0.10456676544136012,
+  "prevalence": 0.1552892131318395,
+  "sens_at_spec90": 0.0,
+  "sens_at_spec95": 0.0,
+  "ece": 0.7127404138296852,
+  "sens_at_theta": 1.0,
+  "spec_at_theta": 0.01850709438618137,
+  "auroc_ci": [
+    0.12122815599885632,
+    0.5273441937991966
+  ],
+  "auprc_ci": [
+    0.028101728739073854,
+    0.2645253314290831
+  ],
+  "n_test_episodes": 7,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8
+  ],
+  "theta": 0.0006227791579669669,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "pixels",
+  "task": "branch_view",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "48x64 grey grid, shared logistic head"
+}

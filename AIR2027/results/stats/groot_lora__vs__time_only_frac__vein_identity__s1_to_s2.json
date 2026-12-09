@@ -1,0 +1,19 @@
+{
+  "ours": "groot_lora",
+  "other": "time_only_frac",
+  "task": "vein_identity",
+  "split": "s1_to_s2",
+  "delta_auroc": 0.3536988387971266,
+  "p": 0.4441111777644471,
+  "delta_auroc_ci": [
+    -0.015582264106523636,
+    0.5905774142740376
+  ],
+  "delta_auprc": 0.2311209633980934,
+  "delta_auprc_ci": [
+    -0.006701126858281519,
+    0.4661432531053749
+  ],
+  "n_episodes": 8,
+  "min_p_possible": 0.0038910505836575876
+}

@@ -1,0 +1,87 @@
+%% =====================================================================================================================
+\chapter{Hyper-parameters}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+Component & Setting \\
+\midrule
+Shared head & standardisation + L2 logistic regression, $C=1$, max 5000 iterations \\
+MLP head (ablation) & 32 hidden units, ReLU, weight decay $10^{-3}$, 500 iterations \\
+Threshold & specificity $\ge 0.90$ on leave-one-episode-out training scores (in-sample if one training episode) \\
+Detection rule & upward crossing, refractory 1~s, matching tolerance $\pm1$~s, windows closer than 1~s merged \\
+Bootstrap & 2{,}000 episode resamples, percentile 95\% interval \\
+Permutation test & 5{,}000 episode-wise swaps, two-sided \\
+\midrule
+GR00T-H input & B-mode resized to $256\times256$, grey to RGB; wrist slot black; prompt ``scan vein 2 with the ultrasound probe'' \\
+GR00T-H feature & layer-16 backbone output, mean of 64 ultrasound tokens, 2048-d \\
+LoRA & rank 16, $\alpha = 32$, dropout 0.05; LM q/k/v/o and vision qkv/proj; 6{,}029{,}312 parameters \\
+LoRA / full training & 600 steps, batch 16 (+8 phase frames), AdamW (weight decay 0.01), one-cycle (10\% warm-up), lr $10^{-4}$ (LoRA) / $10^{-5}$ (full), heads $10^{-3}$, gradient clip 1.0 \\
+Detection loss & focal ($\alpha = 0.25$, $\gamma = 2$) + $0.5\times$ six-way phase cross-entropy \\
+Sampling & class-balanced; hard negatives $\times3$; $k$ = number of training task negatives \\
+Augmentation & speckle $\sigma = 0.15$; gain $\pm0.15$; brightness $\pm0.05$; contrast $\gamma\in[0.85, 1.15]$; TGC 5 points $\pm0.15$; attenuation $\le 0.3$; elastic $\alpha = 4$, $\sigma = 12$~px \\
+\midrule
+ACT & LeRobot 0.6.0 model; ResNet-18 (ImageNet); chunk 16; $d_{\mathrm{model}} = 512$, 8 heads, 4 encoder / 1 decoder layers, latent 32, KL weight 10; 20{,}000 steps, batch 32, lr $10^{-4}$ (backbone $10^{-5}$) \\
+Diffusion Policy & LeRobot 0.6.0 model; ResNet-18 (ImageNet) + spatial softmax (32 keypoints); 2 observation steps; horizon 16; U-Net (512, 1024, 2048); DDPM, 100 steps, squared-cosine schedule; crop 208; 20{,}000 steps, batch 64, lr $10^{-4}$ \\
+BC data & us\_teleop\_bif training split: 121 episodes, 54{,}039 frames, 15~Hz, B-mode $224\times224$ + 12-d state \\
+\midrule
+Raw-pixel CNN & 4 blocks (32, 64, 128, 128), input $128\times128$, focal loss, 15 epochs, batch 64, AdamW lr $10^{-3}$ \\
+Raw pixels & $48\times64$ block average divided by its mean \\
+BIFURC-like & $256\times256$; median 5; Otsu in depth band 0.1--0.9; disk radius 3; min area 120~px; ROI 0.25--0.75 of the width; score $0.7\,\mathbb{1}_{\mathrm{two}} + 0.3\,\mathbb{1}_{\mathrm{junc}}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\chapter{Reproducing Every Result}
+
+All commands run from \texttt{fine\_Gr00t/bifurcation-detection}. The analysis environment is the conda \texttt{base}
+environment (Python 3.14, scikit-learn 1.9); GPU work runs in the \texttt{sonata-groot} environment. Set
+\texttt{BIFDET\_SSD\_ROOT} if the data drive is not mounted at \texttt{/media/user/Extreme SSD}.
+
+\begin{small}
+\begin{verbatim}
+python scripts/build_labels.py && python scripts/build_splits.py
+python scripts/check_faithfulness.py                       # must print PASS
+conda run -n sonata-groot python scripts/cache_frames.py
+python scripts/score_bifurc_like.py
+conda run -n sonata-groot python scripts/train.py --config configs/backbone/raw_cnn.yaml
+conda run -n sonata-groot python scripts/train_groot.py frozen
+python scripts/mine_hard_negatives.py
+conda run -n sonata-groot python scripts/train_groot.py lora
+conda run -n sonata-groot python scripts/train_groot.py full
+conda run -n sonata-groot python scripts/prepare_bc_data.py
+conda run -n sonata-groot python scripts/train_policy.py act
+conda run -n sonata-groot python scripts/train_policy.py diffusion
+python scripts/evaluate_frame.py --methods <all rows>
+python scripts/evaluate_robot.py --methods <rows with features on every frame>
+python scripts/run_ablations.py
+python scripts/run_stats.py --ours groot_lora
+python scripts/make_paper_assets.py && python scripts/make_companion_figures.py
+cd paper && tectonic main.tex && cd companion && tectonic companion.tex
+\end{verbatim}
+\end{small}
+
+\chapter{Glossary}
+
+\begin{description}[style=nextline]
+  \item[AUROC] Area under the receiver-operating-characteristic curve; the probability that a random positive frame is scored
+  above a random negative frame.
+  \item[AP / AUPRC] Average precision; the area under the precision-recall curve.
+  \item[Behaviour cloning] Training a policy to reproduce demonstrated actions from observations.
+  \item[Bifurcation / branch view] The place where a vessel divides; the view in which both branches are visible and separate.
+  \item[B-mode] Brightness-mode ultrasound image, the standard grey-scale cross-sectional image.
+  \item[Episode] One recording from start to stop.
+  \item[Hard negative] A negative frame that a simple model scores as positive.
+  \item[LoRA] Low-rank adaptation; training a small low-rank update of frozen weights.
+  \item[LOEO] Leave-one-episode-out.
+  \item[Session] One setup of the rig (day, phantom placement, gel, probe mount); the unit of the train/test split.
+  \item[Shortcut] A cue that predicts the label in the training data but is not the property of interest (here, time).
+  \item[Time-only control] A detector that sees only the time of the frame in its episode.
+  \item[VLA] Vision-language-action model: a vision-language backbone with an action decoder.
+  \item[Wrong-vein FP rate] Share of episodes without the target view in which the detector fires at least once.
+\end{description}
+
+\bibliographystyle{plain}
+\bibliography{../references}

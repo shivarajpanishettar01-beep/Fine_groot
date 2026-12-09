@@ -1,0 +1,26 @@
+\begin{table}[t]
+\caption{Faithfulness check: the source study's view-head results, re-scored with this code base on the source study's cached features (S1$\to$S2 shown; all \faithRows{} rows across both directions agree within \faithMaxDiff{} AUROC).}
+\label{tab:faith}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcc}
+\toprule
+Task & Row & This work & Source \\
+\midrule
+vein identity & groot\_action\_ft\_s42 & 0.8419 & 0.8419 \\
+vein identity & groot\_action\_ft\_s43 & 0.9195 & 0.9195 \\
+vein identity & groot\_action\_ft\_s44 & 0.8739 & 0.8739 \\
+vein identity & groot\_frozen & 0.8194 & 0.8194 \\
+vein identity & pixels & 0.6899 & 0.6899 \\
+vein identity & pixels\_pca & 0.6919 & 0.6919 \\
+vein identity & time\_only\_frac & 0.5357 & 0.5357 \\
+branch view & groot\_action\_ft\_s42 & 0.2280 & 0.2280 \\
+branch view & groot\_action\_ft\_s43 & 0.1755 & 0.1755 \\
+branch view & groot\_action\_ft\_s44 & 0.1447 & 0.1447 \\
+branch view & groot\_frozen & 0.3563 & 0.3563 \\
+branch view & pixels & 0.2954 & 0.2954 \\
+branch view & pixels\_pca & 0.3643 & 0.3643 \\
+branch view & time\_only\_frac & 0.8730 & 0.8730 \\
+\bottomrule
+\end{tabular}
+\end{table}

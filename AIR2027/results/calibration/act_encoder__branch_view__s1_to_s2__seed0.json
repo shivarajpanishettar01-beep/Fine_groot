@@ -1,0 +1,12 @@
+{
+  "theta": 0.003811299335211516,
+  "target_spec": 0.9,
+  "source": "train_session",
+  "train_session": "session_20261124",
+  "theta_source": "in_sample",
+  "train_spec_at_theta": 0.9042553191489362,
+  "n_train_frames": 347,
+  "n_train_episodes": 1,
+  "n_calibration_frames": 347,
+  "description": "train with scripts/train_policy.py act (GPU env)"
+}
