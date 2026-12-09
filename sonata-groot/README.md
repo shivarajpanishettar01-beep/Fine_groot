@@ -3,7 +3,7 @@
 This repo fine-tunes NVIDIA **GR00T-H** (a vision-language-action model) on teleoperated
 ultrasound demonstrations recorded on the **UR7e** with the Telemed probe on the vascular phantom.
 
-**Pivot 2026-12-08: detection only.** The paper is now bifurcation-view *detection* (view head only), in the sibling repo `../bifurcation-detection/`. The stop head and the dual-head work are parked in `archive/dual_head/`. This repo still holds the data converter, the GR00T-H fine-tuning and the feature export that the detection repo uses.
+**Pivot 2026-12-08: detection only.** The paper is now bifurcation-view *detection* (view head only), in the sibling repo `../AIR2027/`. The stop head and the dual-head work are parked in `archive/dual_head/`. This repo still holds the data converter, the GR00T-H fine-tuning and the feature export that the detection repo uses.
 
 **Earlier focus: the bifurcated vein (vein_2).** The goal is a policy that finds the bifurcation and takes
 branch A or branch B when asked. The best checkpoint will then be tested closed-loop on the robot.
@@ -80,7 +80,7 @@ These versions were used for every run so far (`runs/eval/*/env_snapshot.txt`):
 | 4. Normalization stats (train split only) | `scripts/groot_entrypoint.py stats` and `temporal-stats` (or `run_train.py --force-stats`) | `meta/stats.json`, `meta/temporal_stats.json` |
 | 5. Train 3 seeds, then score each | `scripts/queue_bif_np.sh` (calls `run_train.py`, then `run_eval.py`) | `runs/bif_lang_np_s{42,43,44}`, `runs/eval/*-final` |
 | 6. Check the eval | `scripts/audit_chunks.py`, `eval_image_swap.py`, `eval_perturbation.py` | per-chunk audit, ablations |
-| 7. Detection features (φ) | `scripts/export_view_features.py` | `.npz` for `../bifurcation-detection` |
+| 7. Detection features (φ) | `scripts/export_view_features.py` | `.npz` for `../AIR2027` |
 | 8. Before the robot | `scripts/policy_contract.py`, `eval_trajectory.py` | input/output spec, replay through the controller |
 
 To launch the corrected bifurcation training:

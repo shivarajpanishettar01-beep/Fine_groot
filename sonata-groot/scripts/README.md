@@ -48,7 +48,7 @@ Scripts for TUM, HKBU, the rig pilot, the papers and the slides are in `archive/
 
 | Script | What it does |
 |---|---|
-| `export_view_features.py` | φ = the GR00T-H backbone output averaged over the image tokens. Uses the fine-tuned model, or the base one with `--base-backbone`. Writes an `.npz` that `../bifurcation-detection` reads. |
+| `export_view_features.py` | φ = the GR00T-H backbone output averaged over the image tokens. Uses the fine-tuned model, or the base one with `--base-backbone`. Writes an `.npz` that `../AIR2027` reads. |
 
 The dual-head scripts (K draws, pilot embeddings, the RUN3/RUN4 orchestration) moved to `archive/dual_head/` on
 2026-12-08 when the project pivoted to detection only.

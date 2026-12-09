@@ -4,7 +4,7 @@ Version 2, 2026-12-08. UR7e + Telemed MPRO-L40S, vascular phantom.
 
 This protocol replaces v1 (2026-12-07), which was written for an action policy. v1 is kept in
 `archive/dual_head/CAPTURE_PROTOCOL_v1_policy.md`. This dataset feeds the detection paper in
-`../bifurcation-detection` (see its `AGENT_CONTEXT.md`). Each rule says why in *italics*, citing a number
+`../AIR2027` (see its `AGENT_CONTEXT.md`). Each rule says why in *italics*, citing a number
 measured on the existing data. Change a rule only if its reason no longer applies.
 
 **What the data must make possible:** a per-frame detector of the **branch view**, meaning both branch lumens
@@ -119,7 +119,7 @@ vein-2 phrases).
 ## 5. Labels: a fixed phrase per frame, human-reviewed
 
 Annotate in **usann** after the session. Every frame gets exactly one of these phrases, copied exactly. The parser
-(`bifurcation-detection/src/bifdet/data/labels.py`) refuses any other text.
+(`AIR2027/src/bifdet/data/labels.py`) refuses any other text.
 
 | Phrase | Use it when | Phase | Branch-view label |
 |---|---|---|---|
@@ -184,7 +184,7 @@ probe slipping, the view lost and found again, or "none". If something odd happe
    `observation.meta.step_description` (like `us_vein2_openh_submit`).
 3. Write the episode → session map from the label sheets (`episode_sessions.json`, `{"episode_to_session":
    {...}}`), and the blocks (`data/splits/blocks.json`).
-4. In `../bifurcation-detection`:
+4. In `../AIR2027`:
    ```bash
    python scripts/build_labels.py --dataset <export> --episode-sessions <map.json>
    python scripts/check_session.py --session <session_id>

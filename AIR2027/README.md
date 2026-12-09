@@ -1,4 +1,4 @@
-# bifurcation-detection
+# AIR2027 — bifurcation-view detection benchmark (target venue: AIR 2027)
 
 **Working title:** VLA-Based Bifurcation-View Detection in Ultrasound: A Controlled Session-Held-Out Benchmark.
 

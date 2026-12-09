@@ -396,7 +396,7 @@ def load_labels(session_dir: Path) -> dict[int, dict[str, str]] | None:
         header = [h.strip() for h in (fh.readline().split(","))]
     if "type" in header and "command" not in header:
         # A detection-protocol sheet (CAPTURE_PROTOCOL.md v2, 2026-12-08): no branch command, outcomes ok/discard.
-        # It is read by ../bifurcation-detection, not by this converter.
+        # It is read by ../AIR2027, not by this converter.
         logger.info("%s: detection label sheet (protocol v2); not used for the policy dataset", files[0].name)
         return None
     out: dict[int, dict[str, str]] = {}
