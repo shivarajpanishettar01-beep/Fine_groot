@@ -1,0 +1,19 @@
+{
+  "ours": "groot_frozen_us",
+  "other": "time_only_frac",
+  "task": "branch_view",
+  "split": "s1_to_s2",
+  "delta_auroc": -0.5452595754547072,
+  "p": 0.012993503248375811,
+  "delta_auroc_ci": [
+    -0.8420763757794433,
+    -0.13950017319722063
+  ],
+  "delta_auprc": -0.2945456102589594,
+  "delta_auprc_ci": [
+    -0.5325054626135609,
+    -0.03479478321009103
+  ],
+  "n_episodes": 7,
+  "min_p_possible": 0.007751937984496124
+}

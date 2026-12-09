@@ -1,0 +1,5 @@
+name: groot_frozen
+mode: frozen
+camera: ultrasound          # emb_cam1; "all" (wrist + ultrasound) reproduces the source paper; "wrist" is an ablation
+weights: GR00T-H N1.7 base backbone loaded into the B1 pipeline (sonata-groot export_view_features --base-backbone)
+pooling: mean over image tokens of backbone_features

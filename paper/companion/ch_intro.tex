@@ -1,0 +1,82 @@
+%% =====================================================================================================================
+\chapter{Introduction and Reading Guide}
+\label{ch:intro}
+
+\section{What this document is}
+
+This document is the long-form technical companion of the paper \emph{VLA-Based Bifurcation-View Detection in
+Ultrasound: A Controlled Session-Held-Out Benchmark}. The paper must fit a conference page limit; this document does
+not. It explains every component from first principles: the clinical motivation, the robot and the recordings, how
+the labels are produced, every model and baseline, the mathematics of the training objectives, of the evaluation and
+of the statistics, the complete pilot results, and what remains to be done before the main study can be reported.
+
+Two rules govern the whole project and therefore this document.
+\begin{enumerate}
+  \item \textbf{No number is typed by hand.} Every result value is produced by a script from the result files of the
+  code base (\texttt{bifurcation-detection/results/}) and enters the text through generated macros. A value that does
+  not exist yet appears as a red \TBD{placeholder}.
+  \item \textbf{Every AUROC is read against the time-only control.} The central methodological claim of the project is
+  that per-frame view detectors trained on demonstration recordings must be compared with a detector that sees only
+  elapsed time. The control therefore appears next to every image-based result.
+\end{enumerate}
+
+\section{The problem in one paragraph}
+
+A robot scanning a vein with an ultrasound probe should know, for each image it receives, whether the bifurcation of
+the target vein is in view, that is, whether the two branches of the vein are both visible and separate. We want to
+know whether the image features of a vision-language-action (VLA) model, GR00T-H, can provide this signal, and how
+they compare with simpler encoders. The difficulty is that in teleoperated recordings the target view tends to appear
+at a predictable time in each episode, so a detector can look accurate without looking at the anatomy. The project
+builds a benchmark that exposes this, and on the existing pilot data finds that elapsed time alone is the best
+predictor of the branch view.
+
+\section{Status at the time of writing}
+
+\begin{itemize}
+  \item The code base is complete and tested; it reproduces the source study's view-head results exactly
+  (\faithRows{} results, largest difference \faithMaxDiff{} AUROC).
+  \item All twelve detectors of the comparison have been trained and evaluated on the pilot data (two sessions, ten
+  labelled episodes).
+  \item On the pilot data the time-only control reaches a branch-view AUROC of
+  \R{time_only_frac}{branch_view}{s1_to_s2}{auroc} on the held-out session, while LoRA-adapted GR00T-H reaches
+  \R{groot_lora}{branch_view}{s1_to_s2}{auroc}.
+  \item A capture protocol designed to break the timing confound has been written, a first session
+  (\texttt{session\_20261208}, 17 usable episodes) has been recorded, and the main study (six sessions) is pending.
+\end{itemize}
+
+\section{How to read this document}
+
+\Cref{ch:data} describes the robot, the sensors, the recordings, the conversion to a learning dataset and the label
+definitions. \Cref{ch:models} describes the encoders: GR00T-H and its four adaptation regimes, the ACT and Diffusion
+Policy encoders, the image baselines, the classical BIFURC-like pipeline and the time-only control, together with the
+shared head and every training objective. \Cref{ch:eval} defines the evaluation: splits, threshold selection,
+detection rule, frame-level and robot-level metrics, bootstrap and permutation statistics. \Cref{ch:results} presents
+every pilot result with interpretation. \Cref{ch:next} describes the capture protocol of the main study, its quality
+gates, the threats to validity and the list of remaining work. The appendix collects hyper-parameters, reproduction
+commands and a glossary.
+
+\section{Notation}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+Symbol & Meaning \\
+\midrule
+$e \in \set{E}$ & an episode (one recording, start to stop) \\
+$s(e) \in \{\mathrm{S1}, \mathrm{S2}\}$ & the recording session (day and rig setup) of episode $e$ \\
+$t$ & time in seconds since the start of an episode; frame index $k$, frame rate $f_s$, $t = k / f_s$ \\
+$x_{e,k}$ & the B-mode image of frame $k$ of episode $e$ \\
+$y_{e,k} \in \{0,1\}$ & the label of the frame for the task considered (1 = positive) \\
+$m_{e,k} \in \{0,1\}$ & task mask: 1 if the frame belongs to the task (it has a defined label) \\
+$\phi(x) \in \mathbb{R}^D$ & pooled feature vector produced by an encoder \\
+$g(\phi) \in [0,1]$ & the shared head, a probability \\
+$p_{e,k} = g(\phi(x_{e,k}))$ & the detector's score for a frame \\
+$\theta$ & decision threshold, chosen on the training session \\
+$\tau_{\mathrm{ref}}$, $\tau_{\mathrm{tol}}$ & refractory window and matching tolerance of the detection rule (both 1~s) \\
+$\set{W}_e$ & set of human view windows $[a, b]$ of episode $e$ \\
+$\AUROC$, $\AP$ & area under the ROC curve, average precision (area under the precision-recall curve) \\
+\bottomrule
+\end{tabularx}
+\end{table}

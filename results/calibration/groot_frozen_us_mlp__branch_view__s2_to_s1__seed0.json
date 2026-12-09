@@ -1,0 +1,12 @@
+{
+  "theta": 0.36284166574478155,
+  "target_spec": 0.9,
+  "source": "train_session",
+  "train_session": "session_20261125",
+  "theta_source": "loeo_train_session",
+  "train_spec_at_theta": 0.9000616903146206,
+  "n_train_frames": 1919,
+  "n_train_episodes": 7,
+  "n_calibration_frames": 1919,
+  "description": "GR00T-H N1.7 base backbone, frozen, mean over us image tokens, MLP head"
+}

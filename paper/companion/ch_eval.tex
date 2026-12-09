@@ -1,0 +1,181 @@
+%% =====================================================================================================================
+\chapter{Evaluation: Splits, Thresholds, Detection Rule, Metrics and Statistics}
+\label{ch:eval}
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=5mm and 6mm, box/.style={draw, rounded corners=2pt, align=center, font=\small,
+  minimum height=10mm, inner sep=3pt, fill=#1!12}, box/.default=gray, >=Stealth]
+  \node[box=orange] (tr) {training session\\task frames};
+  \node[box=orange, below=of tr] (loeo) {leave-one-episode-out\\scores (training session)};
+  \node[box=blue, right=14mm of tr] (fit) {fit shared head $g$\\on all training frames};
+  \node[box=violet, right=14mm of loeo] (theta) {select $\theta$ at\\specificity $\ge 0.90$};
+  \node[box=teal, right=14mm of fit] (te) {score test-session\\frames $p_{e,k}$};
+  \node[box=teal, right=14mm of theta] (rule) {events: crossings,\\1\,s refractory};
+  \node[box=red, right=10mm of te] (fm) {frame metrics\\AUROC, AP, \dots};
+  \node[box=red, right=10mm of rule] (rm) {robot metrics\\success, WV-FP, \dots};
+  \node[box=gray, below=8mm of rule] (stats) {episode bootstrap,\\paired permutation tests};
+  \draw[->] (tr) -- (fit); \draw[->] (tr) -- (loeo); \draw[->] (loeo) -- (theta);
+  \draw[->] (fit) -- (te); \draw[->] (theta) -- (rule); \draw[->] (te) -- (rule);
+  \draw[->] (te) -- (fm); \draw[->] (rule) -- (rm); \draw[->] (fm) |- (stats); \draw[->] (rm) |- (stats);
+  \begin{scope}[on background layer]
+    \node[draw=orange, dashed, fit=(tr)(loeo)(fit)(theta), inner sep=4pt, label={[font=\scriptsize]above:training session only}] {};
+    \node[draw=teal, dashed, fit=(te)(rule), inner sep=4pt, label={[font=\scriptsize]above:test session}] {};
+  \end{scope}
+\end{tikzpicture}}
+\caption{Evaluation flow. Everything inside the orange box sees only the training session. The test session is scored
+once with the fitted head and the saved threshold.}
+\label{fig:eval-flow}
+\end{figure}
+
+\section{Session-held-out splits}
+
+Frames within an episode are strongly dependent: consecutive frames are nearly identical, and every frame of an episode
+shares the gel, the probe pressure, the phantom placement and the operator's routine of that day. Frames of one session
+share even more. If training and test frames came from the same episode, or even the same session, a detector could
+succeed by recognising the episode or the session rather than the anatomy, which is the effect measured in
+\cref{sec:degradation}. Every split is therefore by session:
+\begin{equation}
+  \set{D}_{\mathrm{train}} = \{(e,k) : s(e) = s_{\mathrm{train}},\ m_{e,k} = 1\},\qquad
+  \set{D}_{\mathrm{test}} = \{(e,k) : s(e) = s_{\mathrm{test}},\ m_{e,k} = 1\},
+\end{equation}
+in both directions, S1$\to$S2 and S2$\to$S1. The code checks that no session or episode appears on both sides. For the
+main study each side is a block of three sessions instead of one.
+
+\section{Threshold selection}
+\label{sec:threshold}
+
+A detector that has to act online needs a threshold, and the threshold must come from the training session. Let
+$\{q_j\}$ be scores of the training negatives sorted in increasing order, $n_0$ their number, and $\rho = 0.90$ the target
+specificity. The threshold is the smallest value whose training specificity reaches $\rho$:
+\begin{equation}
+  \theta = \operatorname{next}\big(q_{\lceil \rho\, n_0 \rceil}\big),
+  \qquad \widehat{\mathrm{spec}}(\theta) = \frac{1}{n_0}\sum_j \ind[q_j < \theta] \ \ge\ \rho,
+\end{equation}
+where $\operatorname{next}(q)$ is the next representable floating-point number above $q$, so that negatives tied at
+$q_{\lceil\rho n_0\rceil}$ count as below the threshold.
+
+The scores used here must be out-of-sample for the head. With $D = 2048$ features and one training episode, the head
+separates the training frames almost perfectly: training negatives receive scores very close to 0, and a threshold chosen
+on them is also very close to 0. We therefore compute the calibration scores by leave-one-episode-out inside the training
+session: for each training episode, the head is refitted on the other training episodes and scores the held-out one.
+When the training session has only one episode with both classes (S1 on the pilot data), leave-one-episode-out is
+impossible, the in-sample scores must be used, and the calibration file records this. \Cref{fig:threshold} shows the
+consequence: for LoRA-adapted GR00T-H the S1 threshold is essentially zero, so almost every S2 frame is above it.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_threshold}
+\caption{Test-session (S2) score distributions of the time-only control and of LoRA-adapted GR00T-H, with the threshold
+selected on S1. For the image model the S1 threshold, taken from in-sample scores of a single episode, is essentially
+zero; for the time-only control it is meaningful.}
+\label{fig:threshold}
+\end{figure}
+
+\section{Detection rule}
+
+\begin{definition}[Events]
+Given the scores $(p_k)$ of an episode at times $(t_k)$, an event occurs at frame $k$ if
+\begin{equation}
+  p_k \ge \theta, \qquad (k = 0 \ \lor\ p_{k-1} < \theta), \qquad t_k - t_{\mathrm{last}} \ge \tau_{\mathrm{ref}},
+\end{equation}
+where $t_{\mathrm{last}}$ is the time of the previous event and $\tau_{\mathrm{ref}} = 1$~s. A score that stays above the
+threshold produces one event; a crossing inside the refractory window is ignored.
+\end{definition}
+
+\begin{definition}[Matching]
+For each human onset $a \in \set{W}_e$ in increasing order, the first unused event with $\lvert t - a\rvert \le \tau_{\mathrm{tol}}$
+($\tau_{\mathrm{tol}} = 1$~s) is a \emph{true detection} of that onset. Every unmatched event is a \emph{false detection}. An
+onset without a matched event is a \emph{miss}.
+\end{definition}
+
+The rule is deliberately strict: a second crossing near the same onset counts as a false detection, and a detector that
+fires 2~s after the onset is penalised twice (a miss and a false detection). These choices make the robot metrics
+conservative.
+
+\section{Frame-level metrics}
+
+\paragraph{AUROC.} For test positives $\set{P}$ and negatives $\set{N}$ with scores $p$,
+\begin{equation}
+  \AUROC = \frac{1}{\lvert\set{P}\rvert\lvert\set{N}\rvert} \sum_{i\in\set{P}} \sum_{j\in\set{N}}
+  \Big( \ind[p_i > p_j] + \tfrac12 \ind[p_i = p_j] \Big),
+\end{equation}
+the probability that a random positive outranks a random negative (the normalised Mann--Whitney statistic). Chance is 0.5.
+An AUROC \emph{below} 0.5 on a held-out session means that the ranking learned on the training session is reversed on the
+test session: frames that looked like positives in training look like negatives in test. This happens repeatedly in our
+results and is analysed in \cref{sec:below-chance}.
+
+\paragraph{Average precision.} Sorting frames by decreasing score, with precision $P_n$ and recall $R_n$ after the first
+$n$ frames,
+\begin{equation}
+  \AP = \sum_n (R_n - R_{n-1})\, P_n .
+\end{equation}
+Its chance level is the positive rate of the test set, which makes it informative when positives are rare.
+
+\paragraph{Sensitivity at the training threshold.} $\mathrm{sens}(\theta) = \lvert\{i\in\set{P} : p_i \ge \theta\}\rvert / \lvert\set{P}\rvert$,
+reported with the corresponding test specificity. This is the operating point an online detector would actually have.
+
+\paragraph{Expected calibration error.} With ten equal-width probability bins $\set{B}_b$,
+\begin{equation}
+  \mathrm{ECE} = \sum_{b=1}^{10} \frac{\lvert\set{B}_b\rvert}{n} \Big\lvert \frac{1}{\lvert\set{B}_b\rvert}\sum_{i\in\set{B}_b} y_i - \frac{1}{\lvert\set{B}_b\rvert}\sum_{i\in\set{B}_b} p_i \Big\rvert .
+\end{equation}
+
+\section{Robot-level metrics}
+
+Every frame of every test episode, including frames outside the task, is replayed through the detector in temporal order,
+exactly as a robot would see them. With $\set{T}$ the target episodes ($\set{W}_e \ne\emptyset$) and $\set{N}$ the
+non-target episodes:
+\begin{align}
+  \text{detection success} &= \frac{\lvert\{e\in\set{T} : \text{at least one true detection}\}\rvert}{\lvert\set{T}\rvert}, \\
+  \text{wrong-vein FP rate} &= \frac{\lvert\{e\in\set{N} : \text{at least one false detection}\}\rvert}{\lvert\set{N}\rvert}, \\
+  \text{FP per minute} &= \frac{\text{number of false detections}}{\text{search time outside all view windows (min)}}, \\
+  \text{time to detection} &= \operatorname{mean}_{e}\big(t_{\text{first true detection}} - a_e\big), \\
+  \text{stability} &= \frac{\lvert\{(e,k) : t_{e,k} \in \bigcup\set{W}_e,\ p_{e,k} \ge \theta\}\rvert}{\lvert\{(e,k) : t_{e,k}\in\bigcup\set{W}_e\}\rvert}.
+\end{align}
+Stability close to one is good only if the score is low outside the windows; a detector that is above threshold
+everywhere also has stability one. The wrong-vein FP rate is the metric that exposes this.
+
+\section{Uncertainty: bootstrap by episode}
+
+Because frames are dependent within an episode, the resampling unit is the episode \cite{efron1993bootstrap}.
+
+\begin{algorithm}[h]
+\caption{Episode-cluster bootstrap of a metric}
+\begin{algorithmic}[1]
+\Require test frames with scores, labels and episode ids; metric $M$; $B = 2000$
+\For{$b = 1, \dots, B$}
+  \State draw $E$ episode ids with replacement from the $E$ test episodes
+  \State concatenate all frames of the drawn episodes (with repetition)
+  \State \textbf{if} both classes are present \textbf{then} $M_b \gets M(\text{resample})$
+\EndFor
+\State \Return the 2.5\% and 97.5\% quantiles of $\{M_b\}$
+\end{algorithmic}
+\end{algorithm}
+
+With a single test episode every resample is the same episode and the interval collapses to a point; we then report no
+interval rather than a misleading one.
+
+\section{Paired permutation test}
+
+To compare detectors $A$ and $B$ on the same test frames, the statistic is $\Delta = \AUROC(p^A) - \AUROC(p^B)$. Under the
+null hypothesis that the two detectors are exchangeable, swapping their scores inside any episode leaves the distribution
+of $\Delta$ unchanged. Each permutation draws, independently for each test episode, whether to swap the two detectors'
+scores in that episode, and recomputes $\Delta$. With $N = 5000$ permutations the two-sided $p$-value is
+\begin{equation}
+  p = \frac{1 + \#\{n : \lvert\Delta_n\rvert \ge \lvert\Delta_{\mathrm{obs}}\rvert\}}{1 + N}.
+\end{equation}
+With $E$ test episodes there are only $2^E$ distinct swap patterns, so the smallest attainable $p$ is about $2^{-E}$; for the
+seven S2 episodes of the branch task this is about \ST{time_only_frac}{branch_view}{minp}. The test is exact in the
+episode sense and makes no normality assumption, but its power is limited by the number of episodes, which is another
+reason the main study needs many more of them.
+
+\section{Faithfulness check}
+
+Before any new claim, the code base must reproduce the source study from the source study's cached features. The check
+re-scores, with this code base's labels, splits, head and protocol, the source study's rows: the three action-fine-tuned
+seeds, the base backbone, raw pixels (with both the logistic head and the PCA pipeline of the earlier pilot) and the
+time-only control, for both tasks and both directions. It passes if every AUROC agrees within 0.005. It passes with the
+largest difference equal to \faithMaxDiff{} over \faithRows{} results; all GR00T rows and the control agree to four
+decimals. The source study's headline values, 0.88 (vessel identity), 0.18 (branch view) and 0.87 (time-only control),
+are reproduced exactly.

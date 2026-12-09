@@ -1,0 +1,12 @@
+{
+  "theta": 0.7859312295913697,
+  "target_spec": 0.9,
+  "source": "train_session",
+  "train_session": "session_20261125",
+  "theta_source": "loeo_train_session",
+  "train_spec_at_theta": 1.0,
+  "n_train_frames": 3305,
+  "n_train_episodes": 8,
+  "n_calibration_frames": 3305,
+  "description": "lumen segmentation + skeleton branch points, score into the shared head"
+}

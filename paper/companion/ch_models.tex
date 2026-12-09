@@ -1,0 +1,461 @@
+%% =====================================================================================================================
+\chapter{Models: Encoders, Head and Training Objectives}
+\label{ch:models}
+
+\section{The common structure of every detector}
+
+Every detector in the benchmark has the same three-stage structure (\cref{fig:pipeline-iso}):
+\begin{equation}
+  x_{e,k} \xrightarrow{\ \phi\ } \phi_{e,k} \in \mathbb{R}^D \xrightarrow{\ g\ } p_{e,k} \in [0,1]
+  \xrightarrow{\ \theta,\ \tau_{\mathrm{ref}}\ } \text{events}.
+\end{equation}
+Only the encoder $\phi$ changes between rows of the comparison. The head $g$ is the same family of model for every row
+(standardisation followed by L2-regularised logistic regression), it is always fitted on the training session only, and
+the rule that turns scores into detection events (\cref{ch:eval}) is identical. Fixing $g$ and the rule is what makes the
+comparison a comparison of representations rather than of training tricks.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[iso, scale=0.9]
+  % stage slabs along the x axis
+  \isobox{0}{0}{0}{0.25}{3}{3}{gray}
+  \foreach \d in {0.08,0.16,0.24} {\isobox{0}{\d}{\d}{0.02}{2.6}{2.6}{black}}
+  \node[font=\small] at (0.1,1.5,3.5) {B-mode frame $x$};
+  \isobox{2}{0.3}{0.3}{2.2}{2.4}{2.4}{blue}
+  \node[font=\small, align=center] at (3.1,1.5,3.2) {encoder $\phi$};
+  \isobox{5.4}{1.2}{0.2}{0.3}{0.3}{2.6}{teal}
+  \node[font=\small] at (5.55,1.35,3.3) {$\phi \in \mathbb{R}^{D}$};
+  \isobox{7}{1}{1}{1.2}{1}{1}{orange}
+  \node[font=\small, align=center] at (7.6,1.5,2.4) {shared\\head $g$};
+  \isobox{9.4}{1.25}{1.25}{0.5}{0.5}{0.5}{red}
+  \node[font=\small] at (9.65,1.5,2.2) {$p_t$};
+  \isobox{11}{1}{1}{1.2}{1}{1}{violet}
+  \node[font=\small, align=center] at (11.6,1.5,2.5) {threshold $\theta$\\+ refractory};
+  \draw[-Stealth, thick] (0.35,1.5,1.5) -- (2,1.5,1.5);
+  \draw[-Stealth, thick] (4.3,1.5,1.5) -- (5.4,1.5,1.5);
+  \draw[-Stealth, thick] (5.8,1.5,1.5) -- (7,1.5,1.5);
+  \draw[-Stealth, thick] (8.3,1.5,1.5) -- (9.4,1.5,1.5);
+  \draw[-Stealth, thick] (10,1.5,1.5) -- (11,1.5,1.5);
+\end{tikzpicture}
+\caption{Isometric view of the detection pipeline shared by every row of the benchmark. Only the encoder (blue) differs
+between rows; the head, the threshold rule and the data splits are fixed.}
+\label{fig:pipeline-iso}
+\end{figure}
+
+%% ---------------------------------------------------------------------------------------------------------------------
+\section{GR00T-H}
+\label{sec:groot}
+
+\subsection{Architecture}
+GR00T-H is NVIDIA's medical-robotics variant of the GR00T N1 vision-language-action family. It has two parts. A
+\emph{vision-language backbone}, Cosmos-Reason2-2B, a Qwen3-VL model, turns camera images and a text instruction into
+a sequence of hidden states. An \emph{action head}, a diffusion transformer trained with a flow-matching objective,
+reads those hidden states together with the robot state and generates a chunk of future actions. In GR00T-H the
+language model is truncated after its 16th layer: the hidden states of layer 16 are the representation that the action
+head reads, and they are the representation we use.
+
+\begin{figure}[p]
+\centering
+\begin{tikzpicture}[iso, scale=0.78]
+  % input images
+  \isobox{0}{0}{4.5}{0.2}{2.6}{2.6}{black}
+  \isobox{0}{0}{0.5}{0.2}{2.6}{2.6}{gray}
+  % patchify
+  \foreach \i in {0,...,3} { \foreach \j in {0,...,3} { \pgfmathsetmacro\yy{0.15+0.6*\i}\pgfmathsetmacro\zz{0.6+0.6*\j}\isobox{1.4}{\yy}{\zz}{0.12}{0.5}{0.5}{gray} } }
+  \foreach \i in {0,...,3} { \foreach \j in {0,...,3} { \pgfmathsetmacro\yy{0.15+0.6*\i}\pgfmathsetmacro\zz{4.6+0.6*\j}\isobox{1.4}{\yy}{\zz}{0.12}{0.5}{0.5}{black} } }
+  % ViT blocks
+  \foreach \l in {0,...,7} { \pgfmathsetmacro\xx{2.6+0.32*\l}\isobox{\xx}{0.1}{0.5}{0.2}{2.4}{2.6}{blue} }
+  \foreach \l in {0,...,7} { \pgfmathsetmacro\xx{2.6+0.32*\l}\isobox{\xx}{0.1}{4.5}{0.2}{2.4}{2.6}{blue} }
+  % merger
+  \isobox{5.6}{0.4}{1.1}{0.5}{1.8}{1.4}{teal}
+  \isobox{5.6}{0.4}{5.1}{0.5}{1.8}{1.4}{teal}
+  % token sequence
+  \foreach \t in {0,...,5} { \pgfmathsetmacro\xx{7+0.35*\t}\isobox{\xx}{1}{6.0}{0.3}{0.3}{0.3}{yellow} }
+  \foreach \t in {0,...,7} { \pgfmathsetmacro\xx{9.2+0.35*\t}\isobox{\xx}{1}{6.0}{0.3}{0.3}{0.3}{black} }
+  \foreach \t in {0,...,7} { \pgfmathsetmacro\xx{12.2+0.35*\t}\isobox{\xx}{1}{6.0}{0.3}{0.3}{0.3}{teal} }
+  \foreach \t in {0,...,4} { \pgfmathsetmacro\xx{15.2+0.35*\t}\isobox{\xx}{1}{6.0}{0.3}{0.3}{0.3}{orange} }
+  \draw[-Stealth] (6.1,1.3,5.8) -- (9.2,1.1,6.1);
+  \draw[-Stealth] (6.1,1.3,1.8) to[out=0,in=-90] (12.2,1.1,6.0);
+  % language model layers
+  \foreach \l in {0,...,15} { \pgfmathsetmacro\xx{7+0.62*\l}\isobox{\xx}{0.2}{0.5}{0.4}{2.2}{3.8}{violet} }
+  % pooling
+  \isobox{18}{1}{1}{0.35}{0.35}{2.6}{teal}
+  \draw[-Stealth, thick] (16.9,1.3,2.4) -- (18,1.2,2.3);
+  % action head greyed out
+  \isobox{18}{-3}{0.5}{1.8}{1.8}{1.8}{gray}
+
+  \node[font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt, align=center] at (0.1,-0.6,5.8) {wrist slot\\(black frame)};
+  \node[font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt, align=center] at (0.1,-0.6,1.8) {B-mode\\$256\times256$};
+  \node[font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt, align=center] at (1.45,-1.6,-0.4) {$16\times16$ patches\\of $16\times16$ px};
+  \node[font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt, align=center] at (2.4,-2.6,-1.9) {vision encoder\\24 blocks (shared)\\{\color{red!70!black}LoRA on attention}};
+  \node[font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt, align=center] at (7.2,-0.2,-0.9) {$2\times2$ merge\\64 tokens / image};
+  \node[font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt] at (8,1,7) {prefix};
+  \node[font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt] at (10.6,1,7) {64 wrist};
+  \node[font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt] at (13.6,1,7) {64 ultrasound};
+  \node[font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt] at (16,1,7) {text};
+  \node[font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt, align=center] at (10.5,-2.6,-2.6) {language model: 16 kept layers (causal self-attention)\\{\color{red!70!black}LoRA on $W_Q, W_K, W_V, W_O$}};
+  \node[font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt, align=center] at (19.6,1.2,5.6) {$\phi = $ mean of\\64 ultrasound\\hidden states\\$\in\mathbb{R}^{2048}$};
+  \node[font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt, align=center, text=gray] at (20.6,-3.2,1.4) {DiT action head\\(not used for\\detection)};
+\end{tikzpicture}
+\caption{Isometric view of GR00T-H as used for detection. Each image becomes $16\times16$ patches of $16\times16$ pixels,
+is encoded by the shared vision transformer, and is reduced by a $2\times2$ merger to 64 tokens. The token sequence
+(prefix, 64 wrist tokens, 64 ultrasound tokens, text) passes through the 16 kept language-model layers with causal
+attention. Our feature $\phi$ is the mean of the 64 ultrasound hidden states after layer 16. The action head, which
+would read the same hidden states, is not used. LoRA adapters (red labels) are attached to the attention projections of
+both transformers.}
+\label{fig:groot-iso}
+\end{figure}
+
+\paragraph{Vision encoder.} An input image is resized to $256\times256$ pixels and cut into a $16\times16$ grid of
+$16\times16$-pixel patches (two identical temporal copies are stacked, as Qwen3-VL expects video-style input, giving
+patch vectors of $3\cdot2\cdot16\cdot16 = 1536$ values). Each patch is linearly embedded and processed by 24
+transformer blocks of width 1024. A merger concatenates each $2\times2$ neighbourhood of patch features and projects it
+to the language-model width of 2048, so each image contributes $256/4 = 64$ visual tokens. The vision encoder processes
+each image independently.
+
+\paragraph{Language model.} The tokens of the chat template form one sequence: a few prefix tokens, the 64 tokens of the
+first camera slot (wrist), the 64 tokens of the second slot (ultrasound) and the tokens of the instruction. Each of the
+16 kept layers applies causal multi-head self-attention followed by a feed-forward network. For head $h$ of a layer
+with input $H \in \mathbb{R}^{n\times 2048}$,
+\begin{equation}
+  \mathrm{Attn}_h(H) = \operatorname{softmax}\!\left(\frac{(H W_Q^h)(H W_K^h)^\top}{\sqrt{d_h}} + M\right) H W_V^h,
+  \qquad
+  M_{ij} = \begin{cases} 0 & j \le i \\ -\infty & j > i \end{cases}
+\end{equation}
+The mask $M$ makes position $i$ attend only to positions $j \le i$ (\cref{fig:mask}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.11]
+  \def\N{40}
+  % blocks: prefix 0-3, wrist 4-15, us 16-27, text 28-39 (schematic sizes)
+  \fill[gray!15] (0,0) rectangle (\N,-\N);
+  \foreach \i in {0,...,39} { \fill[blue!35] (0,-\i) rectangle ({\i+1},{-\i-1}); }
+  \draw[thick] (0,0) rectangle (\N,-\N);
+  \foreach \c in {4,16,28} { \draw[dashed] (\c,0) -- (\c,-\N); \draw[dashed] (0,-\c) -- (\N,-\c); }
+  \node[font=\scriptsize, anchor=south] at (2,0.5) {pre};
+  \node[font=\scriptsize, anchor=south] at (10,0.5) {wrist};
+  \node[font=\scriptsize, anchor=south] at (22,0.5) {ultrasound};
+  \node[font=\scriptsize, anchor=south] at (34,0.5) {text};
+  \node[font=\scriptsize, anchor=east] at (-0.5,-2) {pre};
+  \node[font=\scriptsize, anchor=east] at (-0.5,-10) {wrist};
+  \node[font=\scriptsize, anchor=east] at (-0.5,-22) {ultrasound};
+  \node[font=\scriptsize, anchor=east] at (-0.5,-34) {text};
+  \draw[red, very thick] (4,-16) rectangle (16,-28);
+  \draw[orange, very thick] (28,-16) rectangle (40,-28);
+  \node[font=\scriptsize, align=left, anchor=west, text=red] at (42,-20) {ultrasound queries attend to\\wrist keys: \emph{wrist leakage}};
+  \node[font=\scriptsize, align=left, anchor=west, text=orange!80!black] at (42,-27) {masked: text cannot\\influence ultrasound tokens};
+  \node[font=\scriptsize, anchor=north] at (20,-\N-1) {key position $j$};
+  \node[font=\scriptsize, rotate=90, anchor=south] at (-13,-20) {query position $i$};
+\end{tikzpicture}
+\caption{Causal attention mask over the token sequence (schematic block sizes). Blue: allowed attention. The red block
+shows that ultrasound tokens can read the wrist tokens. The orange block is masked, so the instruction text cannot
+change the ultrasound tokens.}
+\label{fig:mask}
+\end{figure}
+
+\subsection{Two consequences of causal attention}
+\label{sec:wrist-leak}
+
+Let $h^{(\ell)}_i$ denote the hidden state of position $i$ after layer $\ell$. Because every operation of a layer is
+either position-wise (normalisation, feed-forward) or masked attention, $h^{(\ell)}_i$ is a function of
+$h^{(\ell-1)}_1, \dots, h^{(\ell-1)}_i$ only. By induction over the layers:
+
+\begin{proposition}[Prefix dependence]
+For every layer $\ell$ and position $i$, $h^{(\ell)}_i$ depends only on the input tokens at positions $1, \dots, i$.
+\end{proposition}
+
+Two facts follow directly, and both shaped the design.
+\begin{enumerate}
+  \item \textbf{Language cannot change the image feature.} The instruction tokens come after the image tokens, so the
+  ultrasound hidden states, and therefore $\phi$, are identical for every instruction. We confirmed this numerically:
+  the features under a branch-A instruction and under a neutral instruction have a cosine similarity of 1.0. An
+  ablation ``with and without language'' is therefore meaningless for any detector that pools image tokens.
+  \item \textbf{The wrist image can leak into the ultrasound feature.} The ultrasound tokens come after the wrist tokens
+  and attend to them. A wrist camera that sees where the probe is on the phantom can therefore inject probe-position
+  information, which correlates with both labels, into a feature that is nominally computed from the ultrasound
+  image. In every main-comparison GR00T-H row we therefore put a black frame in the wrist slot. The source study's
+  cached features had the real wrist image in context, and the ablation in \cref{ch:results} measures the effect.
+\end{enumerate}
+
+\subsection{The pooled feature}
+Let $\set{U}$ be the set of 64 positions of ultrasound tokens. The feature is
+\begin{equation}
+  \phi(x) = \frac{1}{\lvert \set{U} \rvert} \sum_{i \in \set{U}} h^{(16)}_i \in \mathbb{R}^{2048}.
+\end{equation}
+Mean pooling is permutation invariant over the 64 spatial tokens, so $\phi$ keeps \emph{which} patterns are present
+in the image but discards much of \emph{where} they are. This is a deliberate choice that matches the source study; a
+spatially aware head is part of the future work.
+
+%% ---------------------------------------------------------------------------------------------------------------------
+\section{Four adaptation regimes of GR00T-H}
+
+\subsection{Frozen}
+The base GR00T-H N1.7 backbone weights are loaded into the pipeline and nothing is trained. This is the floor: what a VLA
+backbone provides without any adaptation to the detection task.
+
+\subsection{Action fine-tuning (negative control)}
+This regime reproduces the source study's route. The full GR00T-H policy was fine-tuned by behaviour cloning on the
+teleoperation recordings (the last four vision blocks, the projector and the action head trainable; 10{,}000 steps,
+effective batch 32, learning rate $3\times10^{-5}$; three seeds), and its backbone features are then frozen and read by
+the shared head. The action head is trained with a flow-matching objective: for a ground-truth action chunk $a$, noise
+$\varepsilon \sim \mathcal{N}(0, I)$ and a time $\tau \in [0,1]$, the noisy chunk is
+$a_\tau = \tau a + (1-\tau)\varepsilon$ and the network $v_\psi$ is trained to predict the velocity of the straight path,
+\begin{equation}
+  \mathcal{L}_{\mathrm{FM}} = \E_{a, \varepsilon, \tau} \left\lVert v_\psi(a_\tau, \tau \mid h, s) - (a - \varepsilon) \right\rVert_2^2 ,
+\end{equation}
+conditioned on the backbone states $h$ and the robot state $s$. Nothing in this objective asks the backbone to
+represent the branch view; whatever the features encode is what helps predict probe motion. This row is expected to
+lose on branch view, and that expectation is part of the result.
+
+\subsection{LoRA with a detection objective (ours)}
+\paragraph{Low-rank adaptation.} LoRA keeps a pretrained weight $W_0 \in \mathbb{R}^{d_{\mathrm{out}}\times d_{\mathrm{in}}}$
+frozen and learns a low-rank update:
+\begin{equation}
+  W = W_0 + \frac{\alpha}{r} B A, \qquad B \in \mathbb{R}^{d_{\mathrm{out}}\times r},\ A \in \mathbb{R}^{r\times d_{\mathrm{in}}},
+\end{equation}
+with $B$ initialised to zero (so training starts exactly at the base model) and $A$ initialised randomly. The update has
+rank at most $r$ and adds $r(d_{\mathrm{in}} + d_{\mathrm{out}})$ trainable parameters per adapted matrix. We use $r = 16$,
+$\alpha = 32$ and dropout 0.05 on the adapter input.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[iso, scale=0.85]
+  \isobox{0}{0}{0}{0.3}{4}{4}{gray}
+  \node[font=\small, align=center] at (0.15,2,4.6) {$W_0$ (frozen)\\$d_{\mathrm{out}}\times d_{\mathrm{in}}$};
+  \node[font=\Large] at (1.2,2,2) {$+$};
+  \isobox{2}{1.6}{0}{0.3}{0.8}{4}{red}
+  \node[font=\small, align=center] at (2.15,2,4.6) {$B$\\$d_{\mathrm{out}}\times r$};
+  \node[font=\Large] at (3,2,2) {$\cdot$};
+  \isobox{3.6}{0}{1.6}{0.3}{4}{0.8}{red}
+  \node[font=\small, align=center] at (3.75,2,3) {$A$\\$r\times d_{\mathrm{in}}$};
+  \node[font=\small, align=left, anchor=west] at (5,2,2) {$\Delta W = \tfrac{\alpha}{r}BA$, rank $\le r = 16$};
+\end{tikzpicture}
+\caption{Isometric view of a LoRA update: the frozen weight (grey) plus the product of two thin trainable matrices (red).}
+\label{fig:lora-iso}
+\end{figure}
+
+\paragraph{Where the adapters are, and how many parameters they add.} In each of the 16 language layers the query and
+output projections map $2048\to2048$, and the key and value projections map $2048\to1024$ (grouped-query attention). In
+each of the 24 vision blocks the fused query-key-value projection maps $1024\to3072$ and the output projection maps
+$1024\to1024$. With $r = 16$:
+\begin{align}
+  \text{language, per layer:}\quad & 16\,(2048+2048)\cdot 2 + 16\,(2048+1024)\cdot 2 = 229{,}376, \\
+  \text{vision, per block:}\quad & 16\,(1024+3072) + 16\,(1024+1024) = 98{,}304, \\
+  \text{total:}\quad & 16 \cdot 229{,}376 + 24 \cdot 98{,}304 = 6{,}029{,}312,
+\end{align}
+which is exactly the trainable-parameter count reported by the implementation, about 0.4\% of the backbone.
+
+\subsection{Full fine-tuning}
+Every vision-block weight and every kept language-layer weight is trainable, with the same objective, data and number of
+steps as LoRA but a learning rate ten times smaller ($10^{-5}$). Weights are held in 32-bit precision (updates of size
+$10^{-5}$ would be rounded away in 16-bit), computation runs in bfloat16, and activations are recomputed in the backward
+pass (gradient checkpointing) to fit in 26~GB of GPU memory. This regime is the upper bound of adaptation capacity and is
+expected to overfit when the training session is small.
+
+%% ---------------------------------------------------------------------------------------------------------------------
+\section{The detection objective}
+\label{sec:objective}
+
+\subsection{Loss}
+LoRA and full fine-tuning add two small heads on top of $\phi$ during training: a branch head $\ell_b(\phi) =
+w_b^\top \mathrm{LN}(\phi) + c_b$ and a phase head $\ell_\pi(\phi) = W_\pi \mathrm{LN}(\phi) + c_\pi \in \mathbb{R}^6$, where
+$\mathrm{LN}$ is layer normalisation. With $p = \sigma(\ell_b)$ the predicted probability of the positive class and
+$y \in \{0,1\}$ the label, define $p_y = p$ if $y = 1$ and $1-p$ otherwise, and $\alpha_y = 0.25$ if $y=1$ and $0.75$
+otherwise. The focal loss is
+\begin{equation}
+  \mathrm{FL}(p, y) = -\alpha_y (1 - p_y)^{\gamma} \log p_y, \qquad \gamma = 2.
+\end{equation}
+Compared with cross-entropy ($\gamma = 0$, $\alpha_y = 1$), the factor $(1-p_y)^\gamma$ down-weights frames that are
+already classified confidently: a frame with $p_y = 0.9$ contributes $0.01$ times its cross-entropy, a frame with
+$p_y = 0.5$ contributes $0.25$ times. Training therefore concentrates on hard frames. The phase term is the six-way
+cross-entropy $\mathrm{CE}(\ell_\pi, \pi) = -\log \operatorname{softmax}(\ell_\pi)_\pi$. A training batch consists of
+$B = 16$ task frames (with branch labels) and 8 additional training-session frames used only for the phase term:
+\begin{equation}
+  \mathcal{L} = \frac{1}{B}\sum_{i=1}^{B} \mathrm{FL}\big(\sigma(\ell_b(\phi_i)), y_i\big)
+  + \lambda \frac{1}{B+8}\sum_{i=1}^{B+8} \mathrm{CE}\big(\ell_\pi(\phi_i), \pi_i\big), \qquad \lambda = 0.5 .
+\end{equation}
+The phase term asks the representation to separate all six phases, not only the two classes of the branch task, which
+gives the encoder a denser training signal from the same frames.
+
+\subsection{Sampling and hard negatives}
+Let $n_1$ and $n_0$ be the numbers of positive and negative training frames. Frames are drawn with probability
+\begin{equation}
+  P(i) \propto \frac{\kappa_i}{2\, n_{y_i}}, \qquad \kappa_i = \begin{cases} 3 & i \in \set{H} \\ 1 & \text{otherwise,} \end{cases}
+\end{equation}
+so that positives and negatives are drawn equally often before re-weighting, and hard negatives $\set{H}$ three times more
+often than ordinary negatives. The hard negatives are out-of-task frames of the training session that look like
+positives to a simple model. A shared head $g_0$ is fitted on the frozen B-mode features of the training session's task
+frames, every out-of-task training-session frame in one of four categories is scored, and the $k$ highest-scoring frames
+are kept:
+\begin{equation}
+  \set{H} = \operatorname{top}_k \big\{ i : s(i) = s_{\mathrm{train}},\ m_i = 0,\ c(i) \ne \varnothing \big\} \text{ by } g_0(\phi_0(x_i)),
+\end{equation}
+with $k$ equal to the number of task negatives. The categories $c(i)$ are: one branch visible, within 1~s before a view
+onset, on the wrong vein, and probe lifted. Mining uses real scores from the training session only; no test frame is
+ever touched.
+
+\subsection{Ultrasound-specific augmentation}
+\label{sec:augment}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_augment}
+\caption{Each augmentation applied alone (with exaggerated strength) to a real positive frame, and all of them at the
+training setting.}
+\label{fig:augment}
+\end{figure}
+
+Each training image $x \in [0,1]^{H\times W}$ (row index $z$ = depth) is transformed as follows, with every random quantity
+drawn independently per image (\cref{fig:augment}):
+\begin{align}
+  x_1 &= x \odot n, && n_{zw} \sim \mathrm{LogNormal}(0, \sigma_s^2), \ \sigma_s = 0.15 &&\text{(speckle)}\\
+  x_2 &= (1 + \beta_g)\, x_1 + \beta_b, && \beta_g \sim \mathcal{U}(\pm0.15),\ \beta_b \sim \mathcal{U}(\pm0.05) &&\text{(gain, brightness)}\\
+  x_3 &= x_2 \odot \mathrm{TGC}(z), && \mathrm{TGC} = \operatorname{interp}\big(1+\mathcal{U}(\pm0.15)^{5}\big) &&\text{(TGC jitter)}\\
+  x_4 &= x_3 \odot \big(1 - a\, z/H\big), && a \sim \mathcal{U}(0, 0.3) &&\text{(depth attenuation)}\\
+  x_5 &= \operatorname{clip}(x_4, 0, 1)^{\gamma_c}, && \gamma_c \sim \mathcal{U}(0.85, 1.15) &&\text{(contrast)}\\
+  x' &= x_5\big(\mathbf{u} + \mathbf{d}(\mathbf{u})\big), && \mathbf{d} = \alpha_e \sigma_e\, (G_{\sigma_e} * \mathbf{U}),\ \mathbf{U}\sim\mathcal{U}(\pm1) &&\text{(elastic)}
+\end{align}
+where the TGC curve interpolates five random gains over depth, $G_{\sigma_e}$ is a Gaussian filter with $\sigma_e = 12$~px,
+$\alpha_e = 4$, and the last line resamples the image at displaced pixel coordinates $\mathbf{u}$. Colour jitter, mixing
+of images and rotation are deliberately excluded: the image is grey, and rotating a probe-mounted image without rotating
+the probe pose would corrupt the relation between image and anatomy.
+
+\subsection{Optimisation}
+Parameters are updated with AdamW. For gradient $g_t$, learning rate $\eta_t$ and weight decay $\lambda_w$,
+\begin{align}
+  m_t &= \beta_1 m_{t-1} + (1-\beta_1) g_t, \qquad v_t = \beta_2 v_{t-1} + (1-\beta_2) g_t^2, \\
+  \vartheta_t &= \vartheta_{t-1} - \eta_t \left( \frac{m_t/(1-\beta_1^t)}{\sqrt{v_t/(1-\beta_2^t)} + \epsilon} + \lambda_w \vartheta_{t-1} \right),
+\end{align}
+with $\lambda_w = 0.01$. The learning rate follows a one-cycle schedule: it rises linearly over the first 10\% of the
+600 steps to its peak ($10^{-4}$ for adapters, $10^{-3}$ for the two training heads, $10^{-5}$ for full fine-tuning) and
+then decays along a cosine to near zero. Gradients are clipped to unit norm. After training the two heads are discarded:
+only the adapted encoder is kept, features are exported for every frame, and the shared head is fitted on them exactly as
+for every other encoder.
+
+%% ---------------------------------------------------------------------------------------------------------------------
+\section{Policy encoders: ACT and Diffusion Policy}
+
+The question behind these rows is whether a VLA backbone is any better than the image encoder of a policy trained from
+scratch on the same demonstrations. Both policies are trained by behaviour cloning on the same data as the
+action-fine-tuned control and use LeRobot's reference model code with an ImageNet-pretrained ResNet-18.
+
+\paragraph{Behaviour-cloning data.} For frame $k$ the observation is the B-mode image ($224\times224$, grey replicated to
+three channels, ImageNet normalisation) and a 12-dimensional state: the per-step probe motion (3 translations and 3
+axis-angle rotations) and the contact wrench (3 forces, 3 torques). The target is the chunk of the next $H = 16$
+per-step motions, $a_{k+1:k+16}$, with steps past the end of the episode masked. States and actions are standardised
+with training-split statistics.
+
+\paragraph{ResNet-18.} The image encoder is a stack of residual blocks $y = \mathrm{ReLU}(F(x) + x)$, where $F$ is two
+$3\times3$ convolutions with batch normalisation. Its last stage produces a $512\times7\times7$ feature map for a
+$224\times224$ input.
+
+\subsection{ACT}
+ACT is a conditional variational auto-encoder over action chunks. During training an encoder $q_\omega(z \mid a, s)$
+summarises the ground-truth chunk into a 32-dimensional latent $z$, and a transformer decoder predicts the chunk from the
+49 image tokens of the ResNet feature map, the state and $z$. The loss is
+\begin{equation}
+  \mathcal{L}_{\mathrm{ACT}} = \frac{1}{\lvert \set{V} \rvert}\sum_{(j,c) \in \set{V}} \big\lvert a_{j,c} - \hat a_{j,c} \big\rvert
+  + \beta \,\mathrm{KL}\big(q_\omega(z\mid a,s)\,\Vert\,\mathcal{N}(0,I)\big),\qquad \beta = 10,
+\end{equation}
+where $\set{V}$ is the set of non-padded chunk entries and, for a Gaussian posterior with mean $\mu$ and log-variance
+$\log\sigma^2$, $\mathrm{KL} = -\tfrac12 \sum_d \big(1 + \log\sigma_d^2 - \mu_d^2 - \sigma_d^2\big)$. ACT has no pooled image
+vector of its own, so its feature for detection is the spatial mean of the final feature map,
+$\phi_{\mathrm{ACT}} = \frac{1}{49}\sum_{u,v} F_{:,u,v} \in \mathbb{R}^{512}$.
+
+\subsection{Diffusion Policy}
+Diffusion Policy models the action chunk with a denoising diffusion process. The forward process adds Gaussian noise over
+$K = 100$ steps, $q(a^{(k)} \mid a^{(0)}) = \mathcal{N}\big(\sqrt{\bar\alpha_k}\, a^{(0)}, (1-\bar\alpha_k) I\big)$, with the
+squared-cosine schedule $\bar\alpha_k = f(k)/f(0)$, $f(k) = \cos^2\!\big(\tfrac{k/K + s}{1+s}\cdot\tfrac{\pi}{2}\big)$. A
+conditional 1-D U-Net $\epsilon_\vartheta$ is trained to predict the noise:
+\begin{equation}
+  \mathcal{L}_{\mathrm{DP}} = \E_{k, a^{(0)}, \epsilon}\Big\lVert \epsilon - \epsilon_\vartheta\big(\sqrt{\bar\alpha_k}\,a^{(0)} + \sqrt{1-\bar\alpha_k}\,\epsilon,\ k,\ c\big)\Big\rVert_2^2 ,
+\end{equation}
+where the condition $c$ is built from the last two observations. Each image passes through the ResNet-18 and a
+\emph{spatial-softmax} layer: for each of 32 keypoint channels $F_c$ of the feature map, a softmax over positions gives a
+distribution $\pi_c(u,v) = \exp F_c(u,v) / \sum_{u',v'} \exp F_c(u',v')$, and the expected position
+$(\sum \pi_c u, \sum \pi_c v)$ becomes two coordinates of the embedding. A linear layer maps the 64 coordinates to the
+image embedding. This embedding is the policy's own pooled image feature and is our $\phi_{\mathrm{DP}} \in \mathbb{R}^{64}$.
+Images are randomly cropped to $208\times208$ during training and centre-cropped at feature extraction.
+
+%% ---------------------------------------------------------------------------------------------------------------------
+\section{Image and classical baselines}
+
+\paragraph{Raw pixels.} The source study's baseline. The frame is block-averaged to a $48\times64$ grid and divided by its
+own mean intensity, which removes global gain:
+$\phi_{\mathrm{px}}(x) = \bar x_{48\times64} / \operatorname{mean}(\bar x_{48\times64})$.
+
+\paragraph{Raw-pixel CNN.} Four convolutional blocks (two $3\times3$ convolutions with batch normalisation and ReLU, then
+$2\times2$ max pooling; widths 32, 64, 128, 128) followed by global average pooling, giving $\phi \in \mathbb{R}^{128}$.
+Unlike the frozen encoders it has no pretrained weights, so it is trained end to end on the training session with the
+focal loss, class-balanced sampling and the same augmentation (15 epochs, AdamW, learning rate $10^{-3}$), after which its
+pooled feature is passed to the shared head.
+
+\subsection{BIFURC-like classical pipeline}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_bifurc_stages}
+\caption{The BIFURC-like pipeline applied to a real positive frame (both branches in view). The Otsu threshold selects
+the dark lumens but also the acoustic shadow at the bottom of the image. After clean-up the lumens are no longer found as
+two separate components in the central region, while the skeleton of the large dark region has many branch points, so
+the frame scores only the junction term. Green lines: the central region of interest.}
+\label{fig:bifurc}
+\end{figure}
+
+This row reimplements the structure of BIFURC on our frames, with parameters fixed in advance (\cref{fig:bifurc}).
+\begin{enumerate}
+  \item \textbf{Despeckle and normalise.} Resize to $256\times256$, apply a $5\times5$ median filter and stretch the 1st--99th
+  intensity percentiles to $[0,1]$.
+  \item \textbf{Segment the lumen.} Within the depth band from 10\% to 90\% of the image height, pixels darker than the Otsu
+  threshold are lumen candidates. Otsu's threshold maximises the between-class variance of the intensity histogram:
+  \begin{equation}
+    t^\star = \argmax_t\ \omega_0(t)\,\omega_1(t)\,\big(\mu_0(t) - \mu_1(t)\big)^2,
+  \end{equation}
+  where $\omega_{0,1}$ are the fractions of pixels below and above $t$ and $\mu_{0,1}$ their mean intensities.
+  \item \textbf{Clean up.} Morphological opening then closing with a disk of radius 3 ($M \circ D = (M \ominus D) \oplus D$,
+  $M \bullet D = (M \oplus D) \ominus D$), then removal of components smaller than 120 pixels.
+  \item \textbf{Skeletonise} the mask to one-pixel-wide curves.
+  \item \textbf{Branch points} are skeleton pixels $p$ with at least three skeleton neighbours,
+  $\sum_{q \in \mathcal{N}_8(p)} S(q) \ge 3$.
+  \item \textbf{Score.} With $\mathbb{1}_{\mathrm{two}}$ indicating at least two lumen components of at least 120 pixels whose
+  centroids lie in the central half of the image width, and $\mathbb{1}_{\mathrm{junc}}$ a branch point in that region,
+  $\mathrm{score} = 0.7\,\mathbb{1}_{\mathrm{two}} + 0.3\,\mathbb{1}_{\mathrm{junc}}$.
+\end{enumerate}
+The score is a fixed function of the image; on a split only the shared head (a monotone map of this one-dimensional
+feature) and the threshold are fitted. On real frames the junction term fires almost everywhere, because speckle and the
+acoustic shadow produce branched skeletons, so this row is a lower bound on what a tuned classical pipeline can achieve.
+
+%% ---------------------------------------------------------------------------------------------------------------------
+\section{The time-only control}
+\label{sec:time-only}
+
+The control replaces the image with time. Two clocks are used: the frame's position in its episode, $\tilde t = k/(K_e-1)$
+where $K_e$ is the number of frames of episode $e$ (the source study's control), and the elapsed time $t = k/f_s$ in
+seconds. The first is not causal, because it needs the episode length; the second is what an online detector could use.
+Both go through the same standardisation and logistic regression as every image feature.
+
+\begin{proposition}[The time-only AUROC is the AUROC of time itself]
+For a one-dimensional feature $u$, the fitted logistic model $p = \sigma(w u + b)$ is a strictly monotone function of $u$
+whenever $w \ne 0$. Since AUROC depends only on the ranking of the scores, the control's AUROC equals $\AUROC(u)$ if $w > 0$
+and $1 - \AUROC(u)$ if $w < 0$. The head contributes only the direction, which it learns from the training session.
+\end{proposition}
+
+This makes the control easy to interpret: its AUROC measures how well ``later in the episode'' (or earlier) ranks target
+frames above non-target frames, with the direction learned on the training session.
+
+%% ---------------------------------------------------------------------------------------------------------------------
+\section{The shared head}
+\label{sec:head}
+
+Given training features $\{\phi_i\}$ and labels $\{y_i\}$, the head first standardises each feature dimension with the
+training mean and standard deviation, $\tilde\phi = (\phi - \mu)/\sigma$, and then fits an L2-regularised logistic regression:
+\begin{equation}
+  \min_{w, b}\ \frac{1}{2}\lVert w \rVert_2^2 + C \sum_i \log\!\Big(1 + \exp\!\big(-(2y_i - 1)(w^\top\tilde\phi_i + b)\big)\Big),
+  \qquad C = 1,
+\end{equation}
+and predicts $g(\phi) = \sigma(w^\top \tilde\phi + b)$. The value $C=1$ was fixed in the source study before any held-out
+result was seen and is never tuned. With $D = 2048$ features and a few hundred training frames from one episode, the
+problem is close to separable, so the regulariser, not the data, controls the scale of $w$; this matters for the threshold
+(\cref{sec:threshold}). An ablation replaces the head with a two-layer perceptron (32 hidden units, ReLU, weight decay
+$10^{-3}$).

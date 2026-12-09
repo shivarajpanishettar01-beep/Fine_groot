@@ -1,0 +1,15 @@
+seed: 0
+fps: 30            # the labelled dataset (us_vein2_openh_submit) is 30 fps; the new capture will be 15 fps
+task: branch_view
+split: s1_to_s2
+backbone: groot_lora
+head: temporal_mlp
+window: 8
+augment: ultrasound_v1
+hard_negatives: true
+threshold:
+  target_spec: 0.90
+  source: train_session   # chosen by leave-one-episode-out inside the training session; never the test session
+detection:
+  refractory_s: 1.0
+  match_tol_s: 1.0

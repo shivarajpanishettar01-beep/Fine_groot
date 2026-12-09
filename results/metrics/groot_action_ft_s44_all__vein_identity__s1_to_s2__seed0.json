@@ -1,0 +1,39 @@
+{
+  "n": 3305,
+  "n_pos": 2241,
+  "auroc": 0.8739123159303883,
+  "auprc": 0.9008674426477716,
+  "prevalence": 0.6780635400907715,
+  "sens_at_spec90": 0.41767068273092367,
+  "sens_at_spec95": 0.1990182954038376,
+  "ece": 0.3829530693130172,
+  "sens_at_theta": 1.0,
+  "spec_at_theta": 0.0,
+  "auroc_ci": [
+    0.6818007436361057,
+    0.9996203053026053
+  ],
+  "auprc_ci": [
+    0.6962771131421764,
+    0.9999096943731057
+  ],
+  "n_test_episodes": 8,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8,
+    9
+  ],
+  "theta": 6.550299031188113e-19,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "groot_action_ft_s44_all",
+  "task": "vein_identity",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "RUN3 B1 action-fine-tuned (seed 44), frozen, mean over all image tokens; NEGATIVE CONTROL"
+}

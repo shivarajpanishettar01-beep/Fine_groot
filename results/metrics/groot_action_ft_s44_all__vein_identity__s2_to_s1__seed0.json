@@ -1,0 +1,32 @@
+{
+  "n": 438,
+  "n_pos": 347,
+  "auroc": 1.0,
+  "auprc": 0.9999999999999999,
+  "prevalence": 0.7922374429223744,
+  "sens_at_spec90": 1.0,
+  "sens_at_spec95": 1.0,
+  "ece": 0.002352905673474225,
+  "sens_at_theta": 0.9971181556195965,
+  "spec_at_theta": 1.0,
+  "auroc_ci": [
+    1.0,
+    1.0
+  ],
+  "auprc_ci": [
+    0.9999999999999999,
+    0.9999999999999999
+  ],
+  "n_test_episodes": 1,
+  "test_episodes": [
+    4
+  ],
+  "theta": 0.8821250796318055,
+  "theta_source": "loeo_train_session",
+  "n_train_episodes": 8,
+  "method": "groot_action_ft_s44_all",
+  "task": "vein_identity",
+  "split": "s2_to_s1",
+  "seed": 0,
+  "description": "RUN3 B1 action-fine-tuned (seed 44), frozen, mean over all image tokens; NEGATIVE CONTROL"
+}

@@ -1,0 +1,3 @@
+name: mlp
+hidden: 32
+alpha: 0.001

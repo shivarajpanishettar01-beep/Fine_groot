@@ -1,0 +1,15 @@
+% Fig 3: detection rule. Schematic score vs time with threshold, refractory window and TP/FP/FN (illustrative curve,
+% not data; the real timelines are Fig 5).
+\documentclass[tikz,border=4pt]{standalone}
+\usetikzlibrary{arrows.meta}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=2.4cm,>=Stealth,font=\small]
+\fill[green!15] (5.2,0) rectangle (7.6,1); \node[font=\scriptsize] at (6.4,1.07) {human view window};
+\draw[->] (0,0) -- (10.4,0) node[right]{$t$}; \draw[->] (0,0) -- (0,1.1) node[above]{$p_t$};
+\draw[dashed] (0,0.6) -- (10.2,0.6) node[right]{$\theta$};
+\draw[thick, blue] plot[smooth] coordinates {(0,0.1) (1,0.15) (2,0.68) (2.4,0.62) (2.7,0.66) (3.2,0.3) (4.5,0.25) (5.4,0.7) (6.5,0.8) (7.5,0.65) (8,0.3) (10,0.2)};
+\draw[red, thick] (1.85,0) -- (1.85,1); \node[red, font=\scriptsize] at (1.85,-0.08) {FP};
+\fill[gray!25, opacity=0.6] (1.85,0) rectangle (2.85,1); \node[font=\scriptsize] at (2.35,0.9) {refractory 1\,s};
+\draw[green!50!black, thick] (5.35,0) -- (5.35,1); \node[green!50!black, font=\scriptsize] at (5.35,-0.08) {TP ($|t-t_{on}|\le 1$\,s)};
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,39 @@
+{
+ "source": "rss27 RUN4 results/bifurcation_visibility/summary.json episode_to_recording (force-trace matching of each labelled episode to its pilot recording)",
+ "episode_to_recording": {
+  "0": "session_20261125/episode_005",
+  "1": "session_20261125/episode_008",
+  "2": "session_20261125/episode_011",
+  "3": "session_20261125/episode_020",
+  "4": "session_20261124/episode_019",
+  "5": "session_20261125/episode_009",
+  "6": "session_20261125/episode_015",
+  "7": "session_20261124/episode_028",
+  "8": "session_20261125/episode_004",
+  "9": "session_20261125/episode_013"
+ },
+ "episode_to_session": {
+  "0": "session_20261125",
+  "1": "session_20261125",
+  "2": "session_20261125",
+  "3": "session_20261125",
+  "4": "session_20261124",
+  "5": "session_20261125",
+  "6": "session_20261125",
+  "7": "session_20261124",
+  "8": "session_20261125",
+  "9": "session_20261125"
+ },
+ "ncc": {
+  "0": 0.9999991047334627,
+  "1": 0.9993531767697078,
+  "2": 0.9999489750505891,
+  "3": 0.999472962288704,
+  "4": 0.9999983291791523,
+  "5": 0.9999993209963068,
+  "6": 0.9999983175598239,
+  "7": 0.9999955773934468,
+  "8": 0.9999974084793384,
+  "9": 0.9999993337925054
+ }
+}

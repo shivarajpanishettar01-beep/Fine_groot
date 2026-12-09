@@ -1,0 +1,10 @@
+name: raw_cnn
+# 4 conv blocks on the grey B-mode frame (128x128), global average pool -> 128-d. Trained end to end on the
+# training session only (focal loss, class-balanced sampling, ultrasound augmentation), then the shared head.
+train:
+  epochs: 15
+  batch: 64
+  lr: 0.001
+  weight_decay: 0.0001
+  augment: true
+  device: cuda

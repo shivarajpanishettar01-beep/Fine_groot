@@ -1,0 +1,7 @@
+# Reproduces paper's action fine-tuning. Expected to lose on branch view.
+# NEGATIVE CONTROL: behaviour cloning on actions (RUN3 prelim_bif_B1_s{42,43,44}/checkpoint-10000), then frozen.
+name: groot_action_ft
+mode: action_ft
+seeds: [42, 43, 44]
+camera: ultrasound
+pooling: mean over image tokens of backbone_features

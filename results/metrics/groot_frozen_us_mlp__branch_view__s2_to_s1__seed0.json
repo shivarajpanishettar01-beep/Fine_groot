@@ -1,0 +1,32 @@
+{
+  "n": 347,
+  "n_pos": 159,
+  "auroc": 0.2518065034122842,
+  "auprc": 0.3245722870551409,
+  "prevalence": 0.45821325648414984,
+  "sens_at_spec90": 0.0,
+  "sens_at_spec95": 0.0,
+  "ece": 0.6145274794684216,
+  "sens_at_theta": 0.22641509433962265,
+  "spec_at_theta": 0.3829787234042553,
+  "auroc_ci": [
+    0.2518065034122842,
+    0.2518065034122842
+  ],
+  "auprc_ci": [
+    0.3245722870551409,
+    0.3245722870551409
+  ],
+  "n_test_episodes": 1,
+  "test_episodes": [
+    4
+  ],
+  "theta": 0.36284166574478155,
+  "theta_source": "loeo_train_session",
+  "n_train_episodes": 7,
+  "method": "groot_frozen_us_mlp",
+  "task": "branch_view",
+  "split": "s2_to_s1",
+  "seed": 0,
+  "description": "GR00T-H N1.7 base backbone, frozen, mean over us image tokens, MLP head"
+}

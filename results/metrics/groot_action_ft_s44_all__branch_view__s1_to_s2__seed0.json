@@ -1,0 +1,38 @@
+{
+  "n": 1919,
+  "n_pos": 298,
+  "auroc": 0.1446720683644614,
+  "auprc": 0.08902995991523854,
+  "prevalence": 0.1552892131318395,
+  "sens_at_spec90": 0.0,
+  "sens_at_spec95": 0.0,
+  "ece": 0.7888413592162659,
+  "sens_at_theta": 1.0,
+  "spec_at_theta": 0.001850709438618137,
+  "auroc_ci": [
+    0.01764239028944911,
+    0.43123380304502756
+  ],
+  "auprc_ci": [
+    0.028923166807167805,
+    0.1924954012431208
+  ],
+  "n_test_episodes": 7,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8
+  ],
+  "theta": 0.001005354104563594,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "groot_action_ft_s44_all",
+  "task": "branch_view",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "RUN3 B1 action-fine-tuned (seed 44), frozen, mean over all image tokens; NEGATIVE CONTROL"
+}

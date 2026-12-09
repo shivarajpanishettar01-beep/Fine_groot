@@ -1,0 +1,70 @@
+%% Technical companion to "VLA-Based Bifurcation-View Detection in Ultrasound: A Controlled Session-Held-Out Benchmark".
+%% Long-form, no page limit. Numbers come from ../generated/macros.tex (scripts/make_paper_assets.py) and figures from
+%% figures/ (scripts/make_companion_figures.py) and ../figures/ (paper figures). Compile: tectonic companion.tex
+\documentclass[11pt,a4paper,oneside]{report}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,bm,mathtools}
+\usepackage{booktabs,tabularx,multirow,array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{caption,subcaption}
+\usepackage{enumitem}
+\usepackage{algorithm,algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,fit,backgrounds,decorations.pathreplacing,matrix}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\graphicspath{{figures/}{../figures/}}
+\setlength{\emergencystretch}{2em}
+\setlist{itemsep=2pt,topsep=3pt}
+
+\newcommand{\TBD}[1]{\textcolor{red}{[TBD: \detokenize{#1}]}}
+\input{../generated/macros}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[chapter]
+\newtheorem{proposition}{Proposition}[chapter]
+\newtheorem{remark}{Remark}[chapter]
+
+%% ---------------------------------------------------------------- notation
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\ind}{\mathbb{1}}
+\newcommand{\set}[1]{\mathcal{#1}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator{\AUROC}{AUROC}
+\DeclareMathOperator{\AP}{AP}
+
+%% ---------------------------------------------------------------- isometric drawing helpers
+%% Isometric frame: x to the lower right, y to the upper right, z up.
+\tikzset{iso/.style={x={(0.866cm,-0.5cm)},y={(0.866cm,0.5cm)},z={(0cm,1cm)}}}
+%% \isobox{x}{y}{z}{a}{b}{c}{colour}: cuboid with corner (x,y,z) and size a (x) * b (y) * c (z)
+\newcommand{\isobox}[7]{%
+  \fill[#7!60,draw=black!70,line width=0.35pt] (#1,#2,#3) -- ++(#4,0,0) -- ++(0,0,#6) -- ++(-#4,0,0) -- cycle;
+  \fill[#7!40,draw=black!70,line width=0.35pt] ({#1+#4},#2,#3) -- ++(0,#5,0) -- ++(0,0,#6) -- ++(0,-#5,0) -- cycle;
+  \fill[#7!18,draw=black!70,line width=0.35pt] (#1,#2,{#3+#6}) -- ++(#4,0,0) -- ++(0,#5,0) -- ++(-#4,0,0) -- cycle;}
+
+\title{\Huge Bifurcation-View Detection in Robotic Ultrasound\\[6pt]
+\Large Technical companion to the paper\\
+\emph{VLA-Based Bifurcation-View Detection in Ultrasound: A Controlled Session-Held-Out Benchmark}}
+\author{Project document (authors to be added)}
+\date{Version of 9 December 2026 --- pilot results; main study pending}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\input{ch_intro}
+\input{ch_data}
+\input{ch_models}
+\input{ch_eval}
+\input{ch_results}
+\input{ch_next}
+\appendix
+\input{ch_appendix}
+
+\end{document}

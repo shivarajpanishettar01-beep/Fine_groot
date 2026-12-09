@@ -1,0 +1,19 @@
+\begin{table}[t]
+\caption{Paired permutation tests by episode (5{,}000 permutations): LoRA GR00T-H minus each comparison row on the same S2 test frames, branch view, S1$\to$S2. With seven test episodes the smallest attainable two-sided $p$ is \ST{time_only_frac}{branch_view}{minp}. Intervals: 95\% episode bootstrap of the AUROC difference.}
+\label{tab:stats}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+Comparison & $\Delta$AUROC & 95\% CI & $\Delta$AUPRC & $p$ \\
+\midrule
+Time-only (episode position) & \ST{time_only_frac}{branch_view}{dauroc} & \ST{time_only_frac}{branch_view}{ci} & \ST{time_only_frac}{branch_view}{dauprc} & \ST{time_only_frac}{branch_view}{p} \\
+GR00T-H, frozen & \ST{groot_frozen_bmode}{branch_view}{dauroc} & \ST{groot_frozen_bmode}{branch_view}{ci} & \ST{groot_frozen_bmode}{branch_view}{dauprc} & \ST{groot_frozen_bmode}{branch_view}{p} \\
+Raw pixels + LR & \ST{pixels}{branch_view}{dauroc} & \ST{pixels}{branch_view}{ci} & \ST{pixels}{branch_view}{dauprc} & \ST{pixels}{branch_view}{p} \\
+BIFURC-like classical & \ST{bifurc_like}{branch_view}{dauroc} & \ST{bifurc_like}{branch_view}{ci} & \ST{bifurc_like}{branch_view}{dauprc} & \ST{bifurc_like}{branch_view}{p} \\
+ACT encoder & \ST{act_encoder}{branch_view}{dauroc} & \ST{act_encoder}{branch_view}{ci} & \ST{act_encoder}{branch_view}{dauprc} & \ST{act_encoder}{branch_view}{p} \\
+Diffusion Policy encoder & \ST{diffusion_encoder}{branch_view}{dauroc} & \ST{diffusion_encoder}{branch_view}{ci} & \ST{diffusion_encoder}{branch_view}{dauprc} & \ST{diffusion_encoder}{branch_view}{p} \\
+GR00T-H, full fine-tune & \ST{groot_full}{branch_view}{dauroc} & \ST{groot_full}{branch_view}{ci} & \ST{groot_full}{branch_view}{dauprc} & \ST{groot_full}{branch_view}{p} \\
+\bottomrule
+\end{tabular}
+\end{table}

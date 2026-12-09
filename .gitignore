@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Large, regenerable outputs (multi-GB): kept on the workstation / data SSD, not in git
+results/frames/
+results/features/
+results/adapters/
+results/policies/
+results/bc/
+results/logs/
+results/figures/
+
+# Build products of the paper (regenerate with the scripts / tectonic)
+paper/companion_overleaf/
+paper/*.zip
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.synctex.gz
+
+# Editors / OS
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,4 @@
+# LeRobot 0.6.0 Diffusion Policy (vendored), same BC data and inputs, 2 obs steps, horizon 16, DDPM 100 steps,
+# ImageNet ResNet18 + spatial softmax, crop 208, 20k steps, batch 64, lr 1e-4. Pooled feature: the policy's own
+# DiffusionRgbEncoder output, 64-d. Run: scripts/train_policy.py diffusion
+name: diffusion_encoder

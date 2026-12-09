@@ -1,0 +1,39 @@
+{
+  "n": 3305,
+  "n_pos": 2241,
+  "auroc": 0.8194295561527647,
+  "auprc": 0.886748226250073,
+  "prevalence": 0.6780635400907715,
+  "sens_at_spec90": 0.4100847835787595,
+  "sens_at_spec95": 0.2815707273538599,
+  "ece": 0.3033482814897259,
+  "sens_at_theta": 1.0,
+  "spec_at_theta": 0.0,
+  "auroc_ci": [
+    0.5001270042040984,
+    0.9943643763434994
+  ],
+  "auprc_ci": [
+    0.688848632285247,
+    0.9988431301582714
+  ],
+  "n_test_episodes": 8,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8,
+    9
+  ],
+  "theta": 5.6436556232829084e-18,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "groot_frozen_all",
+  "task": "vein_identity",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "GR00T-H N1.7 base backbone, frozen, mean over all image tokens"
+}

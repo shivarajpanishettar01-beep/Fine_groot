@@ -1,0 +1,38 @@
+{
+  "n": 1919,
+  "n_pos": 298,
+  "auroc": 0.4826480464043654,
+  "auprc": 0.15089943871482112,
+  "prevalence": 0.1552892131318395,
+  "sens_at_spec90": 0.0,
+  "sens_at_spec95": 0.0,
+  "ece": 0.2989627879507036,
+  "sens_at_theta": 0.0,
+  "spec_at_theta": 1.0,
+  "auroc_ci": [
+    0.10415305118855593,
+    0.5925550956451139
+  ],
+  "auprc_ci": [
+    0.04180724362290845,
+    0.3369969674770153
+  ],
+  "n_test_episodes": 7,
+  "test_episodes": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8
+  ],
+  "theta": 0.4893519878387452,
+  "theta_source": "in_sample",
+  "n_train_episodes": 1,
+  "method": "bifurc_like",
+  "task": "branch_view",
+  "split": "s1_to_s2",
+  "seed": 0,
+  "description": "lumen segmentation + skeleton branch points, score into the shared head"
+}
