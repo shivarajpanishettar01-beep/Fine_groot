@@ -1,0 +1,74 @@
+60 episodes {'train': 0, 'test': 48, 'failure': 12}, streams=['ultrasound', 'wrist_camera', 'tpv_camera'], fps=15.0, crf=12
+[1/60] vein_3/session_20261125/episode_008 -> ep 6 (446 rows) 93s
+[2/60] vein_3/session_20261125/episode_006 -> ep 4 (445 rows) 95s
+[3/60] vein_3/session_20261125/episode_007 -> ep 5 (446 rows) 95s
+[4/60] vein_3/session_20261125/episode_011 -> ep 9 (446 rows) 96s
+[5/60] vein_3/session_20261125/episode_003 -> ep 2 (446 rows) 98s
+[6/60] vein_3/session_20261125/episode_002 -> ep 1 (448 rows) 98s
+[7/60] vein_3/session_20261125/episode_004 -> ep 3 (447 rows) 98s
+[8/60] vein_3/session_20261125/episode_009 -> ep 7 (445 rows) 98s
+[9/60] vein_3/session_20261125/episode_010 -> ep 8 (447 rows) 98s
+[10/60] vein_3/session_20261125/episode_001 -> ep 0 (448 rows) 105s
+[11/60] vein_3/session_20261125/episode_012 -> ep 10 (446 rows) 171s
+[12/60] vein_3/session_20261125/episode_016 -> ep 12 (447 rows) 192s
+[13/60] vein_3/session_20261125/episode_017 -> ep 13 (447 rows) 194s
+[14/60] vein_3/session_20261125/episode_020 -> ep 15 (447 rows) 194s
+[15/60] vein_3/session_20261125/episode_013 -> ep 11 (446 rows) 194s
+[16/60] vein_3/session_20261125/episode_023 -> ep 18 (446 rows) 195s
+[17/60] vein_3/session_20261125/episode_024 -> ep 19 (448 rows) 196s
+[18/60] vein_3/session_20261125/episode_019 -> ep 14 (446 rows) 199s
+[19/60] vein_3/session_20261125/episode_021 -> ep 16 (447 rows) 200s
+[20/60] vein_3/session_20261125/episode_022 -> ep 17 (446 rows) 200s
+[21/60] vein_3/session_20261125/episode_026 -> ep 20 (447 rows) 222s
+[22/60] vein_3/session_20261125/episode_027 -> ep 21 (446 rows) 274s
+[23/60] vein_3/session_20261126/episode_003 -> ep 24 (447 rows) 293s
+[24/60] vein_3/session_20261126/episode_004 -> ep 25 (446 rows) 295s
+[25/60] vein_3/session_20261126/episode_001 -> ep 23 (447 rows) 295s
+[26/60] vein_3/session_20261126/episode_007 -> ep 28 (445 rows) 298s
+[27/60] vein_3/session_20261125/episode_033 -> ep 22 (445 rows) 299s
+[28/60] vein_3/session_20261126/episode_008 -> ep 29 (447 rows) 299s
+[29/60] vein_3/session_20261126/episode_005 -> ep 26 (446 rows) 300s
+[30/60] vein_3/session_20261126/episode_010 -> ep 30 (447 rows) 300s
+[31/60] vein_3/session_20261126/episode_006 -> ep 27 (448 rows) 301s
+[32/60] vein_3/session_20261126/episode_012 -> ep 31 (448 rows) 332s
+[33/60] vein_3/session_20261126/episode_013 -> ep 32 (446 rows) 365s
+[34/60] vein_3/session_20261126/episode_014 -> ep 33 (447 rows) 384s
+[35/60] vein_3/session_20261126/episode_016 -> ep 35 (447 rows) 384s
+[36/60] vein_3/session_20261126/episode_015 -> ep 34 (442 rows) 385s
+[37/60] vein_3/session_20261126/episode_017 -> ep 36 (447 rows) 387s
+[38/60] vein_3/session_20261126/episode_020 -> ep 39 (446 rows) 389s
+[39/60] vein_3/session_20261126/episode_018 -> ep 37 (448 rows) 390s
+[40/60] vein_3/session_20261126/episode_019 -> ep 38 (447 rows) 390s
+[41/60] vein_3/session_20261126/episode_021 -> ep 40 (445 rows) 391s
+[42/60] vein_3/session_20261126/episode_022 -> ep 41 (448 rows) 396s
+[43/60] vein_3/session_20261126/episode_023 -> ep 42 (446 rows) 418s
+[44/60] vein_3/session_20261125/episode_005 -> ep 48 (448 rows) 473s
+[45/60] vein_3/session_20261126/episode_025 -> ep 44 (447 rows) 473s
+[46/60] vein_3/session_20261126/episode_024 -> ep 43 (447 rows) 475s
+[47/60] vein_3/session_20261126/episode_026 -> ep 45 (447 rows) 477s
+[48/60] vein_3/session_20261125/episode_028 -> ep 52 (447 rows) 479s
+[49/60] vein_3/session_20261125/episode_015 -> ep 50 (447 rows) 481s
+[50/60] vein_3/session_20261126/episode_027 -> ep 46 (446 rows) 483s
+[51/60] vein_3/session_20261125/episode_014 -> ep 49 (446 rows) 486s
+[52/60] vein_3/session_20261125/episode_018 -> ep 51 (447 rows) 486s
+[53/60] vein_3/session_20261126/episode_028 -> ep 47 (446 rows) 486s
+[54/60] vein_3/session_20261125/episode_030 -> ep 54 (447 rows) 540s
+[55/60] vein_3/session_20261125/episode_029 -> ep 53 (446 rows) 544s
+[56/60] vein_3/session_20261126/episode_002 -> ep 57 (441 rows) 546s
+[57/60] vein_3/session_20261125/episode_032 -> ep 56 (447 rows) 551s
+[58/60] vein_3/session_20261125/episode_031 -> ep 55 (446 rows) 551s
+[59/60] vein_3/session_20261126/episode_011 -> ep 59 (447 rows) 552s
+[60/60] vein_3/session_20261126/episode_009 -> ep 58 (447 rows) 555s
+{
+  "out": "/media/user/Extreme SSD/lerobot/us_teleop_v3_heldout",
+  "episodes": 60,
+  "frames": 26787,
+  "splits": {
+    "test": "0:48",
+    "failure": "48:60"
+  },
+  "tasks": [
+    "Scan vein 3 with the ultrasound probe."
+  ]
+}
+EXIT 0

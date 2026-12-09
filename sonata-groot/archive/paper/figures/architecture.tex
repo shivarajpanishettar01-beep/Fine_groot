@@ -1,0 +1,83 @@
+% Architecture of the co-trained policy.
+% \input{} from main.tex; requires the tikz styles defined in preamble.tex.
+%
+% Written defensively: every node is placed relative to a NAMED node rather than
+% to a calc expression, so a positioning failure is local and obvious rather
+% than cascading through the picture.
+\begin{tikzpicture}[node distance=4mm]
+
+%---------------- inputs, per dataset --------------------------------
+\node[dat, minimum width=30mm] (tumds)
+  {TUM SonATA\\[1pt]\scriptsize real US, Franka\\\scriptsize 1{,}629 ep $\cdot$ 30\,Hz $\cdot$ m};
+\node[dat, below=22mm of tumds, minimum width=30mm] (hkds)
+  {HKBU\\[1pt]\scriptsize \emph{simulated} liver\\\scriptsize 4{,}752 ep $\cdot$ 20\,Hz $\cdot$ mm};
+
+\node[io, right=8mm of tumds, minimum width=20mm] (tumimg) {US frame $I_t$};
+\node[io, right=8mm of hkds,  minimum width=20mm] (hkimg)  {US frame $I_t$};
+
+\node[msk, below=3mm of tumimg, minimum width=20mm, font=\scriptsize]
+  (tumst) {state $s_t$ \textbf{masked}};
+\node[msk, above=3mm of hkimg, minimum width=20mm, font=\scriptsize]
+  (hkst) {state $s_t$ \textbf{masked}};
+
+\draw[fl] (tumds) -- (tumimg);
+\draw[fl] (hkds)  -- (hkimg);
+
+%---------------- shared frozen backbone -----------------------------
+\coordinate (mid) at ($(tumimg)!0.5!(hkimg)$);
+\node[frz, minimum width=28mm, minimum height=24mm] (vlm) at ([xshift=42mm]mid)
+  {Vision--language\\backbone\\[3pt]
+   \scriptsize\textbf{FROZEN}\\
+   \scriptsize\texttt{tune\_llm=false}\\
+   \scriptsize\texttt{tune\_visual=false}};
+
+\draw[fl] (tumimg.east) -- ++(6mm,0) |- (vlm.west);
+\draw[fl] (hkimg.east)  -- ++(6mm,0) |- (vlm.west);
+
+% The masked pathway, drawn dashed: present in the graph, contributing nothing.
+% This is the single variable the report isolates.
+\draw[flx] (tumst.east) -- ++(3mm,0) |- ([yshift=6mm]vlm.west);
+\draw[flx] (hkst.east)  -- ++(3mm,0) |- ([yshift=-6mm]vlm.west);
+\node[text=masked, font=\scriptsize\bfseries, above=2mm of vlm]
+  {state\_dropout\_prob = 1.0};
+
+%---------------- shared action expert -------------------------------
+\node[trn, right=12mm of vlm, minimum width=26mm, minimum height=18mm] (dit)
+  {Diffusion transformer\\action expert\\[3pt]\scriptsize\textbf{TRAINED}};
+\draw[fl] (vlm) -- (dit);
+
+%---------------- per-embodiment heads -------------------------------
+\node[trn, above right=2mm and 12mm of dit, minimum width=34mm] (tumhead)
+  {\scriptsize\texttt{TUM\_SONATA\_FRANKA}\\\scriptsize projector $+$ head\\
+   \scriptsize $H{=}50$ $\cdot$ Euler $\cdot$ m};
+\node[trn, below right=2mm and 12mm of dit, minimum width=34mm] (hkhead)
+  {\scriptsize\texttt{NEW\_EMBODIMENT}\\\scriptsize projector $+$ head\\
+   \scriptsize $H{=}16$ $\cdot$ quat $\cdot$ mm};
+
+\draw[fl] (dit.east) -- ++(5mm,0) |- (tumhead.west);
+\draw[fl] (dit.east) -- ++(5mm,0) |- (hkhead.west);
+
+\node[io, right=8mm of tumhead, minimum width=18mm] (tumout) {$\hat a_{t:t+50}$};
+\node[io, right=8mm of hkhead,  minimum width=18mm] (hkout)  {$\hat a_{t:t+16}$};
+\draw[fl] (tumhead) -- (tumout);
+\draw[fl] (hkhead)  -- (hkout);
+
+%---------------- transfer to the rig --------------------------------
+\node[dat, below=10mm of hkhead, minimum width=40mm] (rig)
+  {UR7e $+$ vascular phantom\\[1pt]
+   \scriptsize \textbf{6 episodes} --- 0.09\% of the corpus};
+\draw[fl, dashed, draw=datacol] (hkhead.south) -- (rig.north)
+  node[lbl, midway, right]{fine-tune};
+
+%---------------- legend ---------------------------------------------
+\node[frz, minimum width=5mm, minimum height=3mm, inner sep=2pt,
+      below=14mm of hkds.south west, anchor=west] (l1) {};
+\node[right=1.5mm of l1, font=\scriptsize] (t1) {frozen};
+\node[trn, right=6mm of t1, minimum width=5mm, minimum height=3mm, inner sep=2pt] (l2) {};
+\node[right=1.5mm of l2, font=\scriptsize] (t2) {trained};
+\node[msk, right=6mm of t2, minimum width=5mm, minimum height=3mm, inner sep=2pt] (l3) {};
+\node[right=1.5mm of l3, font=\scriptsize] (t3) {masked (this work)};
+\node[dat, right=6mm of t3, minimum width=5mm, minimum height=3mm, inner sep=2pt] (l4) {};
+\node[right=1.5mm of l4, font=\scriptsize] {data};
+
+\end{tikzpicture}

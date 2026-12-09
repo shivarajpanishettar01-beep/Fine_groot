@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Train + score the six us_teleop vein_1+2 runs (arms A/B/C x seeds 42/43), one at a time.
+#
+#   nohup ./scripts/queue_usv12.sh > runs/usv12_queue.log 2>&1 &
+#
+# Per run: train 10k steps (save_total_limit 1) -> strip optimizer/scheduler/rng from the
+# final checkpoint -> delete the run-root weight copy if byte-identical -> score the final
+# checkpoint on `test` (and `failure`, separately). A finished run is skipped on re-run
+# (marker: <run>/QUEUE_DONE). Keeping only the single best model happens AFTER all six are
+# scored, by hand, not here.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+export SONATA_ROOT=../data/lerobot
+PY="conda run --no-capture-output -n sonata-groot python"
+RUNS="${RUNS:-usv12_A_s42 usv12_B_s42 usv12_C_s42 usv12_A_s43 usv12_B_s43 usv12_C_s43}"
+
+echo "=== queue start $(date -Is)  runs: $RUNS"
+if [ ! -f runs/eval/usv12-baselines-test/QUEUE_DONE ]; then
+  $PY scripts/run_eval.py --config-dir configs/profiles/usv12_A_s42 --baselines-only \
+      --splits test failure --seed 0 --output-dir runs/eval/usv12-baselines-test \
+      && touch runs/eval/usv12-baselines-test/QUEUE_DONE
+fi
+
+for P in $RUNS; do
+  OUT="runs/$P"
+  if [ -f "$OUT/QUEUE_DONE" ]; then echo "=== $P already done, skipping"; continue; fi
+  free_gb=$(df --output=avail -BG . | tail -1 | tr -dc 0-9)
+  if [ "$free_gb" -lt 45 ]; then echo "QUEUE_ABORT $P: only ${free_gb} GB free"; exit 3; fi
+
+  echo "=== RUN_START $P $(date -Is)"
+  RESUME=""; ls -d "$OUT"/checkpoint-* >/dev/null 2>&1 && RESUME="--resume"
+  $PY scripts/run_train.py --config-dir "configs/profiles/$P" --output-dir "$OUT" \
+      --skip-prepare --allow-dirty $RESUME 2>&1 | tee -a "$OUT.console.log"
+  code=${PIPESTATUS[0]}
+  if [ "$code" -ne 0 ]; then echo "QUEUE_ABORT $P: training exit $code"; exit 4; fi
+
+  CK=$(ls -d "$OUT"/checkpoint-* 2>/dev/null | sort -V | tail -1)
+  [ -n "$CK" ] || { echo "QUEUE_ABORT $P: no checkpoint"; exit 5; }
+  rm -f "$CK"/optimizer.pt "$CK"/scheduler.pt "$CK"/rng_state.pth
+  for f in "$OUT"/model-*.safetensors; do
+    [ -f "$f" ] && cmp -s "$f" "$CK/$(basename "$f")" && rm -f "$f"
+  done
+  echo "=== RUN_TRAINED $P -> $CK ($(du -sh "$CK" | cut -f1)) $(date -Is)"
+
+  $PY scripts/run_eval.py --config-dir "configs/profiles/$P" --model "$CK" \
+      --splits test failure --seed 0 --output-dir "runs/eval/$P-final" \
+      2>&1 | tail -40 | tee -a "$OUT.console.log"
+  if [ "${PIPESTATUS[0]}" -ne 0 ]; then echo "QUEUE_ABORT $P: eval failed"; exit 6; fi
+  touch "$OUT/QUEUE_DONE"
+  echo "=== RUN_DONE $P $(date -Is)"
+done
+echo "=== QUEUE_COMPLETE $(date -Is)"

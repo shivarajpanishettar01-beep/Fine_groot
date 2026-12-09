@@ -1,0 +1,55 @@
+# Evaluation configuration.
+
+# Splits to score. The held-out-instruction split is added automatically when
+# configs/dataset.yaml enables it -- it is the test episodes filtered to those
+# whose instruction template never appears in training. Same model, evaluated
+# twice.
+splits:
+  - test
+
+# Chunk starts to score per episode; 1 uses every frame. Baselines and model
+# always use the same value, because they walk the same generator.
+# Overrides configs/dataset.yaml:eval_stride when set.
+stride: 5
+
+# Deadband for directional sign agreement, in millimetres. Steps whose true
+# displacement along an axis is smaller than this are not scored: below the
+# noise floor the "correct" direction is a coin flip. At 0.1 mm, 81.5% of single
+# steps are scored (measured on the arm training split: median per-step motion
+# 0.354 mm, 0.28 mm while sweeping).
+sign_deadband_mm: 0.1
+
+# Window for the constant-velocity baseline, in frames.
+constant_velocity_window: 4
+
+# Which method the relative comparison table divides by. copy_last is the bar
+# that matters. Measured on the real arm test split at horizon 50 it reaches
+# 16.6 mm translation MAE against zero_delta's 20.9 mm, and 0.806 sign
+# agreement. A model that does not clearly beat it has learned nothing.
+compare_reference: copy_last
+
+# Cap on chunks scored per run. null means no cap. Anything other than null
+# biases toward whichever episodes come first -- use it for smoke tests only,
+# never for a reported number.
+max_samples: null
+
+# Where results land. One JSON per split plus the text report.
+output_dir: runs/eval
+
+# ---------------------------------------------------------------------------
+# THIS RUN MUST NEVER READ THE TEST SPLIT.
+# ---------------------------------------------------------------------------
+# It is a noise-floor control, not an arm: V1 again with `seed: 43` and nothing
+# else changed. A seed replicate has no claim on a held-out split, and this one
+# has been read at least eight times already.
+#
+# This was previously enforced by remembering to pass `SKIP_TEST=1` to
+# `after_training_visual.sh`. On 2026-09-24 the chain was restarted by hand
+# after a loader deadlock, the variable was forgotten, and the test read began.
+# It was killed before any `test.json` was written, so no number was produced --
+# but the safeguard was one human memory deep, which is not a safeguard.
+#
+# `after_training_visual.sh` now reads this field from the profile. The
+# environment variable still works and still overrides nothing: either source
+# saying "do not read test" is sufficient.
+read_test: false

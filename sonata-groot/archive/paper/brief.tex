@@ -1,0 +1,266 @@
+\documentclass[11pt,a4paper,oneside]{article}
+\input{preamble.tex}
+
+\title{\textbf{Adaptation depth versus observation in a robotic-ultrasound VLA}\\[4pt]
+\large Technical brief: experiments, metrics, and findings}
+\author{sonata-groot project}
+\date{24 September 2026}
+
+\begin{document}
+\maketitle
+\vspace{-1.5em}
+
+\begin{abstract}
+\noindent
+We fine-tuned NVIDIA's GR00T-H on robotic-ultrasound demonstrations and asked
+which of two remedies improves a partially observed scanning policy: increasing
+the capacity available to interpret the current observation, or increasing what
+is observed. Adapting progressively more of the frozen vision backbone (4, 8 and
+12 of 24 transformer blocks; $50.4$ to $151.2$\,M trainable parameters;
+${\sim}25$ GPU-hours) changed held-out translation error by $0.1$ to $0.2$\,mm.
+Adding a second viewpoint changed it by $17.6$\,mm, improving $439$ of $444$
+held-out episodes. A seed replicate establishes that the former effects lie
+below the run-to-run variability of the training procedure itself
+($0.524$\,mm), and are therefore not resolvable by a single-run design.
+\end{abstract}
+
+\section{Task, metric, and baselines}
+\label{s:metrics}
+
+\paragraph{Prediction task.} At time $t$ the policy observes one ultrasound
+frame (and, where configured, a proprioceptive state vector) and predicts an
+\emph{action chunk}: the operator's next $H=50$ end-effector poses, stored as
+displacements relative to the pose at $t$. At $30$\,Hz this spans
+$1.67$\,seconds. No closed loop is involved; predictions are compared against
+recorded actions.
+
+\paragraph{Primary metric --- translation MAE (mm).} For each horizon step the
+error is the Euclidean distance between predicted and recorded displacement,
+converted to millimetres. Three means are then taken in sequence:
+\[
+\text{chunk} = \frac{1}{H}\sum_{k=1}^{H}\lVert \hat{p}_k - p_k \rVert_2 ,
+\qquad
+\text{episode} = \operatorname{mean}_{\text{chunks}},
+\qquad
+\text{split} = \operatorname{mean}_{\text{episodes}} .
+\]
+All figures in this brief are \textbf{episode-weighted}: each episode
+contributes equally regardless of length. This matters --- chunk-weighting lets
+a few long episodes dominate, and produced a false conclusion three times in
+this project. Note also that the chunk mean is $\sim$$95\%$ long-horizon: step
+$50$ contributes $\sim$$17$\,mm of motion against step $1$'s $\sim$$0.5$\,mm.
+
+\paragraph{Baselines.} All are computed on the same frames, through the same
+conversion, by the same generator as the model:
+\begin{itemize}\itemsep1pt
+\item \texttt{zero\_delta} --- predict no motion.
+\item \texttt{copy\_last} --- repeat the last observed displacement
+  (momentum). This is the bar that matters: on smooth teleoperation it is near
+  the physical ceiling.
+\item \texttt{constant\_velocity} --- linear extrapolation over a 4-frame
+  window. \emph{It uses no image at all}, which is the clearest evidence that
+  the metric rewards momentum prediction.
+\item \texttt{oracle} --- the recorded action scored against itself. It reads
+  $0.000$ by construction and is a wiring check only: it proves predictions are
+  compared against labels, and nothing about the decode.
+\end{itemize}
+
+\paragraph{Comparisons.} Two arms are always compared \textbf{paired per
+episode} on the same episodes, with a $95\%$ percentile bootstrap resampling
+\emph{episodes} (not chunks --- chunks within an episode are strongly
+dependent). Per-episode spreads here are wide enough that unpaired means
+overlap at every effect size this project has produced; only the paired
+difference separates arms.
+
+\paragraph{Phase segmentation.} Chunks are labelled from the recorded wrench
+and probe speed: \texttt{approach} (contact force $<1.5$\,N),
+\texttt{contact\_onset} (first $0.5$\,s after contact), \texttt{sweeping} (in
+contact, $>1.0$\,mm\,s$^{-1}$), \texttt{holding} (in contact, slower). Force is
+an analysis signal only and is never a model input in these arms.
+
+\section{Experiments}
+
+Each arm is the same recipe, data, seed and schedule, with one variable changed.
+All are $20{,}000$ steps at batch $32$, learning rate $3\times10^{-5}$, seed
+$42$. Table~\ref{t:arms} lists them; ``test (mm)'' is the episode-weighted
+translation MAE on the held-out split ($444$ episodes, all phantoms),
+\texttt{copy\_last} $=51.455$\,mm on the same episodes.
+
+\begin{table}[h]\centering\small
+\caption{Every arm, its one variable, its cost, and its held-out error. Lower
+is better. The final row is not an experiment but a control: the same
+configuration as V1 trained a second time, used to establish how large a
+difference must be before it can be interpreted.}
+\label{t:arms}
+\begin{tabular}{llrrl}
+\toprule
+arm & variable & GPU-h & test (mm) & outcome \\
+\midrule
+E7 & ultrasound only & --- & $32.724$ & reference for the camera comparison \\
+E8 & \textbf{+ wrist camera} & --- & $\mathbf{15.089}$ & \textbf{the one large effect} \\
+V1 & + 4 of 24 vision blocks & $7.8$ & $14.380$ & real; $1.4\times$ the noise floor \\
+V2 & + 8 blocks & $8.1$ & $14.231$ & below the noise floor \\
+V3 & + 12 blocks & $8.4$ & $13.997$ & below the noise floor \\
+\addlinespace
+seed-43 & V1 again, \texttt{seed: 43} & $7.9$ & --- & control: noise floor $=0.524$\,mm \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{t:pairs} gives each increment as a paired difference. A negative
+$\Delta$ means the first arm has lower error. ``better / worse'' counts the
+episodes on which the first arm wins. An interval containing zero means the two
+arms are not separated on this data.
+
+\begin{table}[h]\centering\small
+\caption{Each increment, paired over the same $444$ held-out episodes, with
+$95\%$ bootstrap intervals over episodes.}
+\label{t:pairs}
+\begin{tabular}{lrrr}
+\toprule
+increment & $\Delta$ (mm) & 95\% CI & better / worse \\
+\midrule
+\inputtable{full_phantom_pairs} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The control that determines how these are read}
+
+Each arm above was trained once. A single run establishes that two particular
+sets of weights differ; it cannot establish that the \emph{configuration}
+caused the difference, because the unit of analysis for that claim is the run
+and the episodes are pseudo-replicates. We therefore trained one configuration
+twice, changing only the random seed, and compared the two runs at matched
+training steps (Table~\ref{t:seed}). Matched-step, rather than
+selected-checkpoint, because comparing each run's best checkpoint compares two
+winners and understates the spread.
+
+\begin{table}[h]\centering\small
+\caption{The same configuration, seeds $42$ and $43$, byte-identical otherwise.
+Paired per episode on validation ($44$ episodes) at each matched step.
+\textbf{sel} marks the checkpoint both runs selected.}
+\label{t:seed}
+\begin{tabular}{lrrr}
+\toprule
+step & $\Delta$ (mm) & 95\% CI & $p$ \\
+\midrule
+\inputtable{seed_gap} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The mean absolute gap is $\mathbf{0.524}$\,\textbf{mm}. Table~\ref{t:floor}
+expresses every effect measured in this work as a multiple of it. A ratio below
+$1$ means the effect is smaller than the difference between running the same
+experiment twice.
+
+\begin{table}[h]\centering\small
+\caption{Effects in units of the noise floor. Only one exceeds it decisively.}
+\label{t:floor}
+\begin{tabular}{lrr}
+\toprule
+effect & size (mm) & $\times$ noise floor \\
+\midrule
+\inputtable{seed_gap_compare} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent The two depth increments are $0.28\times$ and $0.45\times$ the noise
+floor and were never resolvable by this design. This accounts for an
+observation we could not otherwise explain: the depth-8-versus-depth-4
+comparison returned four different verdicts over two days --- significant, null,
+null, significant --- on the same two checkpoints, as the evaluation population
+and weighting changed. A quantity below an instrument's resolution does not
+have a stable sign.
+
+\section{Where the aggregate error originates}
+
+Table~\ref{t:phase} decomposes the held-out set by phase. Values are
+chunk-level means, because a phase is a property of a chunk rather than an
+episode.
+
+\begin{table}[h]\centering\small
+\caption{Translation MAE (mm) by phase, $20{,}209$ test chunks. Bold marks the
+best method in that row. ``best depth'' is the strongest of V1--V3.}
+\label{t:phase}
+\begin{tabular}{lrrrrrr}
+\toprule
+phase & chunks & \texttt{zero\_d} & \texttt{copy\_l} & E7 & E8 & best depth \\
+\midrule
+approach & $6{,}339$ ($31\%$) & $73.292$ & $63.221$ & $44.652$ & $20.432$ & $\mathbf{19.089}$ \\
+contact onset & $1{,}307$ ($6\%$) & $30.082$ & $37.462$ & $22.969$ & $13.859$ & $\mathbf{12.875}$ \\
+sweeping & $\mathbf{12{,}146}$ ($\mathbf{60\%}$) & $8.303$ & $5.931$ & $5.190$ & $5.124$ & $4.972$ \\
+holding & $417$ ($2\%$) & $\mathbf{2.061}$ & $2.073$ & $2.545$ & $2.687$ & $2.537$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two observations follow. First, the aggregate is carried by the $31\%$ of
+chunks in \texttt{approach}; on the $60\%$ in \texttt{sweeping} the best policy
+exceeds momentum by $16\%$, and E7 and E8 differ by $0.066$\,mm. Second, on
+\texttt{holding} \textbf{every policy trained in this work is worse than
+predicting no motion}, and adapting the backbone made it worse before better
+($2.545 \to 2.687$).
+
+That failure has a stated mechanism, recorded on 12 September before the
+experiments that confirmed it: a single B-mode frame of a stationary probe and
+of one sweeping at $5$\,mm\,s$^{-1}$ are nearly identical, so probe velocity is
+unobservable and the loss-minimising output is the training distribution's mean
+motion. The policy advances when it should hold. This is a property of the
+observation, not of the weights, which is consistent with capacity failing to
+address it and an additional viewpoint addressing it.
+
+\section{Recommendations}
+
+\begin{enumerate}\itemsep2pt
+\item \textbf{Mount the wrist camera on the UR7e.} Every well-performing arm
+requires this input, which the rig does not record; consequently the best
+policy produced here cannot execute a forward pass on the target hardware. This
+has been the binding constraint since 14 September.
+
+\item \textbf{Evaluate image history ($T{=}2$ frames).} This is the untested
+form of the intervention that demonstrably works --- increasing what is
+observed --- and requires no additional sensor, since consecutive B-mode frames
+carry probe displacement through speckle decorrelation. The prediction is
+falsifiable: the \texttt{holding} deficit should close substantially while
+\texttt{sweeping} moves little. A profile exists and has never been run.
+
+\item \textbf{Conduct a shadow-mode trial.} Policy live, commanding nothing,
+logged against the operator. This yields the first closed-loop-adjacent
+measurement at no risk.
+
+\item \textbf{Do not extend the depth series.} Resolving a $0.1$\,mm effect
+against a $0.5$\,mm floor requires approximately three runs per arm,
+${\sim}75$ GPU-hours.
+\end{enumerate}
+
+\section{Limitations}
+
+All measurements are open-loop or replay against recorded actions. Replay
+scores executor mechanics --- temporal ensembling, deadband, envelope --- and
+cannot score recovery, since the observation a diverged trajectory would have
+produced was never recorded. Nothing has been run on the target robot.
+
+The seed replicate is a single difference measured at six training steps rather
+than six independent samples; it bounds the noise floor but does not estimate
+its distribution, for which a third seed would be required. The depth
+comparisons use $84$ arm-phantom test episodes while the floor is measured on
+$44$ validation episodes: the magnitude comparison is valid, the splits are not
+identical.
+
+Six evaluation defects were identified and corrected during this work. Each
+produced a plausible number rather than an error, and each had entered a
+written record as a finding before being caught; they are enumerated in the
+full report. The verification rule that would have caught all six is to push
+ground truth through the identical path a prediction takes and require it to
+score zero.
+
+\vspace{1em}
+\noindent\small\emph{Full report: \texttt{paper/main.pdf} (81\,pp).
+Tables~\ref{t:pairs}, \ref{t:seed} and~\ref{t:floor} are generated from
+\texttt{runs/eval/} by the same scripts that build the full report; no value is
+transcribed by hand.}
+
+\end{document}

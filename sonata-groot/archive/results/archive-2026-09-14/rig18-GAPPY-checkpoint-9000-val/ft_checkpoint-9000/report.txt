@@ -1,0 +1,143 @@
+val  |  2 episodes, 356 chunks, horizon 16 (0.53 s), chunk-end=drop
+======================================================================================================
+method                      n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+------------------------------------------------------------------------------------------------------
+zero_delta                356       1.3475        3.8898      0.0035       0.0045       2.6480   0.000
+copy_last *               356       0.4955        1.8359      0.0262       0.0354       1.1004   0.940
+constant_velocity *       356       0.4307        1.9851      0.0094       0.0125       0.9646   0.951
+oracle                    356       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+ft_checkpoint-9000        356       2.0567        5.1288      0.7827       0.9082       6.5156   0.889
+
+* uses proprioceptive pose history, which the vision-only model does not receive. Not an equal-footing comparison; zero_delta is.
+
+phase: approach
+======================================================================================================
+method                      n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+------------------------------------------------------------------------------------------------------
+zero_delta                 32       2.0487        7.1595      0.0027       0.0042       4.3365   0.000
+copy_last *                32       0.6769        2.1401      0.0167       0.0294       1.7366   0.951
+constant_velocity *        32       0.7844        2.8104      0.0067       0.0115       1.9382   0.898
+oracle                     32       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+ft_checkpoint-9000         32       1.1841        2.9393      0.5921       0.6597       2.5355   1.000
+
+phase: contact_onset
+======================================================================================================
+method                      n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+------------------------------------------------------------------------------------------------------
+zero_delta                  8       6.4249       14.7219      0.0055       0.0079      11.3042   0.000
+copy_last *                 8       2.5644        6.4362      0.0424       0.0695       5.6394   0.729
+constant_velocity *         8       2.4686        5.4452      0.0143       0.0204       4.6021   0.729
+oracle                      8       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+ft_checkpoint-9000          8       6.1865       10.7334      1.0278       1.2576      15.4976   0.449
+
+phase: sweeping
+======================================================================================================
+method                      n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+------------------------------------------------------------------------------------------------------
+zero_delta                246       1.4070        2.8544      0.0036       0.0044       2.7655   0.000
+copy_last *               246       0.4795        1.7039      0.0289       0.0367       1.0490   0.958
+constant_velocity *       246       0.3866        1.9204      0.0100       0.0128       0.8785   0.971
+oracle                    246       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+ft_checkpoint-9000        246       1.8075        4.6064      0.7773       0.8920       5.5968   0.907
+
+phase: holding
+======================================================================================================
+method                      n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+------------------------------------------------------------------------------------------------------
+zero_delta                 70       0.2374        0.3417      0.0032       0.0043       0.4737   0.000
+copy_last *                70       0.2324        0.3318      0.0195       0.0263       0.4714   0.791
+constant_velocity *        70       0.1913        0.2850      0.0079       0.0106       0.4065   0.809
+oracle                     70       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+ft_checkpoint-9000         70       2.8591        6.4877      0.8608       1.0096      10.5374   0.742
+
+per horizon step -- zero_delta
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.1491        0.3523      0.0027       0.0033
+   8     0.267        1.2362        3.0977      0.0037       0.0048
+  16     0.533        2.6480        6.6164      0.0037       0.0047
+
+per horizon step -- copy_last
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.0487        0.0795      0.0045       0.0054
+   8     0.267        0.4196        1.1682      0.0248       0.0300
+  16     0.533        1.1004        3.5774      0.0481       0.0577
+
+per horizon step -- constant_velocity
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.0437        0.0958      0.0031       0.0039
+   8     0.267        0.3598        1.3166      0.0091       0.0112
+  16     0.533        0.9646        3.7924      0.0155       0.0191
+
+per horizon step -- oracle
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.0000        0.0000      0.0000       0.0000
+   8     0.267        0.0000        0.0000      0.0000       0.0000
+  16     0.533        0.0000        0.0000      0.0000       0.0000
+
+per horizon step -- ft_checkpoint-9000
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.1713        0.2316      0.6971       0.7706
+   8     0.267        1.2067        1.8264      0.7543       0.8431
+  16     0.533        6.5156       12.5407      0.9516       1.2015
+
+action diagnostics -- copy_last
+----------------------------------------------------
+per-axis magnitude fit (pred vs GT displacement)
+axis       slope   pearson_r           n
+x          0.976       0.915        5696
+y          0.949       0.943        5696
+z          0.679       0.880        5696
+
+per-phase magnitude ratio and direction cosine
+phase             mag_ratio   dir_cos         n
+approach              0.737     0.843        32
+contact_onset         0.751     0.982         8
+sweeping              0.891     0.955       246
+holding               0.983     0.515        70
+overall               0.858     0.887       356
+
+action diagnostics -- constant_velocity
+----------------------------------------------------
+per-axis magnitude fit (pred vs GT displacement)
+axis       slope   pearson_r           n
+x          0.982       0.978        5696
+y          0.981       0.975        5696
+z          0.593       0.868        5696
+
+per-phase magnitude ratio and direction cosine
+phase             mag_ratio   dir_cos         n
+approach              0.658     0.850        32
+contact_onset         0.776     0.999         8
+sweeping              0.883     0.982       246
+holding               0.909     0.648        70
+overall               0.842     0.928       356
+
+action diagnostics -- ft_checkpoint-9000
+----------------------------------------------------
+per-axis magnitude fit (pred vs GT displacement)
+axis       slope   pearson_r           n
+x          0.355       0.542        5696
+y          0.739       0.686        5696
+z          0.679       0.423        5696
+
+per-phase magnitude ratio and direction cosine
+phase             mag_ratio   dir_cos         n
+approach              0.800     0.999        32
+contact_onset         0.926    -0.026         8
+sweeping              1.489     0.655       246
+holding              12.161     0.279        70
+overall               1.704     0.606       356
+
+val  (relative to copy_last)
+method                      transMAE      rotMAE    endpoint
+------------------------------------------------------------
+zero_delta                     2.719       0.134       2.406
+copy_last                      1.000       1.000       1.000
+constant_velocity              0.869       0.358       0.877
+oracle                         0.000       0.000       0.000
+ft_checkpoint-9000             4.151      29.828       5.921

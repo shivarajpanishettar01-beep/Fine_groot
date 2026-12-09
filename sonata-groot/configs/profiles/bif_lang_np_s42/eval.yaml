@@ -1,0 +1,8 @@
+splits:
+  - test
+stride: 5
+sign_deadband_mm: 0.1
+constant_velocity_window: 4
+compare_reference: copy_last
+max_samples: null
+output_dir: runs/eval

@@ -1,0 +1,72 @@
+{
+  "stride": 5,
+  "fps": 30.0,
+  "split": "val",
+  "envelope": "tum",
+  "rank_by": "contact",
+  "selected": 18000,
+  "selected_by_executor": 18000,
+  "selected_by_open_loop": 18000,
+  "selected_by": {
+    "contact": 18000,
+    "executed": 18000,
+    "inplane": 18000,
+    "open-loop": 18000
+  },
+  "checkpoints": [
+    {
+      "executed_mm": 6.3837589131058134,
+      "inplane_mm": 5.489637442235189,
+      "contact_mm": 2.3947140919985967,
+      "n_episodes": 44,
+      "step": 10000,
+      "method": "v1_visual_last4_seed43_ckpt10000",
+      "open_loop_mm": 10.742024272840927
+    },
+    {
+      "executed_mm": 6.0527057207892625,
+      "inplane_mm": 5.156146808732821,
+      "contact_mm": 2.351583104493702,
+      "n_episodes": 44,
+      "step": 12000,
+      "method": "v1_visual_last4_seed43_ckpt12000",
+      "open_loop_mm": 9.769796715229987
+    },
+    {
+      "executed_mm": 6.060282740719501,
+      "inplane_mm": 5.081464131643705,
+      "contact_mm": 2.4905466135760688,
+      "n_episodes": 44,
+      "step": 14000,
+      "method": "v1_visual_last4_seed43_ckpt14000",
+      "open_loop_mm": 10.09111506007955
+    },
+    {
+      "executed_mm": 5.8373157690006385,
+      "inplane_mm": 4.926387612163889,
+      "contact_mm": 2.3626364074628317,
+      "n_episodes": 44,
+      "step": 16000,
+      "method": "v1_visual_last4_seed43_ckpt16000",
+      "open_loop_mm": 10.141336622851647
+    },
+    {
+      "executed_mm": 5.786100589560147,
+      "inplane_mm": 4.897377975779329,
+      "contact_mm": 2.334754687333261,
+      "n_episodes": 44,
+      "step": 18000,
+      "method": "v1_visual_last4_seed43_ckpt18000",
+      "open_loop_mm": 9.766671118765156
+    },
+    {
+      "executed_mm": 5.870887534312433,
+      "inplane_mm": 4.945508451909382,
+      "contact_mm": 2.404622285888804,
+      "n_episodes": 44,
+      "step": 20000,
+      "method": "v1_visual_last4_seed43_ckpt20000",
+      "open_loop_mm": 10.011589457458347
+    }
+  ]
+}

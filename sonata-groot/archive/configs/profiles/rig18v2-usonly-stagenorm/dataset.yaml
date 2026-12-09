@@ -1,0 +1,70 @@
+# UR rig (DATA-US-POS) — ultrasound-only dataset config, v2 build.
+#
+# Built by:
+#   python scripts/convert_rig_bags.py --src ../data/DATA-US-POS --fps 18 \
+#     --require-wrench \
+#     --split "train:reboa-1m,reboa-2e,reboa-3d,reboa-5c,clp-0vid,clp-1;\
+#              val:clp-2,clp-2a;test:clp-3,clp-4" \
+#     --out ../data/openh/Ultrasound/rig_force_18hz_v2
+#
+# 10 force-complete episodes / 18,844 frames @18 Hz (v1 had 6 / 6,053).
+#
+# **The split is deliberate and it is not random.** DATA-US-POS holds three
+# imaging domains, not one (sector-mask IoU 0.99 within group, 0.58-0.77
+# across; see rig.BAG_GROUPS). The 4 `reboa` bags are force-instrumented,
+# 155-197 s each and genuinely 3-D, but they image a DIFFERENT target under a
+# different probe preset from the `clp` vascular phantom, which is the
+# deployment target. So:
+#
+#   train  4 reboa + 2 clp   14,633 frames  -- reboa is extra contact-scanning
+#                                              domain, never a scored target
+#   val    2 clp              1,841 frames  -- vascular phantom only
+#   test   2 clp              2,370 frames  -- vascular phantom only
+#
+# Every number this config produces is therefore a vascular-phantom number,
+# with reboa contributing only to training. Ratio-based splitting would not
+# give you this: sorting alone put all 6 clp in train and all 4 reboa in
+# val/test, which measures cross-target generalisation and reads as a rig
+# result. `--split` places bags explicitly and refuses to leave one unplaced.
+#
+# Each group carries its own instruction (rig.GROUP_TASKS), so `tasks.jsonl`
+# has 2 rows here, not 1. That also makes a held-out-instruction split possible
+# for the first time — still off below, because holding out one of two tasks
+# would hold out an entire imaging domain rather than test language.
+#
+# **reboa motion is near-stationary** (step p50 0.05 mm vs clp's 0.10 mm;
+# zero_delta/copy_last ratio 1.3-2.0 vs clp's 2.1-4.4). A policy that learns to
+# emit ~zero delta scores well on it for the wrong reason. Report zero_delta
+# beside every number and read per-phase.
+
+# NOTE: $SONATA_ROOT overrides this at load time -- set it on the
+# workstation rather than editing this line.
+root: ../data/openh
+subset: Ultrasound/rig_force_18hz_v2
+
+streams:
+  - ultrasound
+
+phantom_values: []
+min_centre_freq_mhz: 0.0
+
+# Genuine current pose (action[t] == state[t+1]); no state leak.
+pose_source_column: observation.state
+# Already metres (base_link), unlike HKBU's millimetres.
+pose_unit_scale: 1.0
+
+# 16 @ 20 Hz = 0.8 s, matching HKBU so a horizon means the same span on both.
+horizon: 16
+chunk_end_policy: drop
+eval_stride: 5
+
+splits:
+  train: train
+  val: val
+  test: test
+
+held_out_instructions:
+  enabled: false          # one task string; a held-out-language split is empty
+  key: text
+
+verify_frame_counts: false

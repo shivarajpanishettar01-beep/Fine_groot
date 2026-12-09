@@ -1,0 +1,24 @@
+# Bifurcation + annotated language (us_teleop_bif_lang), corrected action alignment.
+# Same data and split as prelim_bif_lang_B1 (rss27 configs/prelim_split_v2.yaml):
+# train = 5 sessions (0:120), test = vein_2/session_20261125 (121:144), failures 145:178.
+# meta/temporal_stats.json was regenerated for delta_indices 0..15 on 2026-12-07;
+# the pre-fix files are kept beside it as *.pre_alignment_fix.
+root: ../data/lerobot
+subset: us_teleop_bif_lang
+streams:
+  - wrist_camera
+  - ultrasound
+phantom_values: []
+min_centre_freq_mhz: 0.0
+pose_source_column: observation.state
+pose_unit_scale: 1.0
+horizon: 16
+chunk_end_policy: drop
+eval_stride: 5
+splits:
+  train: train
+  test: test
+held_out_instructions:
+  enabled: false          # both vein commands appear in train and test
+  key: text
+verify_frame_counts: false

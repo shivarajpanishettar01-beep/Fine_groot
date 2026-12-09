@@ -1,0 +1,479 @@
+\documentclass[10pt,letterpaper,twocolumn]{article}
+\input{preamble.tex}
+
+\title{\textbf{Measure the Instrument First:}\\
+Near-Field Blindness in Action-Chunking Policies\\for Robotic Ultrasound}
+\author{\texttt{sonata-groot}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+A vision--language--action (VLA) policy that predicts a chunk of future motion
+is normally scored by the average error of that chunk. We show that this
+number is close to blind to the part of the prediction a robot actually
+executes. On a receding-horizon controller replanning every five frames, only
+the first five steps of each chunk are ever commanded --- and over that window
+our policy is \emph{worse than assuming the probe keeps doing what it just
+did}, and on rotation worse than assuming it does not turn at all. The chunk
+average cannot see this, because at a horizon of fifty steps it is roughly
+$95\%$ long-horizon extrapolation.
+
+We trace the near-field failure to a concrete and avoidable cause: the action
+representation normalises translation per horizon step but does not normalise
+rotation at all, so a fixed amount of model output error costs $0.02$\,mm at
+the first step and $0.82$\,mm at the fiftieth in translation, and a flat
+$0.98^\circ$ at \emph{every} step in rotation. The predicted signature --- a
+rotation error that does not grow --- is what we measure.
+
+We then report three further cases in which a measuring instrument, not a
+policy, produced a plausible result: ground-truth actions losing $39.6$\,mm of
+travel to an unconditional normalisation clip; a controller replay in which
+ground truth itself scored $22.2$\,mm of ``error'' because a safety envelope
+calibrated for one robot was applied to another robot's data; and a
+$6.4\%$ ``improvement'' that a paired test puts at $p = 0.513$. Each survived
+review and entered a written record. We give the single check that would have
+caught three of the four, a verification protocol, and a case study --- an
+adaptation-depth study whose headline conclusion changes twice depending on
+which of these is fixed.
+
+Our claim is not that these are exotic failures. It is that they are quiet,
+they are the default in a widely used released codebase, and they are
+indistinguishable from findings unless the instrument is measured first.
+\end{abstract}
+
+%======================================================================
+\section{Introduction}
+
+Suppose you want a robot to perform an ultrasound scan. You cannot simply tell
+it where to go: the correct motion depends on what the probe is currently
+seeing, on how hard it is pressed against the skin, and on where the anatomy
+actually is in this particular patient. So you do what the field now does ---
+you take a large pretrained vision--language model, attach an action head, and
+fine-tune it on recorded human scans.
+
+The policy does not emit one motion. It emits a \emph{chunk}: fifty future
+steps, about $1.7$ seconds. This is the dominant design in modern imitation
+learning, because predicting a whole short trajectory is more stable than
+predicting one step at a time.
+
+The natural way to score such a policy is to compare the predicted chunk
+against what the human actually did, and average the error over the chunk.
+Nearly everyone does this. It is the number in our tables, and it was the
+number by which we selected checkpoints.
+
+\medskip
+\noindent\textbf{The problem.} A robot never consumes a chunk that way. A
+receding-horizon controller plays the first few steps, then throws the rest
+away and replans on a fresh observation. If the policy is unusually good at
+the end of the chunk and unusually bad at the beginning, the average looks
+excellent and the robot executes the bad part.
+
+That is exactly what we find, and the asymmetry is large. Over the first
+$0.03$--$0.5$\,s our policy is beaten by \texttt{copy\_last} --- a baseline
+that simply repeats the most recent motion and reads no image at all. On
+rotation it is beaten by \texttt{zero\_delta}, which asserts that the probe
+does not rotate. By the end of the chunk the ordering has reversed completely
+and the policy is twice as good as either. The chunk average reports the
+second half and is silent about the first.
+
+\medskip
+\noindent\textbf{Why this happens.} We show the cause is not the learning
+algorithm, the sampler, or the quantity of data. It is the action
+representation. Translation targets are normalised separately at each horizon
+step, so a small early motion and a large late one arrive at the loss on the
+same scale. Rotation targets are not normalised at all. The consequence is
+arithmetic: the same amount of model output error is worth a nearly constant
+angular error at every step of the chunk, and at the first step that constant
+is about five times the rotation actually being predicted.
+
+\medskip
+\noindent\textbf{The wider point.} While establishing this we found three more
+instances of the same class of problem, in which the thing producing a number
+was broken and the number looked like a result. We report them without
+softening, because the interesting property they share is that none announced
+itself as a malfunction. Each announced itself as a \emph{finding}, or as a
+disagreement between metrics that invited arbitration rather than audit.
+
+\medskip
+\noindent\textbf{Contributions.}
+\begin{enumerate}[leftmargin=1.2em,itemsep=1pt,topsep=2pt]
+\item A quantitative characterisation of near-field blindness in
+      action-chunking policies, with the horizon step at which each baseline
+      is overtaken.
+\item A mechanistic explanation --- an asymmetry between normalised
+      translation and unnormalised rotation --- that makes a falsifiable
+      prediction, which we confirm.
+\item Three further instrument failures, each measured, each of which had
+      already entered a written record as a result.
+\item A verification protocol, and the single check that catches three of
+      the four.
+\item A case study in which an adaptation-depth conclusion changes twice
+      as these are fixed.
+\end{enumerate}
+
+%======================================================================
+\section{Background}
+
+\subsection{What the policy predicts}
+The policy observes an ultrasound image, a wrist-camera image, a force/torque
+reading and a short text instruction, and predicts the probe's motion for the
+next fifty frames. Motion is expressed \emph{relative to the pose at the start
+of the chunk}: step $k$ says where the probe should be relative to where it
+was when the chunk was predicted, as three translation components and a
+six-dimensional rotation encoding.
+
+This matters for everything that follows. Because every step is expressed
+against the same reference, early steps are tiny --- the probe has barely
+moved --- and late steps are large. At the first step the median motion is
+about a third of a millimetre and a sixth of a degree.
+
+\subsection{How it is scored, and how it is executed}
+\emph{Scoring} averages the error across all fifty steps.
+\emph{Execution} uses a receding-horizon controller: submit a chunk, play
+$s$ steps, discard the rest, replan. With $s = 5$ at $30$\,Hz the controller
+replans every $167$\,ms and never executes more than the first tenth of any
+chunk.
+
+The gap between those two sentences is this paper.
+
+\subsection{Baselines that read no image}
+Two trivial predictors anchor every claim.
+\texttt{zero\_delta} predicts no motion. \texttt{copy\_last} repeats the most
+recently observed motion. \texttt{copy\_last} is \emph{privileged}: it reads
+the robot's recent pose history, which a vision-driven policy does not
+receive. It is therefore the right bar for ``is this motion useful'' and the
+wrong bar for ``did the image contribute''. \texttt{zero\_delta} is the
+equal-footing comparison.
+
+A third predictor, \texttt{oracle}, returns the ground truth. It should score
+exactly zero. Section~\ref{sec:phantom} is about what happens when it does
+not, and about what its scoring zero does \emph{not} prove.
+
+%======================================================================
+\section{Setup}
+
+All experiments use a $2.9$\,B-parameter VLA with a frozen language model, a
+$407$\,M-parameter vision tower, and a $1.4$\,B-parameter flow-matching action
+head. Fine-tuning data is a public corpus of human ultrasound scans on
+phantoms recorded with a Franka arm: $1{,}629$ training episodes.
+Evaluation uses held-out episodes from the same corpus, disjoint by episode
+index, with duplicate groups removed so that no near-duplicate spans two
+splits. Unless stated, the horizon is $50$ steps at $30$\,Hz and evaluation
+is chunk-weighted with seed $0$ and a single action sample.
+
+%======================================================================
+\section{Finding 1: the near-field blind spot}
+\label{sec:nearfield}
+
+\subsection{The measurement}
+
+Table~\ref{tab:perstep} reports translation and rotation error against ground
+truth at selected horizon steps, on $84$ held-out episodes.
+
+\begin{table}[t]\centering
+\small
+\caption{Error against ground truth by horizon step. Bold marks the best of
+the three at that step. The policy is last in the near field on both
+quantities and first by the end.}
+\label{tab:perstep}
+\begin{tabular}{rrrrr}
+\toprule
+step & ahead & \texttt{zero\_delta} & \texttt{copy\_last} & policy \\
+\midrule
+\multicolumn{5}{l}{\emph{translation (mm)}}\\
+1  & 0.03\,s & 0.756 & \textbf{0.224} & 0.467 \\
+5  & 0.17\,s & 3.757 & \textbf{1.379} & 2.197 \\
+20 & 0.67\,s & 14.957 & 9.926 & \textbf{7.922} \\
+50 & 1.67\,s & 35.104 & 34.209 & \textbf{16.548} \\
+\midrule
+\multicolumn{5}{l}{\emph{rotation (deg)}}\\
+1  & 0.03\,s & 0.152 & \textbf{0.042} & 0.735 \\
+5  & 0.17\,s & 0.753 & \textbf{0.267} & 0.907 \\
+20 & 0.67\,s & 2.969 & 1.978 & \textbf{1.878} \\
+50 & 1.67\,s & 6.540 & 6.975 & \textbf{3.270} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The crossovers are sharp. In translation the policy overtakes
+\texttt{zero\_delta} immediately but does not overtake \texttt{copy\_last}
+until step $14$ ($0.47$\,s). In rotation it does not overtake
+\texttt{zero\_delta} until step $7$ ($0.23$\,s), and \texttt{copy\_last} until
+step $19$ ($0.63$\,s).
+
+\subsection{Two readings, and why both matter}
+
+\textbf{Translation: less informative than momentum.} At the first step the
+probe travels about $0.35$\,mm in a nearly straight line. Repeating the last
+motion is almost exactly right, and there is little for an image to add. The
+policy beats ``do not move'' but loses to ``keep moving''.
+
+\textbf{Rotation: worse than nothing.} Here the policy loses to \emph{both}
+baselines, including the one asserting no rotation at all. The probe genuinely
+rotates about $0.15^\circ$ per frame; the policy's error is $0.73^\circ$. The
+noise is roughly five times the signal. This is not imprecision; over that
+window the rotation output carries no usable information.
+
+\subsection{Why the aggregate cannot see it}
+
+The chunk average is dominated by its tail. At step $50$ the policy's
+translation error is $16.5$\,mm; at step $1$ it is $0.47$\,mm. The
+fiftieth step contributes roughly thirty-five times what the first does.
+A metric weighted that way is approximately a long-horizon extrapolation
+score, and improvements or regressions confined to the executed window are
+invisible in it.
+
+%======================================================================
+\section{Mechanism, and a falsifiable prediction}
+\label{sec:mechanism}
+
+Two explanations were available to us and both are wrong; we record them
+because each is the natural first guess.
+
+\textbf{Not the sampler.} If the near-field error were the stochasticity of
+the generative action head, averaging independent samples would reduce it as
+$\sqrt{K}$. Four samples move the first step from $3.232$ to $3.068$\,mm ---
+$5.1\%$ for four times the compute, where $\sqrt{K}$ predicts $50\%$.
+Averaging reduces variance; a quantity that barely moves under it is not
+variance-dominated.
+
+\textbf{Not the decode.} We suspected the conversion from the model's relative
+output back to absolute poses. To test it we pushed ground-truth chunks
+through that conversion and measured what returned: agreement to
+$\sim\!10^{-5}$\,mm. The decode is lossless.
+
+\textbf{The representation.} The action statistics shipped with this
+embodiment have shape $(50, 3)$: fifty horizon steps, three columns.
+Translation is normalised \emph{per horizon step}. Rotation has no statistics
+at all --- the rotation block is passed through unnormalised, as the released
+code states in a comment.
+
+The consequence is arithmetic rather than empirical. Perturbing the model's
+output by a fixed amount in the space it actually emits and decoding the
+result:
+
+\begin{center}\small
+\begin{tabular}{lrr}
+\toprule
+step & translation block & rotation block \\
+\midrule
+1  & $0.0235$\,mm & $0.9777^\circ$ \\
+50 & $0.8151$\,mm & $0.9785^\circ$ \\
+\midrule
+growth & $\mathbf{34.7\times}$ & $\mathbf{1.0\times}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The per-step standard deviation shrinks a translation error by roughly
+thirty-five times at the first step and leaves it untouched at the fiftieth.
+Rotation receives no such protection at any step.
+
+\medskip
+\noindent\textbf{Prediction.} A model with a roughly uniform output noise
+floor must therefore produce a translation error that grows across the chunk
+and a rotation error that is \emph{flat}.
+
+\noindent\textbf{Confirmation.} Measured rotation error at steps $1, 2, 3, 5$:
+$0.735$, $0.771$, $0.816$, $0.907$ degrees. Nearly constant, as predicted ---
+the signature of a fixed precision floor rather than accumulating error. The
+translation error over the same steps grows by a factor of $4.7$.
+
+%======================================================================
+\section{Finding 2: the clip removes real motion}
+
+Normalisation in the released code ends by clipping the z-scored action to
+$[-5, 5]$. The clip is unconditional: the processor exposes a
+\texttt{clip\_outliers} flag, and disabling it produces numerically identical
+output. It applies to the \emph{training target}, not merely to inputs.
+
+On training data the normalised action reaches $|z| = 9.59$. Consequently
+$2.1\%$ of training chunks contain a step whose target is truncated, losing up
+to $79.6$\,mm of commanded travel. Those chunks are taught to the model
+truncated and scored against the untruncated recording.
+
+\textbf{Is it protecting against artefacts?} This is the question that decides
+whether the clip is doing useful work. A tracking glitch concentrates a
+chunk's motion in a single frame; genuine fast motion is smooth across many.
+Measuring that ratio on every clipped chunk: the largest single frame carries
+a median of $5\%$ of the chunk's travel (maximum $10\%$), and is only
+$2.4\times$ the chunk's own median step.
+
+\textbf{Every clipped chunk is smooth, fast, real motion. None is an
+artefact} ($0$ of $85$, replicated on a second split). Furthermore $85\%$ of
+them fall in the \emph{approach} phase --- the probe travelling through free
+space to reach the scan site, which is exactly where fast motion is physically
+expected.
+
+The clip is therefore teaching the policy that the probe cannot move as fast
+as it demonstrably does, on the one phase where it does. This is consistent
+with three observations we recorded independently and had not connected: a
+systematic $13\%$ under-travel, error concentrating in \emph{approach}, and a
+Spearman correlation of $0.83$ between per-chunk error and true path length.
+
+%======================================================================
+\section{Finding 3: a phantom floor}
+\label{sec:phantom}
+
+To measure what a controller would execute we replay recorded chunks through
+the same receding-horizon executor used on hardware, and compare the commanded
+path against the recording.
+
+Our first such table showed three policy variants within $0.011$\,mm of each
+other, and the policy only $4.8\%$ better than \texttt{copy\_last} where the
+chunk metric said $38\%$. We wrote this up as a finding: that the policy's
+advantage largely disappears under a controller.
+
+It was not a finding. Feeding the executor the \emph{ground-truth} chunks ---
+a perfect policy --- produced $22.2$\,mm of ``executed error'', $98.7\%$ of
+the in-plane figure. The executor's safety envelope bounds each commanded
+chunk, and its default limits were measured on a different robot performing a
+different task. Applied to this data those limits clamp the demonstrations
+themselves:
+
+\begin{center}\small
+\begin{tabular}{lrr}
+\toprule
+limit & value & binds on \\
+\midrule
+in-plane per chunk & $6.0$\,mm & $81.2\%$ of chunks \\
+$|z|$ per chunk & $2.0$\,mm & $47.5\%$ of chunks \\
+$|z|$ per step & $0.5$\,mm & $14.1\%$ of steps \\
+force stop & $10.0$\,N & \emph{halts} $15.1\%$ of chunks \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Recalibrating each limit to the p99 of the demonstrated motion --- the rule by
+which the original limits were themselves derived --- takes the ground-truth
+replay to $0.214$\,mm. The corrected comparison reverses the write-up: the
+policy is $33\%$ better than \texttt{copy\_last} when executed, not $4.8\%$,
+which is close to its open-loop margin rather than a collapse.
+
+What the corrected table \emph{does} preserve is the near-field consequence in
+the axis that matters clinically. Executed contact-axis error --- probe
+pressure --- is $2.30$\,mm against momentum's $3.62$, a $36\%$ reduction, and
+this is where the policy's advantage is concentrated.
+
+%======================================================================
+\section{Finding 4: a result at \texorpdfstring{$p = 0.513$}{p = 0.513}}
+
+Our deeper-adaptation variant scored $8.839$\,mm on validation against the
+shallower variant's $9.443$ --- a $6.4\%$ improvement, which we described in
+writing as ``emphatic''.
+
+Paired over the same episodes it is $26$ better, $18$ worse, median difference
+$0.081$\,mm, Wilcoxon $p = 0.513$.
+
+The $6.4\%$ is a chunk-weighted aggregate over $44$ episodes, and a few long
+episodes carry it. A bootstrap $95\%$ confidence interval on that aggregate
+spans $[7.59, 12.16]$\,mm --- a width of $48\%$ of the mean, against a claimed
+effect of $6.4\%$. Every unpaired aggregate comparison we had made, including
+a train-to-test ``generalisation gap'' we had used to argue that the deeper
+variant overfits, sits far inside that interval.
+
+The paired tests are unaffected, because pairing removes between-episode
+variance. Both adapted variants beat the frozen control at $p \le 10^{-7}$
+paired, and those results stand. It is only the aggregate differences that
+were never resolvable.
+
+%======================================================================
+\section{A verification protocol}
+
+The four failures share a structure: a quantity that should have been measured
+was assumed instead, and the assumption was invisible because the resulting
+number was plausible.
+
+\begin{enumerate}[leftmargin=1.3em,itemsep=2pt,topsep=2pt]
+\item \textbf{Every metric reports a measured zero.} Push ground truth through
+      the \emph{identical} path the prediction takes and assert it scores
+      $\approx 0$. This one rule catches Findings~2, 3, and the decode
+      hypothesis in Section~\ref{sec:mechanism}.
+\item \textbf{Every metric reports a measured resolution.} A bootstrap
+      interval beside every headline number. Catches Finding~4.
+\item \textbf{Comparisons are paired.} Unpaired means across different episode
+      sets are not reported as differences.
+\item \textbf{Report the executed window separately.} Near-field and
+      full-chunk error are different quantities and only one of them reaches
+      the robot.
+\end{enumerate}
+
+Rule~1 deserves emphasis because our harness already had an oracle row that
+scored exactly $0.000$\,mm, and we read it as validating the decode. It did
+not: that oracle returned the ground-truth array unchanged and never entered
+the conversion it was taken to validate. \textbf{A zero baseline proves
+nothing unless it traverses the same path as the prediction.}
+
+%======================================================================
+\section{Case study: adaptation depth}
+
+We fine-tuned three variants differing only in how much of the vision tower
+was trainable: none, the last four transformer blocks ($50.4$\,M parameters),
+and the last eight ($100.8$\,M). The conclusion changed twice.
+
+\emph{First reading}, chunk-weighted aggregates: deeper is better on
+validation ($8.839$ vs $9.443$\,mm) and does not transfer to test, therefore
+the deeper variant overfits.
+
+\emph{Second reading}, after pairing: deeper versus shallower is a null on
+\emph{both} splits ($p = 0.513$ and $p = 0.665$). The overfitting story rested
+entirely on unpaired aggregates whose confidence interval is eight times the
+effect.
+
+\emph{Third reading}, after recalibrating the executor: the three variants
+span $0.157$\,mm against a measured floor of $0.214$\,mm, while the chunk
+metric separates frozen from deepest at $p = 4.4 \times 10^{-9}$ on the same
+predictions. Two metrics computed from identical outputs disagree about
+whether the effect exists --- and that disagreement, unlike the first two
+readings, survives correction.
+
+The surviving conclusions are narrow and we state them as such: adapting the
+vision tower helps ($p \le 10^{-7}$ paired, two independent variants against
+the frozen control); doubling the adapted depth does not; and the executed
+benefit is concentrated in the contact axis.
+
+%======================================================================
+\section{Limitations}
+
+Replay is not closed-loop control. Recorded chunks were conditioned on
+observations along the demonstrated path, so once a commanded path diverges
+the correct next observation does not exist in any recording. Our executed
+numbers measure controller mechanics against ground truth --- strictly more
+than the chunk metric, strictly less than a robot.
+
+Our evaluation is on phantoms from one public corpus and one robot. We have
+not yet demonstrated these effects on a second policy family, which is the
+main obstacle to claiming they are properties of action chunking rather than
+of this implementation. The mechanism in Section~\ref{sec:mechanism}, being
+arithmetic rather than empirical, should transfer to any policy whose action
+representation normalises translation per step and rotation not at all --- but
+that is a prediction, not a result.
+
+Finally, our validation set is small enough that its aggregate cannot resolve
+a $5\%$ change. We report paired statistics throughout for this reason, and
+regard enlarging it as a prerequisite rather than an improvement.
+
+%======================================================================
+\section{Conclusion}
+
+An action-chunking policy can be excellent on the metric everyone reports and
+poor over the window a controller executes, and the standard metric is
+structurally incapable of revealing the difference. In our system the cause is
+identifiable and fixable: rotation is not normalised, so a fixed output error
+costs a fixed angle at every horizon step, and at the first step that angle is
+five times the motion being predicted.
+
+The broader lesson is the one we would want a reader to take. Three further
+times in this work, a number that looked like a property of the policy was a
+property of the thing measuring it --- and in each case the number was
+plausible, survived review, and entered a written record. None presented as a
+malfunction. Two presented as findings; one presented as a disagreement
+between metrics, which invited us to arbitrate rather than to audit.
+
+Measure the instrument first. It is cheaper than the experiment, and in our
+case it changed the conclusion.
+
+\end{document}

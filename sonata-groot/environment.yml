@@ -1,0 +1,65 @@
+# Conda environment for the SonATA / GR00T-H offline evaluation study.
+#
+# SPECIFICATION ONLY -- this file was authored on a laptop with no GPU and was
+# never instantiated there. Create it on the workstation:
+#
+#     conda env create -f environment.yml
+#     conda activate sonata-groot
+#
+# PYTHON MUST BE 3.10. GR00T-H's pyproject.toml declares
+# `requires-python = "==3.10.*"`, and its pinned torch, transformers and
+# flash-attn wheels are built for cp310. A 3.11 environment resolves to
+# different wheels or fails outright. Do not "upgrade" this pin.
+#
+# After creating the environment, confirm it with:
+#     python scripts/check_env.py --tier 1
+#
+# The heavy GPU stack (torch, transformers, flash-attn, torchcodec, deepspeed)
+# is deliberately NOT listed here. It is installed from the GR00T-H checkout so
+# that the exact pins in its pyproject.toml win:
+#
+#     git clone https://github.com/NVIDIA-Medtech/GR00T-H.git
+#     cd GR00T-H && pip install -e .
+#
+# Installing torch twice from two sources is the fastest way to get a broken
+# CUDA environment. See README.md step 1.
+
+name: sonata-groot
+
+channels:
+  - conda-forge
+
+dependencies:
+  - python=3.10
+  # LaTeX engine for paper/. Added 2026-09-12 so this file matches the
+  # env; `make -C paper` needs it. Nothing in src/ or scripts/ imports it.
+  - tectonic
+
+  # ffmpeg + ffprobe. Required, not optional: SonATA video is AV1 and several
+  # OpenCV builds decode it to an empty array without raising. Everything in
+  # this repo that touches video goes through ffprobe/ffmpeg subprocesses.
+  # conda-forge's ffmpeg is built with libdav1d, so AV1 decodes.
+  - ffmpeg>=6.0
+
+  # Pins match GR00T-H's pyproject.toml so that `pip install -e .` afterwards
+  # is a no-op for these packages rather than a downgrade.
+  - numpy=1.26.4
+  - scipy=1.15.3
+  - pandas=2.2.3
+  - pyarrow>=15
+  - matplotlib=3.10.1
+
+  - pyyaml
+  - pillow>=10.0            # PNG decode for the rig's ultrasound frames
+  - tqdm
+  - jsonlines=4.0.0
+
+  - pytest
+  - pytest-timeout
+
+  - pip
+  - pip:
+      # Pure-python, no CUDA implications.
+      - huggingface_hub>=0.26
+      - tyro==0.9.17
+      - rosbags>=0.9.16     # pure-Python rosbag2 reader; no ROS install needed

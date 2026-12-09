@@ -1,0 +1,287 @@
+val  |  44 episodes, 4309 chunks, horizon 50 (1.67 s at 30 Hz), chunk-end=drop
+================================================================================================================
+method                                n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+----------------------------------------------------------------------------------------------------------------
+zero_delta                         4309      18.9636       39.0294      4.0173      10.0808      35.5502   0.000
+copy_last *                        4309      15.0210       35.3786      3.3099       8.6426      34.1728   0.819
+constant_velocity *                4309      15.3173       36.0675      3.4369       8.8877      34.4785   0.819
+oracle                             4309       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+tum_wrist_us_checkpoint-20000      4309       9.3606       21.5084      2.2538       4.9516      16.7568   0.808
+
+* uses proprioceptive pose history. The model in this pass ALSO receives proprioceptive state, so these ARE equal-footing comparisons: copy_last is the bar.
+
+phase: approach
+================================================================================================================
+method                                n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+----------------------------------------------------------------------------------------------------------------
+zero_delta                          872      52.4586       75.4665     14.1104      20.2925      93.5959   0.000
+copy_last *                         872      45.4123       68.8258     11.2998      17.6002     103.4893   0.782
+constant_velocity *                 872      47.0057       70.0865     11.8507      18.0663     105.6703   0.772
+oracle                              872       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+tum_wrist_us_checkpoint-20000       872      23.3411       36.8988      6.0013       9.1336      36.9055   0.837
+
+phase: contact_onset
+================================================================================================================
+method                                n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+----------------------------------------------------------------------------------------------------------------
+zero_delta                          213      28.0292       48.3060      7.0122      13.8038      48.7562   0.000
+copy_last *                         213      26.6263       44.8067      5.4873       9.9604      60.4876   0.804
+constant_velocity *                 213      28.5927       48.1824      5.7291      10.5130      64.0191   0.794
+oracle                              213       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+tum_wrist_us_checkpoint-20000       213      12.8195       21.9418      2.9095       4.7862      21.8647   0.798
+
+phase: sweeping
+================================================================================================================
+method                                n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+----------------------------------------------------------------------------------------------------------------
+zero_delta                         3171       9.4007       18.5460      1.0957       3.4601      19.1209   0.000
+copy_last *                        3171       6.0759       16.1309      1.0073       3.0904      13.7436   0.832
+constant_velocity *                3171       5.9093       16.0579      1.0136       3.1734      13.3232   0.836
+oracle                             3171       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+tum_wrist_us_checkpoint-20000      3171       5.3697       14.7759      1.1984       2.9581      10.9733   0.801
+
+phase: holding
+================================================================================================================
+method                                n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+----------------------------------------------------------------------------------------------------------------
+zero_delta                           53       3.5934       13.7120      0.7231       2.2338      10.4295   0.000
+copy_last *                          53       3.5481       13.6931      0.8644       2.4734      10.2504   0.662
+constant_velocity *                  53       3.4776       13.6821      0.7828       2.3296      10.1736   0.675
+oracle                               53       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+tum_wrist_us_checkpoint-20000        53       4.2202       14.5914      1.1121       2.2894      10.7527   0.734
+
+per horizon step -- zero_delta
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.7728        1.5215      0.1671       0.4020
+  25     0.833       19.0135       35.5425      4.0891       9.2619
+  50     1.667       35.5502       61.7983      7.3392      15.7854
+
+per horizon step -- copy_last
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.2273        0.4539      0.0455       0.1118
+  25     0.833       13.5776       26.5242      2.9877       6.5621
+  50     1.667       34.1728       65.3276      7.5930      15.8778
+
+per horizon step -- constant_velocity
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.2552        0.4959      0.0534       0.1176
+  25     0.833       13.9079       27.4095      3.1205       6.8594
+  50     1.667       34.4785       66.0827      7.7936      16.1609
+
+per horizon step -- oracle
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.0000        0.0000      0.0000       0.0000
+  25     0.833        0.0000        0.0000      0.0000       0.0000
+  50     1.667        0.0000        0.0000      0.0000       0.0000
+
+per horizon step -- tum_wrist_us_checkpoint-20000
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.4632        0.8328      0.7510       0.8684
+  25     0.833        9.5402       18.9398      2.2809       4.5452
+  50     1.667       16.7568       35.0671      3.6416       7.7478
+
+action diagnostics -- copy_last
+----------------------------------------------------
+per-axis magnitude fit (pred vs GT displacement)
+axis       slope   pearson_r           n
+x          0.646       0.507      215450
+y          0.792       0.692      215450
+z          0.646       0.619      215450
+
+per-phase magnitude ratio and direction cosine
+phase             mag_ratio   dir_cos         n
+approach              1.045     0.737       872
+contact_onset         1.355     0.697       213
+sweeping              0.933     0.844      3171
+holding               0.160     0.298        53
+overall               1.024     0.810      4309
+
+action diagnostics -- constant_velocity
+----------------------------------------------------
+per-axis magnitude fit (pred vs GT displacement)
+axis       slope   pearson_r           n
+x          0.593       0.478      215450
+y          0.761       0.667      215450
+z          0.604       0.599      215450
+
+per-phase magnitude ratio and direction cosine
+phase             mag_ratio   dir_cos         n
+approach              1.022     0.713       872
+contact_onset         1.363     0.669       213
+sweeping              0.919     0.850      3171
+holding               0.130     0.428        53
+overall               1.007     0.810      4309
+
+action diagnostics -- tum_wrist_us_checkpoint-20000
+----------------------------------------------------
+per-axis magnitude fit (pred vs GT displacement)
+axis       slope   pearson_r           n
+x          0.739       0.823      215450
+y          0.802       0.872      215450
+z          0.699       0.786      215450
+
+per-phase magnitude ratio and direction cosine
+phase             mag_ratio   dir_cos         n
+approach              0.891     0.792       872
+contact_onset         0.953     0.737       213
+sweeping              0.826     0.795      3171
+holding               0.967     0.536        53
+overall               0.872     0.789      4309
+
+custom  |  15 episodes, 2556 chunks, horizon 50 (1.67 s at 30 Hz), chunk-end=drop
+================================================================================================================
+method                                n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+----------------------------------------------------------------------------------------------------------------
+zero_delta                         2556      15.3279       35.0416      2.7984       7.4540      29.2207   0.000
+copy_last *                        2556      12.5791       34.8790      2.2771       6.2972      28.3361   0.821
+constant_velocity *                2556      12.7849       35.3724      2.3385       6.4114      28.3730   0.825
+oracle                             2556       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+tum_wrist_us_checkpoint-20000      2556       8.8779       24.3328      1.9530       4.2248      16.1263   0.803
+
+* uses proprioceptive pose history. The model in this pass ALSO receives proprioceptive state, so these ARE equal-footing comparisons: copy_last is the bar.
+
+phase: approach
+================================================================================================================
+method                                n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+----------------------------------------------------------------------------------------------------------------
+zero_delta                          348      49.5245       73.9201     12.4718      17.9667      85.7297   0.000
+copy_last *                         348      45.6609       71.9910      9.4604      14.8557     100.9139   0.763
+constant_velocity *                 348      47.3795       74.2553      9.8417      15.0799     102.7571   0.754
+oracle                              348       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+tum_wrist_us_checkpoint-20000       348      24.9390       41.4701      6.2619       9.1804      37.6535   0.845
+
+phase: contact_onset
+================================================================================================================
+method                                n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+----------------------------------------------------------------------------------------------------------------
+zero_delta                           73      30.2798       56.7497      4.6911      10.4219      44.9970   0.000
+copy_last *                          73      38.8117       84.1230      5.3799      10.0866      82.6321   0.730
+constant_velocity *                  73      39.6056       80.1412      5.8525      10.8845      82.1137   0.741
+oracle                               73       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+tum_wrist_us_checkpoint-20000        73      21.1141       45.7540      3.1752       5.9553      31.1890   0.729
+
+phase: sweeping
+================================================================================================================
+method                                n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+----------------------------------------------------------------------------------------------------------------
+zero_delta                         2073       9.3488       21.6814      1.1620       3.2165      19.6026   0.000
+copy_last *                        2073       6.3101       19.1704      0.9946       2.8409      14.6426   0.839
+constant_velocity *                2073       6.2494       19.4343      0.9925       2.8565      14.4014   0.843
+oracle                             2073       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+tum_wrist_us_checkpoint-20000      2073       5.8474       18.8348      1.2069       2.5413      12.0492   0.800
+
+phase: holding
+================================================================================================================
+method                                n  transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg  endpoint/mm    sign
+----------------------------------------------------------------------------------------------------------------
+zero_delta                           62       5.6942       21.0322      0.9867       2.2109      15.0531   0.000
+copy_last *                          62       5.6144       21.0485      1.1847       2.5407      14.8823   0.635
+constant_velocity *                  62       5.5467       21.0438      1.0916       2.4355      14.7315   0.733
+oracle                               62       0.0000        0.0000      0.0000       0.0000       0.0000   1.000
+tum_wrist_us_checkpoint-20000        62       5.6467       20.7422      1.2751       2.2596      13.8804   0.779
+
+per horizon step -- zero_delta
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.6111        1.3953      0.1163       0.3045
+  25     0.833       15.2557       32.2285      2.8219       6.8179
+  50     1.667       29.2207       55.1856      5.2036      11.7617
+
+per horizon step -- copy_last
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.1847        0.4218      0.0334       0.0883
+  25     0.833       11.5430       26.8549      2.0542       4.7612
+  50     1.667       28.3361       63.3694      5.2416      11.6357
+
+per horizon step -- constant_velocity
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.2115        0.4712      0.0387       0.0924
+  25     0.833       11.8204       27.8257      2.1200       4.9181
+  50     1.667       28.3730       63.5081      5.3231      11.7521
+
+per horizon step -- oracle
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.0000        0.0000      0.0000       0.0000
+  25     0.833        0.0000        0.0000      0.0000       0.0000
+  50     1.667        0.0000        0.0000      0.0000       0.0000
+
+per horizon step -- tum_wrist_us_checkpoint-20000
+step   ahead/s   transMAE/mm  transRMSE/mm  rotMAE/deg  rotRMSE/deg
+--------------------------------------------------------------------
+   1     0.033        0.4055        0.8893      0.7194       0.8195
+  25     0.833        9.0714       22.7488      1.9683       3.9383
+  50     1.667       16.1263       37.7173      3.1851       6.5582
+
+action diagnostics -- copy_last
+----------------------------------------------------
+per-axis magnitude fit (pred vs GT displacement)
+axis       slope   pearson_r           n
+x          0.525       0.407      127800
+y          0.712       0.641      127800
+z          0.610       0.544      127800
+
+per-phase magnitude ratio and direction cosine
+phase             mag_ratio   dir_cos         n
+approach              1.113     0.728       348
+contact_onset         1.620     0.603        73
+sweeping              0.848     0.839      2073
+holding               0.072     0.270        62
+overall               1.001     0.806      2556
+
+action diagnostics -- constant_velocity
+----------------------------------------------------
+per-axis magnitude fit (pred vs GT displacement)
+axis       slope   pearson_r           n
+x          0.438       0.357      127800
+y          0.666       0.610      127800
+z          0.551       0.515      127800
+
+per-phase magnitude ratio and direction cosine
+phase             mag_ratio   dir_cos         n
+approach              1.092     0.703       348
+contact_onset         1.535     0.571        73
+sweeping              0.828     0.834      2073
+holding               0.063     0.512        62
+overall               0.977     0.802      2556
+
+action diagnostics -- tum_wrist_us_checkpoint-20000
+----------------------------------------------------
+per-axis magnitude fit (pred vs GT displacement)
+axis       slope   pearson_r           n
+x          0.656       0.768      127800
+y          0.605       0.771      127800
+z          0.419       0.655      127800
+
+per-phase magnitude ratio and direction cosine
+phase             mag_ratio   dir_cos         n
+approach              0.830     0.796       348
+contact_onset         0.697     0.624        73
+sweeping              0.729     0.792      2073
+holding               0.598     0.730        62
+overall               0.770     0.786      2556
+
+val  (relative to copy_last)
+method                      transMAE      rotMAE    endpoint
+------------------------------------------------------------
+zero_delta                     1.262       1.214       1.040
+copy_last                      1.000       1.000       1.000
+constant_velocity              1.020       1.038       1.009
+oracle                         0.000       0.000       0.000
+tum_wrist_us_checkpoint-20000       0.623       0.681       0.490
+
+test_held_out_instructions  (relative to copy_last)
+method                      transMAE      rotMAE    endpoint
+------------------------------------------------------------
+zero_delta                     1.219       1.229       1.031
+copy_last                      1.000       1.000       1.000
+constant_velocity              1.016       1.027       1.001
+oracle                         0.000       0.000       0.000
+tum_wrist_us_checkpoint-20000       0.706       0.858       0.569

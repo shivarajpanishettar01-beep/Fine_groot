@@ -1,0 +1,332 @@
+# =========================================================================
+# V1: LAST-4 VISUAL-BLOCK ADAPTATION.  ONE VARIABLE vs E8.
+# =========================================================================
+# THE ONE VARIABLE vs `tum_wrist_us` (E8) is the trainability of the final four
+# blocks of the Qwen3-VL vision tower. Dataset, splits, streams, state keys,
+# horizon, LR, schedule, batch, seed 42 and 20,000 steps are byte-identical, so
+# the control is the run that already exists and is already scored on both
+# held-out splits:
+#
+#   E8  runs/tum-wrist-us/checkpoint-20000
+#       val  9.361 mm  0.623x copy_last   44 episodes / 4,309 chunks
+#       test 9.699 mm  0.645x copy_last   84 episodes / 9,383 chunks
+#
+# THE QUESTION: does letting vision blocks 20-23 adapt to ultrasound improve
+# validation action prediction, with nothing else in GR00T-H changed?
+#
+# WHY THE LAST FOUR AND NOT THE WHOLE TOWER. `tune_visual: true` alone trains
+# all 316 M parameters of the tower on 287 episodes, which is the memorisation
+# regime and answers a different question. Late blocks are where task- and
+# domain-specific features live; early blocks carry generic edge/texture
+# structure that B-mode speckle needs as much as anything else does. Four of 24
+# is the smallest step that can move the representation the projector reads.
+# V2 (last 8) and V3 (last 12) are separate runs of this same profile with
+# unfreeze_last_n changed and a new output_dir -- do NOT widen this one in
+# response to its own result.
+#
+# WHAT IS *NOT* TRAINED INSIDE THE TOWER: patch_embed, pos_embed, merger, and
+# the three deepstack mergers. Qwen3-VL taps blocks 5, 11 and 17 for deepstack
+# (`deepstack_visual_indexes`), and all three are frozen, so three of the four
+# feature paths into the LLM are bit-identical to E8 and only the block-23
+# output moves. That is what keeps this one variable rather than four.
+#
+# PRE-REGISTERED PREDICTION, to be scored before interpreting anything:
+#   1. Val translation MAE lands within +-0.5 mm of E8's 9.361 mm -- i.e. no
+#      detectable effect. The measured reason to expect this: the project's
+#      own frozen-vs-unfrozen question has never been the binding constraint;
+#      partial observability was (docs/ULTRASOUND_FIRST.md), and four blocks of
+#      adaptation do not make probe velocity observable in a single B-mode frame.
+#   2. If it moves at all, train loss falls further than val error improves --
+#      317 M frozen parameters plus 50 M newly free ones on 141,738 frames at
+#      1.13 passes is a capacity increase before it is a representation change.
+#   3. The HOLDING phase, where E8 loses to zero_delta, does NOT improve.
+#      Stillness is unobservable from one frame regardless of who encoded it.
+# A result that contradicts 1 is the interesting one. Score 1-3 as written.
+#
+# LAUNCH (SONATA_ROOT is mandatory; pass the output dir explicitly or the
+# script defaults to runs/v1_visual_last4 and overrides output_dir below):
+#   export SONATA_ROOT=/home/user/workspace/shiv/fine_Gr00t/data/openh
+#   ./scripts/train_profile.sh v1_visual_last4 runs/V1-visual-last4
+# No stats regeneration: stats.json and temporal_stats.json cover state/action
+# only and nothing about the targets changed.
+#
+# NOT deployable on the UR7e: inherited from E8, which needs a wrist camera the
+# rig does not yet have. This run measures a representation question offline.
+
+# TUM, state arm, WRIST CAMERA + ULTRASOUND.
+#
+# THE ONE VARIABLE vs `tum_usonly_state` is the addition of `wrist_camera` to
+# `streams` (in dataset.yaml AND embodiment.yaml). State keys, horizon, LR,
+# schedule, seed and step count are untouched, so the control is the run that
+# already exists: runs/tum-usonly-state, best checkpoint-20000 at 14.624 mm /
+# 0.974x copy_last on 44 episodes / 4,309 chunks.
+#
+# The batch split (4 x 8 instead of 8 x 4) is forced by memory -- two 480x640
+# streams roughly double vision tokens -- and holds the effective batch at 32.
+# It is the one unavoidable second difference; record it when reporting.
+#
+# TUM ONLY. HKBU has exactly one video key (observation.images.ultrasound) and
+# therefore cannot carry this variable at all; co-training it here would add a
+# second change for no gain on the question being asked. Scale with HKBU after
+# the answer is known, not before -- E7 changed two things at once and its 40%
+# regression is now unattributable.
+#
+# Hypothesis (docs/ULTRASOUND_FIRST.md, paper chapter "What the ultrasound
+# image can and cannot support"): three of the four measured observability
+# failures -- stillness, contact, surface landmarks -- are visible in a
+# probe-mounted view and not in B-mode. The low-motion flaw is the sharpest
+# test: the policy loses to zero_delta on exactly the episodes where the probe
+# moves least (18.05 mm median displacement on the 7 it loses, against 32.13 mm
+# on the 37 it wins).
+#
+# PRE-REGISTERED PREDICTION, to be scored before interpreting anything:
+#   - the low-motion losses fall from 7/44 toward 0
+#   - the correlation between ratio-to-zero_delta and displacement (-0.351)
+#     moves toward 0
+#   - aggregate trans MAE improves, but by less than the low-motion effect
+# If the aggregate improves while the low-motion losses do not, the wrist view
+# is helping for some other reason and this hypothesis is wrong.
+#
+# LAUNCH (SONATA_ROOT is mandatory; train_profile.sh aborts without it, and
+# pass the output dir explicitly or the script defaults to runs/tum_wrist_us
+# and overrides output_dir below):
+#   export SONATA_ROOT=/home/user/workspace/shiv/fine_Gr00t/data/openh
+#   ./scripts/train_profile.sh tum_wrist_us runs/tum-wrist-us
+# No stats regeneration: stats.json and temporal_stats.json cover state/action
+# only, modality.json already lists wrist_camera, and the horizon is unchanged.
+#
+# NOT deployable on the UR7e until a wrist camera is physically mounted: the
+# rig records us_image, tcp_pose and tcp_wrench only. This run measures what
+# the view buys, to decide whether to mount one before the next collection.
+
+# Fine-tuning configuration.
+#
+# These values are the published Open-H post-training recipe (paper
+# arXiv 2604.21017v3, Table S2). They are the defaults because they are what
+# the authors validated, not because they were tuned here. Any deviation is
+# recorded in runconfig.json, and runconfig.assert_consistent() fails the run if
+# a deviation contradicts something else.
+#
+# Field names match GR00T-H's Gr00tN1d7Config / TrainingConfig so there is no
+# translation layer to get wrong.
+
+# --------------------------------------------------------------------------
+# Initialization
+# --------------------------------------------------------------------------
+# Table S2 gives `nvidia/GR00T-N1.6-3B` -- that is the recipe for producing
+# GR00T-H from the general model. Our study starts from GR00T-H itself, which
+# is set in configs/embodiment.yaml:base_model and is the only checkpoint
+# actually loaded.
+#
+# The two are different experiments and both are defensible:
+#
+#   GR00T-H-N1.7   601 h of in-domain *surgical* post-training in the visual
+#                  backbone. Ultrasound got none of it (see docs/NOTES.md), and the
+#                  Panda action head is untrained either way, so what this buys
+#                  is surgical visual representations and nothing else.
+#   GR00T-N1.6-3B  the exact initialization the recipe below was validated
+#                  with, and no surgical prior at all.
+#
+# This field records which the recipe specifies. runconfig.py compares it
+# against the checkpoint actually loaded and flags the difference, so the
+# deviation appears in the artifact rather than in nobody's memory.
+recipe_initialization: nvidia/GR00T-N1.6-3B
+
+# --------------------------------------------------------------------------
+# What to tune -- frozen backbone, per the paper
+# --------------------------------------------------------------------------
+# The paper freezes the VLM backbone and fine-tunes only the action prediction
+# components, following the GR00T-N1.6 protocol: it preserves the domain
+# representations learned during post-training while specialising the action
+# expert DiT.
+#
+# This is not adapter or LoRA fine-tuning. GR00T-H has no LoRA path -- `peft` is
+# a declared dependency but nothing in the repository imports it -- and the
+# authors did not use one. Freezing is expressed through the tune_* flags.
+#
+# The embodiment projector must move: SonATA's Panda action head starts
+# untrained (paper Table S3 -- Franka Panda is absent from the training
+# mixture).
+tune_llm: false                     # VLM language backbone: frozen
+tune_visual: true                   # VLM vision encoder: PARTIALLY trained.
+# THE ONE VARIABLE. `true` here is the mechanism, not the extent: GR00T-H's
+# only vision-trainability surface is this boolean, and
+# sonata_groot.visual_freeze re-freezes every parameter of the tower outside
+# the last `unfreeze_last_n` blocks, inside Qwen3Backbone.__init__ and before
+# the optimizer is built. Setting this true WITHOUT the visual_freeze block
+# below is a full 316 M-parameter unfreeze and a different experiment; the
+# launcher refuses the reverse (visual_freeze on, tune_visual false) outright.
+tune_projector: true                # per-embodiment MLP projection: trained
+tune_diffusion_model: true          # action expert DiT: trained
+
+# --------------------------------------------------------------------------
+# Images and augmentation -- Table S2
+# --------------------------------------------------------------------------
+# The model sees 224 x 392. `image_size` is the intermediate padded size and
+# `image_crop_size` the final crop, which together implement the 95% random
+# crop: 224/236 = 0.949 and 392/414 = 0.947.
+image_size: [236, 414]              # padded (height, width)
+image_crop_size: [224, 392]         # what the model actually sees -- 224 x 392
+
+random_rotation_angle: 5            # degrees
+color_jitter_params:
+  brightness: 0.12
+  contrast: 0.15
+  saturation: 0.15
+  hue: 0.02
+
+# Table S2 lists two augmentations this recipe cannot apply: coarse pixel
+# dropout (p=0.5) and multi-view dropout (p=0.25). Both were confirmed against
+# GR00T-H d8369db with the package installed, and NEITHER EXISTS THERE:
+# `extra_augmentation_config` reads only background_noise_transforms and
+# masked_region_transforms (anything else is silently ignored), and there is
+# no per-view dropout parameter at all. The keys that used to sit here were
+# therefore no-ops that made the run look recipe-compliant while it was not.
+# They are gone, and `train.recipe_deviations` records both as deviations on
+# every run regardless -- see docs/PROJECT_REVIEW.md 4.4. If a later GR00T-H adds
+# either, wire it up in `train._augmentation_block` and drop the entry there.
+
+# --------------------------------------------------------------------------
+# Memory budget -- single GPU, 48 GB, hard ceiling
+# --------------------------------------------------------------------------
+# Three 480x640 streams is where the 48 GB goes: visual tokens scale with stream
+# count times resolution, and the 224x392 crop above is the single biggest
+# lever. Freezing the backbone removes its optimizer state and most of its
+# activations, which is what makes this fit comfortably.
+#
+# The action horizon is NOT a memory lever. The model always runs at its
+# internal max_action_horizon and pads shorter chunks, so shortening it buys
+# nothing here.
+#
+# train.py logs peak allocation every run and dumps the full configuration
+# before an OOM propagates.
+global_batch_size: 4                # halved: two camera streams per sample
+gradient_accumulation_steps: 8      # effective batch 32, unchanged
+gradient_checkpointing: true
+
+# --------------------------------------------------------------------------
+# Optimisation -- Table S2
+# --------------------------------------------------------------------------
+optim: adamw_torch
+learning_rate: 0.00003              # 3e-5
+weight_decay: 0.00001               # 1e-5
+lr_scheduler_type: cosine
+warmup_ratio: 0.05                  # 5% warmup
+max_grad_norm: 1.0                  # gradient clipping
+
+max_steps: 20000
+
+# Checkpoint budget. A GR00T-H checkpoint is ~23 GB: only ~6 GB is model
+# weights; the other ~17 GB is AdamW moments + fp32 master weights that DeepSpeed
+# ZeRO-2 writes for *resume*, and that evaluation and Project 2 never need.
+#
+#   save_total_limit 5 @ 23 GB = ~115 GB live
+#   save_total_limit 2 @ 23 GB = ~46 GB live      <- what we use
+#
+# Retention is by validation, not recency: score checkpoints with
+# `run_eval.py --splits val`, then `scripts/prune_checkpoints.py --apply
+# --strip-optimizer` keeps the best (stripped to ~6 GB) plus the latest
+# (left resumable). Do not try to keep every checkpoint "until it matches" --
+# you need best + latest, never the whole history.
+save_steps: 2000            # half the writes of 1000; each 23 GB write is slow
+save_total_limit: 10
+# 10, NOT 2 -- and this is a guard, not a preference. save_steps 2000 over
+# max_steps 20000 WRITES ten checkpoints; a limit of 2 rotates eight of them
+# away and leaves only steps 18000 and 20000.
+#
+# That is the failure already measured on this project. The rig v2 run's best
+# checkpoint was step 2,000 of 10,000, and its original coarse schedule
+# bracketed that optimum without ever sampling it -- the best model visible
+# would have been roughly twice as poor. Keep all ten, score them, prune after.
+#
+# Ten checkpoints is ~220 GB. Prune with
+#   scripts/prune_checkpoints.py --apply --strip-optimizer
+# once they are scored, never before.
+#
+# On where the optimum is likely to sit: TUM's train split after the
+# arm_phantom filter is 287 episodes / 141,738 frames, so 20,000 steps at
+# batch 8 is only 1.13 passes. The rig optimum was 5.84 passes, but that was a
+# 2,740-frame dataset and the comparison does not transfer. The HKBU curve was
+# flat from 34k to 40k. Read the curve rather than assuming: if it is still
+# descending at 20,000, RESUME from checkpoint-20000 rather than relaunching --
+# the latest checkpoint retains optimizer state, so extending costs nothing.
+
+# Reproducibility. Maps to HF TrainingArguments.seed (weight init draw for the
+# untrained action head, data shuffling, dropout). Fixed so two runs of the same
+# config are comparable and so a claimed improvement can be separated from
+# run-to-run noise -- run the baseline at 2-3 seeds to establish that noise floor
+# before trusting a small ablation delta. Recorded in runconfig.json.
+seed: 42
+
+dataloader_num_workers: 2
+num_gpus: 1
+
+# Train on the train split only. val and test are held back -- including them
+# would make every number in the results table meaningless, and the normalisation
+# statistics are fitted on train alone for the same reason (see normalize.py).
+include_splits:
+  - train
+
+output_dir: runs/V1-visual-last4
+experiment_name: null               # defaults to the output_dir basename
+use_wandb: false
+wandb_project: sonata-groot
+
+
+# ---------------------------------------------------------------------------
+# Selective visual adaptation -- the V1 variable
+# ---------------------------------------------------------------------------
+visual_freeze:
+  enabled: true
+  unfreeze_last_n: 4          # blocks 20-23 of 24 trainable; 0-19 frozen
+  expect_blocks: 24           # asserted on the LOADED model, not assumed.
+  # Cosmos-Reason2-2B's vision config gives `depth: 24`. If a future checkpoint
+  # ships a different depth the run STOPS rather than silently reinterpreting
+  # "last 4" as a different fraction of the tower -- which would make V1
+  # incomparable to V2/V3 with nothing in the log to say so.
+  lr_scale: 1.0
+  # One learning rate, 3e-5, for the vision blocks and the action components
+  # alike -- which means ONE optimizer group and HuggingFace's own
+  # create_optimizer, unpatched, exactly as every previous run built it.
+  #
+  # A smaller LR for pretrained blocks is the usual advice and the mechanism
+  # for it exists (any value != 1.0 adds a second parameter group at
+  # lr * lr_scale). It is not used here because 3e-5 with 5% warmup and cosine
+  # decay is already the conservative end for a ViT block, and because a ratio
+  # picked without measuring it is a second variable in a one-variable
+  # experiment. If V1 shows the blocks moving too far -- train loss falling
+  # while val error rises -- rerun with lr_scale: 0.1 as its own comparison,
+  # in its own run directory.
+
+# Per-axis loss reporting. Weights 1.0, so the objective is untouched; this
+# only adds log lines, and it is what makes V1 comparable to E9/E10 on the
+# contact-vs-in-plane split.
+loss_axes:
+  enabled: true
+  in_plane: 1.0
+  contact: 1.0
+  rotation: 1.0
+  contact_axis: 2
+
+checkpoint_mirror:
+  enabled: false
+  dest: ../checkpoint-archive/V1-visual-last4
+  strip_optimizer: true
+  background: true
+# OFF, and this is a disk-budget decision with a reason, not a preference.
+#
+# The mirror exists because `save_total_limit` is a ROTATION: HuggingFace
+# deletes the oldest checkpoint once the limit is exceeded, without asking
+# whether it was any good, and this project has lost two models that way.
+#
+# On THIS schedule it cannot fire. save_steps 2000 over max_steps 20000 writes
+# exactly ten checkpoints and save_total_limit is ten, so nothing is ever
+# rotated away and the mirror has nothing to rescue -- it is a second, stripped
+# copy of ten checkpoints that are not going anywhere. That is 110 GB, and it
+# takes the run from 231 GB to 341 GB against 389 GB free. The mirror would
+# make the failure it guards against (losing the run to a full disk) MORE
+# likely, not less.
+#
+# Turn it back on for any run where writes exceed save_total_limit, or where
+# the checkpoints should live on another host. If you lower save_total_limit
+# here, turn it on in the same edit.

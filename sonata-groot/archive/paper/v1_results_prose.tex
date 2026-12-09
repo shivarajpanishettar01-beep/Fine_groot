@@ -1,0 +1,71 @@
+The blocks moved. \texttt{diagnostics/gradient\_check.json} records non-zero
+gradient norms on blocks $20$--$23$ at the first three optimiser steps and none
+anywhere else in the tower or the language model, and the run completed
+$20{,}000$ steps in $7$\,h\,$50$\,m at a peak of $35.0$\,GiB reserved. Whatever
+else follows, this is a measurement of visual adaptation and not of the frozen
+control run twice.
+
+\paragraph{Scoring the pre-registered predictions.} Three were written into the
+profile before the run and are scored here before anything is interpreted.
+
+\emph{Prediction 1 --- ``validation MAE lands within $\pm0.5$\,mm of
+$9.361$\,mm, i.e.\ no detectable effect'' --- HELD on the aggregate and FAILED
+on the claim.} The selected checkpoint scores $9.443$\,mm against the control's
+$9.361$\,mm, a difference of $+0.082$\,mm, well inside the predicted band and
+$0.9\%$ in the \emph{wrong} direction. But ``no detectable effect'' does not
+survive pairing: over the same $44$ episodes V1 is better on $30$ and worse on
+$14$, median per-episode improvement $0.374$\,mm, Wilcoxon signed-rank
+$p = 0.0102$. The prediction was right about the magnitude and wrong about
+detectability.
+
+\emph{Prediction 2 --- ``train loss falls further than validation error
+improves'' --- HELD, and too small to lean on.} Final training loss moved from
+$0.0736$ to $0.0716$, a $2.7\%$ reduction, while chunk-weighted validation error
+got $0.9\%$ worse. The direction is as predicted; both numbers are small enough
+that the observation is consistent with noise.
+
+\emph{Prediction 3 --- ``the holding phase does not improve'' --- HELD.}
+Holding is $4.413$\,mm for V1 against $4.220$\,mm for the control, and both lose
+to \texttt{zero\_delta}'s $3.593$\,mm --- $1.23\times$ and $1.18\times$
+respectively. Four blocks of visual adaptation do not make probe velocity
+observable in a single B-mode frame, which is what the partial-observability
+diagnosis predicted and what it continues to predict for the deeper arms.
+
+\paragraph{The two weightings disagree on validation; both agree on test.}
+The chunk-weighted validation aggregate favours the control by $0.082$\,mm,
+while the per-episode median favours V1 by $0.374$\,mm at $p = 0.0102$. That is
+the same disagreement this project recorded for the per-stage-normalisation arm,
+and the same cause: a handful of long episodes carry the chunk-weighted mean.
+
+On the held-out split the ambiguity disappears and both weightings point the
+same way. V1 scores $9.253$\,mm against the control's $9.699$\,mm --- $4.6\%$
+lower error, $0.586\times$ \texttt{copy\_last} against $0.615\times$ --- and
+paired over the same $84$ episodes V1 is better on $62$ and worse on $22$,
+median per-episode improvement $0.459$\,mm, Wilcoxon signed-rank
+$p = 8.1\times10^{-8}$. Per-axis, in-plane error falls from $18.581$ to
+$17.629$\,mm and contact-axis error from $11.768$ to $11.009$\,mm, so the gain
+is not one axis carrying the other. Both splits therefore favour V1 under
+pairing --- $p = 0.0102$ on validation, $p = 8.1\times10^{-8}$ on test --- and
+the chunk-weighted validation aggregate is the lone dissenting view.
+
+\paragraph{What we conclude.} Allowing the last four visual blocks to adapt
+\textbf{reduces held-out translation error by $4.6\%$}, with the improvement
+distributed across roughly three quarters of test episodes rather than
+concentrated in a few, and it is significant by a wide margin. The effect is
+larger than this project's measured run-to-run noise floor of about $0.5\%$.
+Two honest qualifications attach to it. It is a single run at a single seed, so
+the noise floor is inherited from earlier measurements rather than established
+for this comparison. And it was invisible to the metric the checkpoint was
+selected by: had we read only the chunk-weighted validation aggregate we would
+have filed this as a null and stopped. That is a fact about the aggregate, not
+about the effect --- but it is the reason the deeper arms are worth running, and
+the reason per-episode pairing should be the default view rather than the
+appendix.
+
+The pre-registered expectation was a null. On the selection metric it was one;
+on held-out data it was not.
+
+One number should not be read as a result: the inference latency distribution
+tightened (mean $99$\,ms, p95 $101$\,ms against the control's p95 of
+$434$\,ms). That is a measurement-condition difference, not a property of the
+adaptation.

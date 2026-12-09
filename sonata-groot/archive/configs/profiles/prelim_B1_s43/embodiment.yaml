@@ -1,0 +1,16 @@
+# Arm B: A + wrist D415. Same for both seeds except train.yaml `seed`.
+tag: NEW_EMBODIMENT
+base_model: nvidia/GR00T-H-N1.7
+state_dropout_prob: 0.0
+state_keys_when_not_masked:
+  - force_torque
+  - pose_delta
+proprioceptive_state_keys:
+  - force_torque
+  - pose_delta
+streams:
+  - wrist_camera
+  - ultrasound
+rotation_format: quat
+action_horizon: 16
+language_key: task

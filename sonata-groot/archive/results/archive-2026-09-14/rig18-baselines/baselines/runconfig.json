@@ -1,0 +1,132 @@
+{
+  "run_name": "baselines",
+  "created_at": "2026-09-10T18:14:58+00:00",
+  "schema_version": 1,
+  "dataset": {
+    "root": "../data/openh",
+    "subset": "Ultrasound/rig_force_18hz_uniform",
+    "phantom_values": [],
+    "min_centre_freq_mhz": 0.0,
+    "streams": [
+      "ultrasound"
+    ],
+    "horizon": 16,
+    "chunk_end_policy": "drop",
+    "eval_stride": 5,
+    "splits": {
+      "train": "train",
+      "val": "val",
+      "test": "test"
+    },
+    "held_out_instructions": {
+      "enabled": false,
+      "key": "text"
+    },
+    "verify_frame_counts": false,
+    "pose_source_column": "observation.state",
+    "pose_unit_scale": 1.0
+  },
+  "embodiment": {
+    "tag": "NEW_EMBODIMENT",
+    "base_model": "runs/cotrain-tum-hkbu-usonly-state/checkpoint-40000",
+    "state_dropout_prob": 0.0,
+    "state_keys_when_not_masked": [
+      "force_torque",
+      "pose_delta"
+    ],
+    "streams": [
+      "ultrasound"
+    ],
+    "action_horizon": 16,
+    "language_key": "task",
+    "rotation_format": "quat",
+    "proprioceptive_state_keys": [
+      "force_torque",
+      "pose_delta"
+    ]
+  },
+  "train": {},
+  "eval": {
+    "splits": [
+      "test"
+    ],
+    "stride": 5,
+    "sign_deadband_mm": 0.1,
+    "constant_velocity_window": 4,
+    "compare_reference": "copy_last",
+    "max_samples": null,
+    "output_dir": "runs/eval"
+  },
+  "streams": [
+    "ultrasound"
+  ],
+  "horizon": 16,
+  "chunk_end_policy": "drop",
+  "state_dropout_prob": 0.0,
+  "embodiment_tag": "NEW_EMBODIMENT",
+  "base_model": "runs/cotrain-tum-hkbu-usonly-state/checkpoint-40000",
+  "recipe_deviations": {},
+  "model": {},
+  "sonata_groot_commit": "189b47878513c5f63fc764be8ccadd87a56e477a-dirty",
+  "gr00t_h_commit": "d8369db7c85ae0ae9f2cbd08b5ec2ca52d69af55",
+  "dataset_revision": {
+    "subset_root": "../data/openh/Ultrasound/rig_force_18hz_uniform",
+    "codebase_version": "v2.1",
+    "total_episodes_in_subset": 6,
+    "total_frames_in_subset": 6053,
+    "fps": 18.0,
+    "splits": {
+      "train": "0:2",
+      "val": "3:4",
+      "test": "5:5"
+    },
+    "video_keys": {
+      "ultrasound": "observation.images.ultrasound"
+    },
+    "download_manifest": {
+      "repo": "nvidia/PhysicalAI-Robotics-Open-H-Embodiment",
+      "subsets": [
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all"
+      ],
+      "mode": "full",
+      "patterns": [
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/meta/*",
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/README.md",
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/data/**",
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/videos/**"
+      ]
+    },
+    "load_report": {
+      "episodes_in_metadata": 6,
+      "episodes_missing_parquet": 0,
+      "phantom_values_seen": {
+        "": 6
+      },
+      "phantom_values_requested": [],
+      "dropped_low_centre_freq": 0,
+      "centre_freq_groups_kept": {
+        "unknown": 6
+      },
+      "episodes_kept": 6
+    },
+    "total_episodes": 6
+  },
+  "environment": {
+    "python": "3.10.21",
+    "platform": "Linux-7.0.0-31-generic-x86_64-with-glibc2.39",
+    "versions": {
+      "numpy": "1.26.4",
+      "scipy": "1.15.3",
+      "pandas": "2.2.3",
+      "pyarrow": "25.0.0",
+      "torch": "2.7.1+cu128",
+      "transformers": "4.57.3",
+      "gr00t": "unknown"
+    },
+    "gpu": {
+      "name": "NVIDIA RTX PRO 5000 Blackwell",
+      "total_memory_gb": 47.3,
+      "count": 1
+    }
+  }
+}

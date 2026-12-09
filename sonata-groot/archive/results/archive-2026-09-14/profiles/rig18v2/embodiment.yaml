@@ -1,0 +1,65 @@
+# UR rig embodiment — ultrasound-only, with real proprioception.
+#
+# The rig has what HKBU lacks: a genuine force/torque channel (tcp_wrench) plus
+# derived probe velocity. Both are embedded; eef_pose stays a pass-through (the
+# REL_XYZ_ROT6D reference), so nothing leaks the target.
+#
+# TAG COLLISION — read before co-training. This reuses NEW_EMBODIMENT, the same
+# tag HKBU uses, because GR00T-H exposes only two slots we have confirmed
+# (TUM_SONATA_FRANKA=7, NEW_EMBODIMENT=10). That is fine for the two ways the rig
+# is actually used:
+#
+#   * transfer evaluation  -- the HKBU-trained head is applied to rig
+#     observations. Legitimate: the head emits *normalised* actions and the rig
+#     has its own temporal_stats, so denormalisation adapts to the rig's scale
+#     (metres, not HKBU's millimetres).
+#   * rig fine-tuning      -- continue training that head on the rig's own train
+#     split, as a SEPARATE run.
+#
+# What you cannot do is co-train HKBU and the rig in one run under this tag --
+# they would share one action head and one normalisation. If you need that,
+# confirm a third reserved tag exists in GR00T-H first.
+
+tag: NEW_EMBODIMENT
+# The TUM+HKBU co-trained checkpoint, NOT the released GR00T-H. This profile is
+# the rig fine-tune: it continues from what co-training learned rather than
+# starting over. Transfer alone was measured at ~19-22 mm translation MAE
+# against a copy_last bar of 0.37 mm, because the HKBU-trained head predicts
+# motion an order of magnitude larger than this rig makes (HKBU per-step action
+# std 3.8/2.6/3.0 mm vs the rig's 0.05/0.12/0.74 mm). Rescaling the head to real
+# hardware is what this run is for.
+#
+# Point at the CHECKPOINT directory, not the run root. Training calls
+# AutoProcessor.from_pretrained() on this path, and the run root keeps its
+# processor files nested under processor/ with nothing at top level, so it
+# raises "Unrecognized processing class". Checkpoint dirs get the processor
+# copied in flat, so they load. (Gr00tPolicy tolerates either -- it falls back
+# to the processor/ subdirectory -- which is why evaluation of the run root
+# works and training from it does not.)
+# NOTE 2026-09-12: this profile is SUPERSEDED by `rig18v2-tum`.
+# The TUM+HKBU state co-train was stopped at ~7,400/40,000 when HKBU was dropped
+# from the study, so `checkpoint-40000` will never exist. The reference below is
+# repointed at the last checkpoint that does (6,000 steps, partially trained) so
+# the profile still resolves, but the current rig path descends from the
+# TUM-only base on slot 7. See docs/EXPERIMENT_PLAN.md section 0a.
+base_model: runs/cotrain-tum-hkbu-usonly-state/checkpoint-6000
+
+# State is fed, not masked: on this rig proprioception is a real onboard sensor.
+state_dropout_prob: 0.0
+state_keys_when_not_masked:
+  - force_torque
+  - pose_delta
+proprioceptive_state_keys:
+  - force_torque
+  - pose_delta
+
+streams:
+  - ultrasound
+
+# Poses are stored xyz + quaternion (base_link, metres).
+rotation_format: quat
+
+# 16 @ 20 Hz = 0.8 s, matching HKBU.
+action_horizon: 16
+
+language_key: task

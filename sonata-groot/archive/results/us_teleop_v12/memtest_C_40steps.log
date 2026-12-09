@@ -1,0 +1,303 @@
+INFO wrote environment snapshot: runs/_memtest_C/env_snapshot.txt
+WARNING working tree is dirty and allow_dirty is set -- recording a -dirty SHA that names no recoverable state
+INFO source commit for this run: 5fd9fe318a5308686efd1b75556d273fed33a8b9-dirty
+WARNING info.json split ranges read with an EXCLUSIVE end (train=47, test=50, failure=22), but GR00T-H's own parser assumes inclusive -- it would put the first episode of val in train as well, and the first of test in val. Run scripts/verify_dataset.py --fix-splits before training through this.
+INFO vision tower is PARTIALLY trainable: last 4 block(s) only (visual_freeze). tune_visual=true is the mechanism that lets the partial freeze subtract, not a full backbone unfreeze.
+INFO wrote run config: runs/_memtest_C/runconfig.json
+INFO (cd /home/user/workspace/shiv/fine_Gr00t/sonata-groot && torchrun --nproc_per_node=1 --master_port=29500 /home/user/workspace/shiv/fine_Gr00t/sonata-groot/scripts/groot_entrypoint.py train --config /home/user/workspace/shiv/fine_Gr00t/sonata-groot/runs/_memtest_C/train_config.yaml --embodiment-config configs/profiles/_memtest_C/embodiment.yaml)
+_memtest_C
+  embodiment  NEW_EMBODIMENT  from nvidia/GR00T-H-N1.7
+  streams     tpv_camera, wrist_camera, ultrasound
+  targets     horizon 16 (0.53 s at 30 Hz), relative EEF + rot6d, chunk-end=drop
+  state       dropout 0.0 (state visible)
+  commits     sonata-groot 5fd9fe318a  gr00t-h d8369db7c8
+  dataset     ../data/lerobot/us_teleop_v12 (119 episodes)
+  recipe      7 deviation(s) from Table S2: action_horizon, coarse_pixel_dropout, initialization, multi_view_dropout, state_dropout_prob, tune_visual, visual_adaptation
+
+stats.json and temporal_stats.json already exist.
+  Temporal statistics are computed per timestep of the action
+  chunk and depend on the horizon (16).
+  If you changed the horizon since they were generated, rerun with
+  --force-stats. Reusing stale ones miscalibrates every action.
+
+_memtest_C
+  embodiment  NEW_EMBODIMENT  from nvidia/GR00T-H-N1.7
+  streams     tpv_camera, wrist_camera, ultrasound
+  targets     horizon 16 (0.53 s at 30 Hz), relative EEF + rot6d, chunk-end=drop
+  state       dropout 0.0 (state visible)
+  commits     sonata-groot 5fd9fe318a  gr00t-h d8369db7c8
+  dataset     ../data/lerobot/us_teleop_v12 (119 episodes)
+  recipe      7 deviation(s) from Table S2: action_horizon, coarse_pixel_dropout, initialization, multi_view_dropout, state_dropout_prob, tune_visual, visual_adaptation
+INFO PyTorch version 2.7.1+cu128 available.
+/home/user/anaconda3/envs/sonata-groot/lib/python3.10/site-packages/albumentations/check_version.py:49: UserWarning: Error fetching version info <urlopen error _ssl.c:1000: The handshake operation timed out>
+  data = fetch_version_info()
+INFO registered modality config for new_embodiment
+INFO registered new_embodiment with action horizon 16 (delta_indices 1..16)
+INFO per-axis loss: {'installed': True, 'config': {'in_plane': 1.0, 'contact': 1.0, 'rotation': 1.0, 'contact_axis': 2, 'log_prefix': 'train_loss_'}, 'changes_loss': False, 'patched': ['gr00t_n1d7.Gr00tN1d7ActionHead.forward', 'trainer.Gr00tTrainer.compute_loss']}
+INFO visual freeze: {'installed': True, 'unfreeze_last_n': 4, 'expect_blocks': 24, 'lr_scale': 1.0, 'patched': ['Qwen3Backbone.set_trainable_parameters', 'Gr00tTrainer.__init__ (diagnostics callback)']}
+/home/user/workspace/shiv/fine_Gr00t/sonata-groot/GR00T-H/gr00t/experiment/experiment.py:96: UserWarning: image_crop_size and image_target_size will be deprecated in the future. Please use shortest_image_edge and crop_fraction instead.
+  warnings.warn(
+INFO Saved config to runs/_memtest_C/experiment_cfg
+Flash Attention 2 only supports torch.float16 and torch.bfloat16 dtypes, but the current dype in Qwen3VLForConditionalGeneration is torch.float32. You should run training or inference using Automatic Mixed-Precision via the `with torch.autocast(device_type='torch_device'):` decorator, or load the model with the `dtype` argument. Example: `model = AutoModel.from_pretrained("openai/whisper-tiny", attn_implementation="flash_attention_2", dtype=torch.float16)`
+Flash Attention 2 only supports torch.float16 and torch.bfloat16 dtypes, but the current dype in Qwen3VLModel is torch.float32. You should run training or inference using Automatic Mixed-Precision via the `with torch.autocast(device_type='torch_device'):` decorator, or load the model with the `dtype` argument. Example: `model = AutoModel.from_pretrained("openai/whisper-tiny", attn_implementation="flash_attention_2", dtype=torch.float16)`
+Flash Attention 2 only supports torch.float16 and torch.bfloat16 dtypes, but the current dype in Qwen3VLVisionModel is torch.float32. You should run training or inference using Automatic Mixed-Precision via the `with torch.autocast(device_type='torch_device'):` decorator, or load the model with the `dtype` argument. Example: `model = AutoModel.from_pretrained("openai/whisper-tiny", attn_implementation="flash_attention_2", dtype=torch.float16)`
+Flash Attention 2 only supports torch.float16 and torch.bfloat16 dtypes, but the current dype in Qwen3VLTextModel is torch.float32. You should run training or inference using Automatic Mixed-Precision via the `with torch.autocast(device_type='torch_device'):` decorator, or load the model with the `dtype` argument. Example: `model = AutoModel.from_pretrained("openai/whisper-tiny", attn_implementation="flash_attention_2", dtype=torch.float16)`
+INFO visual freeze: model.model.visual has 24 blocks; 0-19 frozen, 20-23 trainable (50.4 M of 407.0 M tower parameters)
+/home/user/workspace/shiv/fine_Gr00t/sonata-groot/GR00T-H/gr00t/model/modules/dit.py:255: FutureWarning: Accessing config attribute `compute_dtype` directly via 'AlternateVLDiT' object attribute is deprecated. Please access 'compute_dtype' over 'AlternateVLDiT's config object instead, e.g. 'unet.config.compute_dtype'.
+  embedding_dim=self.inner_dim, compute_dtype=self.compute_dtype
+/home/user/workspace/shiv/fine_Gr00t/sonata-groot/GR00T-H/gr00t/model/modules/dit.py:286: FutureWarning: Accessing config attribute `output_dim` directly via 'AlternateVLDiT' object attribute is deprecated. Please access 'output_dim' over 'AlternateVLDiT's config object instead, e.g. 'unet.config.output_dim'.
+  self.proj_out_2 = nn.Linear(self.inner_dim, self.output_dim)
+Total number of DiT parameters:  1091722240
+INFO Using AlternateVLDiT for diffusion model
+
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]
+Loading checkpoint shards:  50%|█████     | 1/2 [00:00<00:00,  1.33it/s]
+Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00,  2.27it/s]
+Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00,  2.05it/s]
+INFO Total parameters: 2,942,582,912
+INFO Trainable parameters: 1,469,467,776 (49.94%)
+
+Initializing datasets:   0%|          | 0/1 [00:00<?, ?it/s]Dataset ../data/lerobot/us_teleop_v12: using 48 episodes after split filtering
+Shard plan: total_steps=20666, num_shards=21, shard_size=1024, num_episodes_with_data=48, num_splits=10
+Generated 21 shards for dataset ../data/lerobot/us_teleop_v12
+Total steps: 20666, average shard length: 984.0952380952381, shard length std: 14.345746878944269
+
+Initializing datasets: 100%|██████████| 1/1 [00:00<00:00, 191.02it/s]
+Overriding statistics for new_embodiment
+INFO Saved dataset statistics for inference
+INFO 🚀 Starting training...
+WARNING No valid checkpoint found in output directory (runs/_memtest_C)
+Current global step: 0
+Creating custom train dataloader
+
+  0%|          | 0/40 [00:00<?, ?it/s]INFO gradient checkpointing disabled on trainable vision blocks [20, 21, 22, 23] (reentrant checkpointing would silently drop their parameter gradients); 20 frozen blocks remain checkpointed
+INFO wrote trainable report -> runs/_memtest_C/diagnostics/trainable_parameter_report.json
+INFO wrote optimizer report -> runs/_memtest_C/diagnostics/optimizer_parameter_report.json
+Rank 0, Worker 1: Caching shard...
+Rank 0, Worker 2: Caching shard...Rank 0, Worker 3: Caching shard...
+
+Rank 0, Worker 0: Caching shard...
+Rank 0, Worker 6: Caching shard...
+Rank 0, Worker 5: Caching shard...
+Rank 0, Worker 7: Caching shard...
+Rank 0, Worker 4: Caching shard...
+Rank 0, Worker 3: Wait for shard 20 in dataset 0 in 53.38 seconds
+Rank 0, Worker 3: Caching shard...
+Rank 0, Worker 2: Wait for shard 12 in dataset 0 in 53.49 seconds
+Rank 0, Worker 2: Caching shard...
+Rank 0, Worker 1: Wait for shard 18 in dataset 0 in 54.37 seconds
+Rank 0, Worker 1: Caching shard...
+Rank 0, Worker 5: Wait for shard 2 in dataset 0 in 54.40 seconds
+Rank 0, Worker 5: Caching shard...
+Rank 0, Worker 7: Wait for shard 1 in dataset 0 in 55.60 seconds
+Rank 0, Worker 7: Caching shard...
+Rank 0, Worker 6: Wait for shard 8 in dataset 0 in 55.77 seconds
+Rank 0, Worker 6: Caching shard...
+Rank 0, Worker 0: Wait for shard 0 in dataset 0 in 55.82 seconds
+Rank 0, Worker 0: Caching shard...
+Rank 0, Worker 4: Wait for shard 3 in dataset 0 in 55.88 seconds
+Rank 0, Worker 4: Caching shard...
+/home/user/anaconda3/envs/sonata-groot/lib/python3.10/site-packages/torch/utils/checkpoint.py:86: UserWarning: None of the inputs have requires_grad=True. Gradients will be None
+  warnings.warn(
+Casting fp32 inputs back to torch.bfloat16 for flash-attn compatibility.
+
+                                      
+{'train_loss_in_plane': 2.2164735794067383, 'train_loss_contact': 2.1171419620513916, 'train_loss_rotation': 1.3569589853286743, 'train_loss_contact_over_in_plane': 0.955184840334127}
+
+  0%|          | 0/40 [07:39<?, ?it/s]Could not estimate the number of tokens of the input, floating-point operations will not be computed
+
+                                      
+{'train_loss_in_plane': 3.889589786529541, 'train_loss_contact': 1.6019620895385742, 'train_loss_rotation': 1.2926610708236694, 'train_loss_contact_over_in_plane': 0.4118588790741097}
+
+  0%|          | 0/40 [07:39<?, ?it/s]
+                                      
+{'train_loss_in_plane': 1.5593546628952026, 'train_loss_contact': 1.6748063564300537, 'train_loss_rotation': 1.3327322006225586, 'train_loss_contact_over_in_plane': 1.074038123770651}
+
+  0%|          | 0/40 [07:39<?, ?it/s]
+                                      
+{'train_loss_in_plane': 1.304877758026123, 'train_loss_contact': 3.2313482761383057, 'train_loss_rotation': 1.2839175462722778, 'train_loss_contact_over_in_plane': 2.47636091293629}
+
+  0%|          | 0/40 [07:39<?, ?it/s]
+                                      
+{'train_loss_in_plane': 2.4546027183532715, 'train_loss_contact': 1.79439377784729, 'train_loss_rotation': 1.3349299430847168, 'train_loss_contact_over_in_plane': 0.7310322621374634}
+
+  0%|          | 0/40 [07:39<?, ?it/s]
+                                      
+{'train_loss_in_plane': 1.243804931640625, 'train_loss_contact': 2.379420042037964, 'train_loss_rotation': 1.2052819728851318, 'train_loss_contact_over_in_plane': 1.9130170507504798}
+
+  0%|          | 0/40 [07:40<?, ?it/s]
+                                      
+{'train_loss_in_plane': 1.4364356994628906, 'train_loss_contact': 3.117372512817383, 'train_loss_rotation': 1.331811547279358, 'train_loss_contact_over_in_plane': 2.1702137547687337}
+
+  0%|          | 0/40 [07:40<?, ?it/s]
+                                      
+{'train_loss_in_plane': 1.9808104038238525, 'train_loss_contact': 1.6658731698989868, 'train_loss_rotation': 1.457651138305664, 'train_loss_contact_over_in_plane': 0.8410058664283383}
+
+  0%|          | 0/40 [07:40<?, ?it/s]INFO gradient check step 0: blocks [20, 21, 22, 23] have grad norms [0.015582, 0.016937, 0.018154, 0.029094]
+
+  2%|▎         | 1/40 [07:40<4:59:26, 460.68s/it]INFO gradient check step 1: blocks [20, 21, 22, 23] have grad norms [0.024935, 0.025998, 0.028151, 0.040588]
+
+  5%|▌         | 2/40 [07:42<2:00:41, 190.56s/it]INFO gradient check step 2: blocks [20, 21, 22, 23] have grad norms [0.008947, 0.009685, 0.010875, 0.017428]
+
+  8%|▊         | 3/40 [07:43<1:04:17, 104.25s/it]
+ 10%|█         | 4/40 [07:45<38:12, 63.68s/it]   
+ 12%|█▎        | 5/40 [07:46<24:04, 41.26s/it]
+ 15%|█▌        | 6/40 [07:48<15:43, 27.74s/it]
+ 18%|█▊        | 7/40 [07:49<10:32, 19.16s/it]
+ 20%|██        | 8/40 [07:51<07:13, 13.54s/it]
+ 22%|██▎       | 9/40 [07:52<05:03,  9.78s/it]
+ 25%|██▌       | 10/40 [07:54<03:36,  7.23s/it]
+                                               
+{'loss': 1.4371, 'grad_norm': 0.914257824420929, 'learning_rate': 2.7557497173937928e-05}
+
+ 25%|██▌       | 10/40 [07:54<03:36,  7.23s/it]
+                                               
+{'train_loss_in_plane': 1.8903107643127441, 'train_loss_contact': 1.7480865716934204, 'train_loss_rotation': 0.8861895203590393, 'train_loss_contact_over_in_plane': 0.9247614755704168}
+
+ 25%|██▌       | 10/40 [07:54<03:36,  7.23s/it]
+                                               
+{'train_loss_in_plane': 1.4067264795303345, 'train_loss_contact': 2.5177998542785645, 'train_loss_rotation': 1.0818443298339844, 'train_loss_contact_over_in_plane': 1.7898290043686356}
+
+ 25%|██▌       | 10/40 [07:54<03:36,  7.23s/it]
+                                               
+{'train_loss_in_plane': 1.4133782386779785, 'train_loss_contact': 1.6461844444274902, 'train_loss_rotation': 1.0050767660140991, 'train_loss_contact_over_in_plane': 1.1647161385236164}
+
+ 25%|██▌       | 10/40 [07:54<03:36,  7.23s/it]
+                                               
+{'train_loss_in_plane': 1.6142001152038574, 'train_loss_contact': 1.8740296363830566, 'train_loss_rotation': 1.0885299444198608, 'train_loss_contact_over_in_plane': 1.1609648758730415}
+
+ 25%|██▌       | 10/40 [07:54<03:36,  7.23s/it]
+                                               
+{'train_loss_in_plane': 1.1707696914672852, 'train_loss_contact': 2.3216257095336914, 'train_loss_rotation': 1.0566182136535645, 'train_loss_contact_over_in_plane': 1.9829909558233396}
+
+ 25%|██▌       | 10/40 [07:55<03:36,  7.23s/it]
+                                               
+{'train_loss_in_plane': 3.303140878677368, 'train_loss_contact': 2.09399151802063, 'train_loss_rotation': 0.9683430790901184, 'train_loss_contact_over_in_plane': 0.6339395124008348}
+
+ 25%|██▌       | 10/40 [07:55<03:36,  7.23s/it]
+                                               
+{'train_loss_in_plane': 1.9476068019866943, 'train_loss_contact': 1.667938232421875, 'train_loss_rotation': 1.0653114318847656, 'train_loss_contact_over_in_plane': 0.8564039880737763}
+
+ 25%|██▌       | 10/40 [07:55<03:36,  7.23s/it]
+                                               
+{'train_loss_in_plane': 2.414156436920166, 'train_loss_contact': 1.0790393352508545, 'train_loss_rotation': 1.0020500421524048, 'train_loss_contact_over_in_plane': 0.4469633031018405}
+
+ 25%|██▌       | 10/40 [07:55<03:36,  7.23s/it]
+ 28%|██▊       | 11/40 [07:55<02:39,  5.50s/it]
+ 30%|███       | 12/40 [07:57<01:59,  4.28s/it]
+ 32%|███▎      | 13/40 [07:58<01:32,  3.44s/it]
+ 35%|███▌      | 14/40 [08:00<01:14,  2.85s/it]
+ 38%|███▊      | 15/40 [08:01<01:01,  2.45s/it]
+ 40%|████      | 16/40 [08:03<00:51,  2.16s/it]
+ 42%|████▎     | 17/40 [08:04<00:45,  1.97s/it]
+ 45%|████▌     | 18/40 [08:06<00:40,  1.83s/it]
+ 48%|████▊     | 19/40 [08:07<00:36,  1.74s/it]
+ 50%|█████     | 20/40 [08:09<00:33,  1.67s/it]
+                                               
+{'loss': 1.3404, 'grad_norm': 1.1827279329299927, 'learning_rate': 1.746891885421101e-05}
+
+ 50%|█████     | 20/40 [08:09<00:33,  1.67s/it]
+                                               
+{'train_loss_in_plane': 2.0964040756225586, 'train_loss_contact': 1.4854798316955566, 'train_loss_rotation': 1.0502691268920898, 'train_loss_contact_over_in_plane': 0.7085846898354805}
+
+ 50%|█████     | 20/40 [08:09<00:33,  1.67s/it]
+                                               
+{'train_loss_in_plane': 2.0695431232452393, 'train_loss_contact': 1.7931476831436157, 'train_loss_rotation': 0.9423217177391052, 'train_loss_contact_over_in_plane': 0.8664461556765843}
+
+ 50%|█████     | 20/40 [08:09<00:33,  1.67s/it]
+                                               
+{'train_loss_in_plane': 1.111138105392456, 'train_loss_contact': 1.760251760482788, 'train_loss_rotation': 0.9830455183982849, 'train_loss_contact_over_in_plane': 1.5841880968158135}
+
+ 50%|█████     | 20/40 [08:09<00:33,  1.67s/it]
+                                               
+{'train_loss_in_plane': 1.394230842590332, 'train_loss_contact': 1.3751415014266968, 'train_loss_rotation': 0.9321171641349792, 'train_loss_contact_over_in_plane': 0.9863083353333687}
+
+ 50%|█████     | 20/40 [08:10<00:33,  1.67s/it]
+                                               
+{'train_loss_in_plane': 2.5359442234039307, 'train_loss_contact': 2.3635687828063965, 'train_loss_rotation': 0.9882408976554871, 'train_loss_contact_over_in_plane': 0.9320271167608366}
+
+ 50%|█████     | 20/40 [08:10<00:33,  1.67s/it]
+                                               
+{'train_loss_in_plane': 2.638585090637207, 'train_loss_contact': 1.6090316772460938, 'train_loss_rotation': 0.8808021545410156, 'train_loss_contact_over_in_plane': 0.6098085231190743}
+
+ 50%|█████     | 20/40 [08:10<00:33,  1.67s/it]
+                                               
+INFO training: peak allocated 0.0 GiB, reserved 0.0 GiB of 47.3 GiB (47.3 GiB headroom)
+{'train_loss_in_plane': 2.568819999694824, 'train_loss_contact': 1.304219126701355, 'train_loss_rotation': 1.1775532960891724, 'train_loss_contact_over_in_plane': 0.5077113720913837}
+
+ 50%|█████     | 20/40 [08:10<00:33,  1.67s/it]
+                                               
+{'train_loss_in_plane': 1.919135332107544, 'train_loss_contact': 2.563596725463867, 'train_loss_rotation': 0.8498867154121399, 'train_loss_contact_over_in_plane': 1.3358082062129808}
+
+ 50%|█████     | 20/40 [08:10<00:33,  1.67s/it]
+ 52%|█████▎    | 21/40 [08:10<00:30,  1.63s/it]
+ 55%|█████▌    | 22/40 [08:12<00:28,  1.59s/it]
+ 57%|█████▊    | 23/40 [08:13<00:26,  1.56s/it]
+ 60%|██████    | 24/40 [08:15<00:24,  1.55s/it]
+ 62%|██████▎   | 25/40 [08:16<00:22,  1.53s/it]
+ 65%|██████▌   | 26/40 [08:18<00:21,  1.52s/it]
+ 68%|██████▊   | 27/40 [08:19<00:19,  1.52s/it]
+ 70%|███████   | 28/40 [08:21<00:18,  1.51s/it]
+ 72%|███████▎  | 29/40 [08:22<00:16,  1.51s/it]
+ 75%|███████▌  | 30/40 [08:24<00:15,  1.51s/it]
+                                               
+{'loss': 1.3366, 'grad_norm': 1.032516360282898, 'learning_rate': 5.786809309654983e-06}
+
+ 75%|███████▌  | 30/40 [08:24<00:15,  1.51s/it]
+                                               
+{'train_loss_in_plane': 1.725099802017212, 'train_loss_contact': 2.8062822818756104, 'train_loss_rotation': 0.9504544138908386, 'train_loss_contact_over_in_plane': 1.6267361914902037}
+
+ 75%|███████▌  | 30/40 [08:24<00:15,  1.51s/it]
+                                               
+{'train_loss_in_plane': 2.662609100341797, 'train_loss_contact': 0.805877149105072, 'train_loss_rotation': 0.908344566822052, 'train_loss_contact_over_in_plane': 0.3026644613365588}
+
+ 75%|███████▌  | 30/40 [08:24<00:15,  1.51s/it]
+                                               
+{'train_loss_in_plane': 1.9722940921783447, 'train_loss_contact': 2.836258888244629, 'train_loss_rotation': 1.0295562744140625, 'train_loss_contact_over_in_plane': 1.4380506941085143}
+
+ 75%|███████▌  | 30/40 [08:25<00:15,  1.51s/it]
+                                               
+{'train_loss_in_plane': 1.5022401809692383, 'train_loss_contact': 2.689140796661377, 'train_loss_rotation': 0.9333952069282532, 'train_loss_contact_over_in_plane': 1.7900871183758151}
+
+ 75%|███████▌  | 30/40 [08:25<00:15,  1.51s/it]
+                                               
+{'train_loss_in_plane': 2.434487819671631, 'train_loss_contact': 2.1143267154693604, 'train_loss_rotation': 1.0786083936691284, 'train_loss_contact_over_in_plane': 0.8684893382435065}
+
+ 75%|███████▌  | 30/40 [08:25<00:15,  1.51s/it]
+                                               
+{'train_loss_in_plane': 1.4964592456817627, 'train_loss_contact': 2.114711284637451, 'train_loss_rotation': 0.9432252049446106, 'train_loss_contact_over_in_plane': 1.413143251804769}
+
+ 75%|███████▌  | 30/40 [08:25<00:15,  1.51s/it]
+                                               
+{'train_loss_in_plane': 1.1111654043197632, 'train_loss_contact': 2.3916850090026855, 'train_loss_rotation': 0.8464390635490417, 'train_loss_contact_over_in_plane': 2.152411332914637}
+
+ 75%|███████▌  | 30/40 [08:25<00:15,  1.51s/it]
+                                               
+{'train_loss_in_plane': 2.1397602558135986, 'train_loss_contact': 2.306659460067749, 'train_loss_rotation': 1.0150691270828247, 'train_loss_contact_over_in_plane': 1.07799902059103}
+
+ 75%|███████▌  | 30/40 [08:25<00:15,  1.51s/it]
+ 78%|███████▊  | 31/40 [08:25<00:13,  1.52s/it]
+ 80%|████████  | 32/40 [08:27<00:12,  1.52s/it]
+ 82%|████████▎ | 33/40 [08:28<00:10,  1.51s/it]
+ 85%|████████▌ | 34/40 [08:30<00:09,  1.51s/it]
+ 88%|████████▊ | 35/40 [08:31<00:07,  1.51s/it]
+ 90%|█████████ | 36/40 [08:33<00:06,  1.51s/it]
+ 92%|█████████▎| 37/40 [08:35<00:04,  1.52s/it]
+ 95%|█████████▌| 38/40 [08:36<00:03,  1.52s/it]
+ 98%|█████████▊| 39/40 [08:38<00:01,  1.52s/it]
+100%|██████████| 40/40 [08:39<00:00,  1.51s/it]
+                                               
+{'loss': 1.362, 'grad_norm': 1.2239761352539062, 'learning_rate': 5.1232604899952296e-08}
+
+100%|██████████| 40/40 [08:39<00:00,  1.51s/it]Copying experiment config directory runs/_memtest_C/experiment_cfg to runs/_memtest_C/checkpoint-40/experiment_cfg
+Copying processor directory runs/_memtest_C/processor to runs/_memtest_C/checkpoint-40
+Copying wandb_config.json from runs/_memtest_C/wandb_config.json to runs/_memtest_C/checkpoint-40/wandb_config.json
+
+                                               
+{'train_runtime': 540.9532, 'train_samples_per_second': 2.366, 'train_steps_per_second': 0.074, 'train_loss': 1.369016456604004}
+
+100%|██████████| 40/40 [09:00<00:00,  1.51s/it]
+100%|██████████| 40/40 [09:00<00:00, 13.52s/it]
+INFO peak VRAM: allocated 33.5 GiB, reserved 34.7 GiB of 47.3 GiB (12.6 GiB headroom)
+INFO Model saved to runs/_memtest_C
+INFO Training completed!

@@ -1,0 +1,32 @@
+# Stage-2 LOEO embodiment, state arm.
+# State arm: force and derived probe velocity are fed. On this rig both
+# are real onboard sensors, so this is the treatment, not a cheat -- but
+# `copy_last` and `constant_velocity` also read pose history, so they
+# remain privileged baselines for BOTH arms and `zero_delta` remains the
+# only equal-footing one for the vision-only arm.
+#
+# `base_model` must be a stage-1 CHECKPOINT directory (processor files flat),
+# not a run root. The fold runner does not rewrite this -- set it once, to the
+# stage-1 output you intend every fold to start from, so all six folds and both
+# arms share one initialisation.
+#
+# `tune_visual` stays FALSE here (train.yaml): five episodes cannot tune a
+# vision backbone without memorising them. Stage 1 is where the backbone moves.
+
+tag: NEW_EMBODIMENT
+base_model: runs/stage1-state/checkpoint-13000
+
+state_dropout_prob: 0.0
+state_keys_when_not_masked:
+  - force_torque
+  - pose_delta
+proprioceptive_state_keys:
+  - force_torque
+  - pose_delta
+
+streams:
+  - ultrasound
+
+rotation_format: quat
+action_horizon: 16
+language_key: task

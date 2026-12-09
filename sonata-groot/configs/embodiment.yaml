@@ -1,0 +1,97 @@
+# Embodiment registration for GR00T-H.
+#
+# Settled by the Open-H paper (arXiv 2604.21017v3), see docs/NOTES.md "Paper-derived
+# revisions":
+#
+#   - Franka Panda is absent from the post-training mixture (Table S3), which
+#     covers Versius, dVRK and dVRK-Si variants, Rob Surgical, KUKA, Torin,
+#     Turin MITIC and a small UR5e contribution. Every robot configuration gets
+#     its own MLP projection, deliberately not shared even across datasets on
+#     the same platform. So SonATA's action head is untrained, full stop, and
+#     zero-shot output is noise.
+#   - Ultrasound was excluded from post-training entirely: 601 of the 780 hours
+#     were used, real-world surgical only, with ultrasound, endoscopy and
+#     simulation left for future work. This is the first fine-tune of GR00T-H on
+#     ultrasound.
+#
+# The GR00T-H source does register a TUM_SONATA_FRANKA tag with projector index
+# 7 (verified at commit d8369db), so the choice below is between two untrained
+# projectors, not between a trained one and an untrained one.
+
+# NEW_EMBODIMENT or TUM_SONATA_FRANKA.
+#
+# NEW_EMBODIMENT (projector index 10) is the default, and is what the paper's
+# finding implies: a robot absent from the training mixture has no trained
+# action head, so it is a new embodiment in every sense that matters.
+#
+# TUM_SONATA_FRANKA (projector index 7) remains supported and reuses NVIDIA's
+# own column mapping and ActionConfig. Since the paper confirms neither
+# projector carries trained Panda weights, the practical difference is only
+# which untrained slot gets initialised and whether the modality config is
+# auto-registered or supplied by us. Both paths go through
+# scripts/groot_entrypoint.py, which registers our config either way.
+tag: NEW_EMBODIMENT
+
+# Path or HF id of the base checkpoint.
+#   nvidia/GR00T-H-N1.7  -- N1.7-derived, Cosmos-Reason2-2B backbone. Preferred.
+#   nvidia/GR00T-H       -- the earlier N1.6-derived release.
+# scripts/verify_dataset.py --checkpoint reports which one you actually have
+# and whether it knows this embodiment tag.
+base_model: nvidia/GR00T-H-N1.7
+
+# --------------------------------------------------------------------------
+# Vision-only
+# --------------------------------------------------------------------------
+# Table S2 of the paper lists "State dropout 100%": state was dropped entirely
+# during post-training. Vision-only is therefore not a workaround we are
+# imposing on the model -- it is how the model was trained, and matching it is
+# the conservative choice rather than the adventurous one.
+#
+# GR00T-H expresses this as state_dropout_prob_per_embodiment = 1.0, which
+# replaces the encoded state features with a learned mask token; at inference a
+# value >= 1.0 applies it deterministically.
+#
+# The state group itself stays populated: the loader needs state.eef_pose as the
+# REL_XYZ_ROT6D reference frame, and that key is a pass-through that is never
+# embedded into the model even without dropout.
+#
+# Separately, and irrelevant at 100% dropout but not to any future study that
+# turns state back on: SonATA's modality.json builds state.eef_pose from the
+# `action` column, so current pose and target pose are the same numbers at the
+# same timestep. Feeding state would hand the model its own answer.
+state_dropout_prob: 1.0
+
+# If a state group had to be *reduced* rather than masked, zeros are preferred
+# over joint angles: seven joint angles determine end-effector pose through
+# forward kinematics and reintroduce a weaker form of the same leak.
+# Only used when state_dropout_prob < 1.0.
+state_keys_when_not_masked:
+  - force_torque
+
+# --------------------------------------------------------------------------
+# Streams and horizon
+# --------------------------------------------------------------------------
+# Order matters: it is the order the model receives the views in, and it must
+# match the checkpoint's expectation for a pre-registered tag. NVIDIA's SonATA
+# config uses external context first, then progressively more task-specific.
+streams:
+  - tpv_camera
+  - wrist_camera
+  - ultrasound
+
+# 50 (1.67 s at 30 Hz). Published value -- Open-H paper Table S2 -- and what
+# NVIDIA's SonATA config and the checkpoint's action head use. At this value the
+# modality-config override is a no-op, which is the fewest moving parts.
+#
+# Any other value takes effect only because scripts/groot_entrypoint.py
+# re-registers the config inside the training and statistics processes -- see
+# that file's docstring. Keep it equal to configs/dataset.yaml:horizon;
+# runconfig.py asserts it, and regenerate meta/temporal_stats.json after a
+# change.
+action_horizon: 50
+
+# Language reaches the model through `task`, which the loader resolves from
+# episodes.jsonl -> tasks.jsonl. `sub_task` is also supported but requires a
+# `sub_tasks` list of {start, end, text} per episode in episodes.jsonl, which
+# SonATA does not ship. src/sonata_groot/modality.py can synthesise it.
+language_key: task

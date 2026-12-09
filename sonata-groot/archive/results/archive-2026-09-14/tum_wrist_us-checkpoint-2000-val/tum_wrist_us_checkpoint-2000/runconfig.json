@@ -1,0 +1,160 @@
+{
+  "run_name": "tum_wrist_us_checkpoint-2000",
+  "created_at": "2026-09-13T18:05:52+00:00",
+  "schema_version": 1,
+  "dataset": {
+    "root": "/home/user/workspace/shiv/fine_Gr00t/data/openh",
+    "subset": "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all",
+    "phantom_values": [
+      "arm_phantom",
+      "arm",
+      "arm_phathom"
+    ],
+    "min_centre_freq_mhz": 0.0,
+    "streams": [
+      "wrist_camera",
+      "ultrasound"
+    ],
+    "horizon": 50,
+    "chunk_end_policy": "drop",
+    "eval_stride": 5,
+    "splits": {
+      "train": "train",
+      "val": "val",
+      "test": "test"
+    },
+    "held_out_instructions": {
+      "enabled": true,
+      "key": "text"
+    },
+    "verify_frame_counts": false,
+    "pose_source_column": "action",
+    "pose_unit_scale": 1.0
+  },
+  "embodiment": {
+    "tag": "TUM_SONATA_FRANKA",
+    "base_model": "nvidia/GR00T-H-N1.7",
+    "state_dropout_prob": 0.0,
+    "state_keys_when_not_masked": [
+      "force_torque"
+    ],
+    "streams": [
+      "wrist_camera",
+      "ultrasound"
+    ],
+    "action_horizon": 50,
+    "language_key": "task",
+    "rotation_format": "euler",
+    "proprioceptive_state_keys": [
+      "force_torque"
+    ],
+    "image_history": 1
+  },
+  "train": {},
+  "eval": {
+    "splits": [
+      "test"
+    ],
+    "stride": 5,
+    "sign_deadband_mm": 0.1,
+    "constant_velocity_window": 4,
+    "compare_reference": "copy_last",
+    "max_samples": null,
+    "output_dir": "runs/eval"
+  },
+  "streams": [
+    "wrist_camera",
+    "ultrasound"
+  ],
+  "horizon": 50,
+  "chunk_end_policy": "drop",
+  "state_dropout_prob": 0.0,
+  "embodiment_tag": "TUM_SONATA_FRANKA",
+  "base_model": "nvidia/GR00T-H-N1.7",
+  "recipe_deviations": {},
+  "model": {
+    "checkpoint_path": "/home/user/workspace/shiv/fine_Gr00t/sonata-groot/runs/tum-wrist-us/checkpoint-2000",
+    "checkpoint_name": "checkpoint-2000",
+    "global_step": 2000,
+    "n_weight_shards": 3,
+    "safetensors_sha256": {
+      "model-00001-of-00003.safetensors": "7b916ead36612ec289ac7b296db8d6fbf54754178d8ecb770ddd7e8d306992fd",
+      "model-00002-of-00003.safetensors": "8873bed31f4e6dd2b3705fd481f941dc913a6dbcc28bce9649bf12f385ca6172",
+      "model-00003-of-00003.safetensors": "17974f284a998c5ab399968d73d3a0999ecfa8066a40d14cdbf391900792228e"
+    }
+  },
+  "sonata_groot_commit": "436b94f140a5a6fec5a99386bf1525928f4ccf14-dirty",
+  "gr00t_h_commit": "d8369db7c85ae0ae9f2cbd08b5ec2ca52d69af55",
+  "dataset_revision": {
+    "subset_root": "/home/user/workspace/shiv/fine_Gr00t/data/openh/Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all",
+    "codebase_version": "v2.1",
+    "total_episodes_in_subset": 2397,
+    "total_frames_in_subset": 633604,
+    "fps": 30,
+    "splits": {
+      "train": "2:162,164:496,498:518,520:521,523:559,561:581,583:613,615:700,702:731,733:733,735:829,831:842,844:892,894:933,935:959,961:975,977:1054,1056:1056,1058:1111,1113:1113,1115:1118,1120:1257,1259:1269,1271:1275,1277:1310,1312:1328,1330:1375,1378:1378,1380:1419,1421:1427,1429:1457,1459:1483,1486:1510,1512:1532,1534:1543,1546:1579,1581:1597,1599:1607,1609:1628,1630:1643,1645:1666,1668:1671,1673:1675",
+      "val": "1677:1688,1690:1696,1698:1698,1700:1728,1730:1730,1732:1736,1738:1743,1745:1763,1765:1769,1771:1790,1792:1805,1807:1808,1810:1827,1829:1836,1838:1852,1854:1868,1870:1914",
+      "test": "1915:1920,1922:1925,1927:1938,1941:1947,1949:1981,1983:1983,1985:1988,1990:2018,2020:2024,2026:2033,2035:2068,2070:2077,2079:2086,2088:2092,2094:2116,2118:2122,2124:2135,2137:2185,2187:2188,2190:2197,2199:2250,2252:2259,2261:2272,2274:2284,2286:2286,2288:2298,2300:2300,2303:2312,2314:2315,2317:2322,2324:2324,2326:2337,2340:2364,2366:2367,2369:2394,2396:2396"
+    },
+    "video_keys": {
+      "wrist_camera": "observation.images.wrist_camera",
+      "ultrasound": "observation.images.ultrasound"
+    },
+    "download_manifest": {
+      "repo": "nvidia/PhysicalAI-Robotics-Open-H-Embodiment",
+      "subsets": [
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all"
+      ],
+      "mode": "full",
+      "patterns": [
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/meta/*",
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/README.md",
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/data/**",
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/videos/**"
+      ]
+    },
+    "load_report": {
+      "episodes_in_metadata": 2397,
+      "episodes_missing_parquet": 0,
+      "phantom_values_seen": {
+        "abdomen_phantom": 1524,
+        "arm_phantom": 564,
+        "thyrod_phantom": 260,
+        "arm": 39,
+        "abdomen_phathom": 8,
+        "arm_phathom": 2
+      },
+      "phantom_values_requested": [
+        "arm",
+        "arm_phantom",
+        "arm_phathom"
+      ],
+      "dropped_low_centre_freq": 0,
+      "centre_freq_groups_kept": {
+        "6.7MHz": 372,
+        "bogus_0.2MHz": 189,
+        "8.4MHz": 44
+      },
+      "episodes_kept": 605
+    },
+    "total_episodes": 605
+  },
+  "environment": {
+    "python": "3.10.21",
+    "platform": "Linux-7.0.0-31-generic-x86_64-with-glibc2.39",
+    "versions": {
+      "numpy": "1.26.4",
+      "scipy": "1.15.3",
+      "pandas": "2.2.3",
+      "pyarrow": "25.0.0",
+      "torch": "2.7.1+cu128",
+      "transformers": "4.57.3",
+      "gr00t": "unknown"
+    },
+    "gpu": {
+      "name": "NVIDIA RTX PRO 5000 Blackwell",
+      "total_memory_gb": 47.3,
+      "count": 1
+    }
+  }
+}

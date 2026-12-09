@@ -1,0 +1,21 @@
+# Prelim bif B1 (rss27 WORKSTATION_PROMPT3 Part C). Split: rss27 configs/prelim_split_bif.yaml
+# (train = 5 sessions, test = vein_2/session_20261125; failures in `failure`).
+root: ../data/lerobot
+subset: us_teleop_bif
+streams:
+  - wrist_camera
+  - ultrasound
+phantom_values: []
+min_centre_freq_mhz: 0.0
+pose_source_column: observation.state
+pose_unit_scale: 1.0
+horizon: 16
+chunk_end_policy: drop
+eval_stride: 5
+splits:
+  train: train
+  test: test
+held_out_instructions:
+  enabled: false          # both vein commands appear in train and test
+  key: text
+verify_frame_counts: false

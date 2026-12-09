@@ -1,0 +1,30 @@
+{
+  "video": {
+    "ultrasound": {
+      "original_key": "observation.images.ultrasound"
+    }
+  },
+  "state": {
+    "eef_pose": {
+      "start": 0,
+      "end": 7,
+      "original_key": "observation.state"
+    },
+    "pose_delta": {
+      "start": 0,
+      "end": 6,
+      "original_key": "observation.state_delta"
+    },
+    "force_torque": {
+      "start": 0,
+      "end": 6,
+      "original_key": "observation.meta.force_torque"
+    }
+  },
+  "action": {
+    "eef_pose": {
+      "start": 0,
+      "end": 7
+    }
+  }
+}

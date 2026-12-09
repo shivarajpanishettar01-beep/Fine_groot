@@ -1,0 +1,39 @@
+# Stage-2 LOEO template, usonly arm. **The fold runner rewrites `subset`.**
+#
+# This directory is a TEMPLATE, not a runnable profile: `subset` below points at
+# fold 0. `scripts/run_loeo.sh` copies this into
+# `configs/profiles/loeo-usonly-fold<N>/` and rewrites the subset for each fold.
+# Do not train from this directory directly.
+#
+# Six folds over the 6 `clp` episodes: train on 5 (~5,044 frames), test on the
+# held-out one. There is NO val split, deliberately -- selecting a checkpoint
+# per fold on the held-out episode is selecting on test. The step budget is
+# fixed a priori instead (see train.yaml), and arms are compared pairwise
+# across folds (docs/EXPERIMENT_PLAN.md section 5a).
+
+root: ../data/openh
+subset: Ultrasound/rig_loeo_fold0
+
+streams:
+  - ultrasound
+
+phantom_values: []
+min_centre_freq_mhz: 0.0
+
+pose_source_column: observation.state
+pose_unit_scale: 1.0
+
+horizon: 16
+chunk_end_policy: drop
+eval_stride: 5
+
+splits:
+  train: train
+  val: test        # no val exists; scoring happens on test, once, after training
+  test: test
+
+held_out_instructions:
+  enabled: false
+  key: text
+
+verify_frame_counts: false

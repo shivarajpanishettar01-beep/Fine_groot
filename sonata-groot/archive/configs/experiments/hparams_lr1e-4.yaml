@@ -1,0 +1,7 @@
+_meta:
+  base: configs/train.yaml
+  gpu: true
+  changes: lr 3e-5 -> 1e-4
+  rationale: One-factor LR sweep; recorded as recipe deviation.
+train:
+  learning_rate: 0.0001

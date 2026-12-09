@@ -1,0 +1,31 @@
+# Co-training spec: TUM + HKBU, ultrasound-only, WITH proprioceptive state.
+# Treatment arm. The control is configs/cotrain_tum_hkbu.yaml (vision-only).
+# TUM embeds force/torque; HKBU embeds probe velocity (pose_delta).
+# shared backbone. Each dataset keeps its own units, rotation encoding, horizon
+# and per-embodiment normalisation; only the vision-language backbone is shared.
+# Training hyperparameters come from configs/train.yaml unless overridden below.
+#
+# Build/inspect with:   python scripts/run_cotrain.py --dry-run
+# Then on the workstation follow the prepare + train commands it prints.
+
+datasets:
+  - dataset_path: ${SONATA_ROOT}/Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all
+    embodiment_config: configs/embodiment_tum_usonly_state.yaml
+    mix_ratio: 1.0
+  - dataset_path: ${SONATA_ROOT}/Ultrasound/hkbu_all
+    embodiment_config: configs/embodiment_hkbu_state.yaml
+    mix_ratio: 1.0
+
+output_dir: runs/cotrain-tum-hkbu-usonly-state
+
+# Optional overrides applied on top of configs/train.yaml (e.g. max_steps, lr).
+train_overrides:
+  # 40k rather than train.yaml's 20k. This restretches the whole cosine
+  # schedule (warmup_ratio 0.05 -> 2000 warmup steps), so it is a different
+  # recipe, not a longer one -- do not compare step-for-step against a 20k run.
+  max_steps: 40000
+  # 4, not train.yaml's 2: at save_steps 2000 this run writes 20 checkpoints
+  # and keeps the last N. Two leaves nothing to select between, and checkpoint
+  # selection is the one offline step the rig transfer actually depends on.
+  # ~23 GB each.
+  save_total_limit: 4

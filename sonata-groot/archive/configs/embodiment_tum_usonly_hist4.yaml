@@ -1,0 +1,45 @@
+# TUM/SonATA embodiment for the ultrasound-only co-training run.
+#
+# Same as configs/embodiment.yaml but with ONE stream (ultrasound) so it shares
+# the observation contract with HKBU and the rig. Tag stays TUM_SONATA_FRANKA
+# (projector index 7) so it does NOT collide with HKBU's NEW_EMBODIMENT (index
+# 10) when both train in one run.
+
+tag: TUM_SONATA_FRANKA
+base_model: nvidia/GR00T-H-N1.7
+
+# Vision-only (Table S2). The joint-angle/force state exists but is masked; keep
+# it listed so its stats are computed, then dropped by the mask token.
+state_dropout_prob: 1.0
+state_keys_when_not_masked: []
+proprioceptive_state_keys:
+  - joint_angles
+  - force_torque
+
+# Ultrasound only, to match HKBU and the eventual rig.
+streams:
+  - ultrasound
+
+# SonATA stores Euler; the pose reference comes from the `action` column
+# (the state leak, harmless because eef_pose is a masked pass-through).
+rotation_format: euler
+
+# TUM native horizon: 50 at 30 Hz = 1.67 s. Kept at 50 here (HKBU uses 16); the
+# model runs at its internal max and masks the shorter one, so the two mix.
+action_horizon: 50
+
+language_key: task
+
+# ---------------------------------------------------------------------------
+# Image history: 4 ultrasound frames ending at the current one (video
+# delta_indices [-3,-2,-1,0]).
+#
+# Why: docs/REPORT_USONLY.md measured `holding` failing on all three datasets (TUM
+# 1.61x, rig 6.76x) with state both on and off. From ONE frame, "stationary"
+# and "about to move" are the same picture, and the image is the only modality
+# this study gives the model. Four frames make motion observable.
+#
+# Cost: vision tokens, activations and video decode all scale linearly with T.
+# Requires `allow_padding: true` in the training config -- groot_entrypoint.py
+# refuses to start otherwise.
+image_history: 4

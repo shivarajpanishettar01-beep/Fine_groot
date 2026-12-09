@@ -1,0 +1,474 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble.tex}
+
+\title{\textbf{Vision-Only Imitation Learning for Robotic Ultrasound}\\[4pt]
+\large Transferring GR00T-H to a UR7e Vascular Phantom:\\
+What the Ultrasound Image Contributes, and What It Does Not}
+\author{sonata-groot project report}
+\date{11 September 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+We fine-tune NVIDIA's GR00T-H vision--language--action foundation model on public
+robotic-ultrasound data (TUM SonATA, real; HKBU, simulated) with the goal of a
+policy that runs on a UR7e and a vascular phantom. This report presents the
+results of a co-training run in which proprioception is \emph{provably disabled},
+and compares it against the previously trained state-enabled arm.
+
+Two findings are established. First, \textbf{the ultrasound image carries the
+signal}: with state zeroed, the policy reaches $0.763\times$ the translation
+error of a momentum baseline on HKBU validation (1{,}056 episodes) and
+$0.694\times$ on TUM, despite the baseline having access to privileged pose
+history that the policy does not. Side by side with the state-enabled arm
+($0.770$), proprioception contributes nothing measurable. Second, and more
+consequential for deployment, \textbf{on real ultrasound the policy beats
+momentum precisely where momentum fails}: $0.58\times$ during approach
+($n{=}872$) and $0.46\times$ at contact onset ($n{=}213$), while matching it
+during smooth sweeping ($0.99\times$, $n{=}3{,}171$).
+
+One failure is consistent across all three datasets and both arms: when the
+probe should be stationary, the policy drifts. We trace this to diffusion
+sampling noise rather than to the state pathway, and outline the interventions
+that follow from it. We also document the gap that currently blocks the
+real-time programme: the evaluation harness measures open-loop chunk error and
+therefore cannot measure closed-loop execution at all.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Problem and scope}
+
+The objective is a policy that scans a vascular phantom with an ultrasound probe
+mounted on a UR7e, in real time. The route taken is transfer: start from a
+pretrained VLA foundation model (GR00T-H N1.7), co-train it on public robotic
+ultrasound, then adapt to the target rig.
+
+\subsection{Why this is hard in this particular setting}
+
+Three constraints shape every result below.
+
+\begin{enumerate}
+\item \textbf{The target domain is tiny.} Training data is 4{,}752 HKBU episodes
+(simulated liver), 1{,}629 TUM episodes (real, but a Franka arm and different
+phantoms), and \textbf{6} episodes on the actual UR7e --- $0.09\%$ of the
+corpus. Figure~\ref{fig:data} (left) shows the imbalance on a log scale.
+
+\item \textbf{The metric does not measure the task.} The task is ``scan a
+vessel''. The metric is ``from one frame, predict the operator's next 16--50
+poses''. On smoothly teleoperated data those poses are nearly a linear
+extrapolation of recent motion, so a momentum baseline (\texttt{copy\_last},
+which repeats the last observed delta) sits near the ceiling \emph{by
+construction}. A good scanning policy can lose on this metric; a momentum
+extrapolator can win on it.
+
+\item \textbf{The interesting phases are rare.} Momentum is near-optimal while
+sweeping and collapses at transitions. Transitions are a minority of chunks and
+vanish into the aggregate. Any honest reading has to be per phase.
+\end{enumerate}
+
+\subsection{What this report adds}
+
+Prior work in this project established that transfer and adaptation function
+mechanically, but left one question open that undermined every number: with
+proprioception visible, the policy had access to the same momentum signal the
+baseline uses, so its apparent margin could have been momentum rather than
+perception. This report closes that question by running the control.
+
+%=====================================================================
+\section{Method}
+
+\subsection{Model and training}
+
+GR00T-H N1.7 provides a frozen vision--language backbone and a diffusion
+transformer action expert. Per-embodiment projectors map each dataset's state
+and action spaces into the shared trunk. We co-train two embodiments in one run:
+\texttt{TUM\_SONATA\_FRANKA} (horizon 50, Euler rotations) and
+\texttt{NEW\_EMBODIMENT} (HKBU; horizon 16, quaternions), sampled at equal
+mixing ratio. Only the vision--language backbone is shared; each dataset retains
+its own units, rotation encoding, horizon, and normalisation.
+
+\subsection{The vision-only control}
+
+The control disables proprioception via \texttt{state\_dropout\_prob}~$=1.0$,
+which replaces encoded state features with a learned mask token at both training
+and inference. This is the mechanism GR00T-H's own recipe uses for its surgical
+embodiments, and it is verifiable after the fact: the evaluation record carries
+\texttt{model\_state\_visible}~$=$~\texttt{false}.
+
+\caveat{The state tensor must exist even when it is masked. Setting
+\texttt{proprioceptive\_state\_keys} to an empty list produces an empty tensor
+list and the processor fails at \texttt{torch.cat([])}. We therefore embed
+\texttt{pose\_delta} and let dropout zero it --- structurally identical to the
+state arm, differing only in \texttt{state\_dropout\_prob}. This is the cleanest
+form the control can take. See Supplementary~\S1.}
+
+\subsection{Baselines}
+
+\begin{itemize}
+\item \texttt{zero\_delta} --- predict no motion. The floor.
+\item \texttt{copy\_last} --- repeat the last observed pose delta. Momentum.
+\emph{Uses privileged proprioceptive pose history that the vision-only policy
+does not receive.}
+\item \texttt{constant\_velocity} --- linear extrapolation. Also privileged.
+\item \texttt{oracle} --- ground truth, sanity check only.
+\end{itemize}
+
+All ratios below are relative to \texttt{copy\_last}; lower is better. All
+evaluations use a seeded sampler (\texttt{-{}-seed 0}); unseeded runs of
+identical weights differ by ${\sim}0.5\%$, enough to hide real effects.
+
+%=====================================================================
+\section{Results}
+
+\subsection{HKBU validation (simulated)}
+
+\begin{table}[h]\centering\small
+\caption{HKBU validation, \inputtable{hkbu_headline_meta}. State is disabled;
+\texttt{copy\_last} and \texttt{constant\_velocity} nonetheless receive
+privileged pose history.}
+\label{tab:hkbu}
+\begin{tabular}{lrrrrrrr}
+\toprule
+& \multicolumn{4}{c}{absolute} & \multicolumn{3}{c}{ratio to \texttt{copy\_last}} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-8}
+method & trans (mm) & rot ($^\circ$) & endpoint (mm) & sign & trans & rot & endpoint \\
+\midrule
+\inputtable{hkbu_headline}
+\bottomrule
+\end{tabular}
+\end{table}
+
+The policy reduces translation error by $23.7\%$ and endpoint drift by $42.3\%$
+relative to momentum, and raises sign agreement from $0.777$ to $0.978$. It is
+also better calibrated: per-axis regression slopes are $1.064/1.005/0.929$
+against \texttt{copy\_last}'s $0.87/0.89/0.83$ (Supplementary~\S3).
+
+\subsection{TUM validation (real ultrasound)}
+
+\begin{table}[h]\centering\small
+\caption{TUM validation, \inputtable{tum_headline_meta}. Real ultrasound on a
+Franka arm.}
+\label{tab:tum}
+\begin{tabular}{lrrrrrrr}
+\toprule
+& \multicolumn{4}{c}{absolute} & \multicolumn{3}{c}{ratio to \texttt{copy\_last}} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-8}
+method & trans (mm) & rot ($^\circ$) & endpoint (mm) & sign & trans & rot & endpoint \\
+\midrule
+\inputtable{tum_headline}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Per-phase analysis: the central result}
+
+The aggregate hides the structure that matters. Table~\ref{tab:phases} and
+Figure~\ref{fig:phase} break TUM validation down by phase.
+
+\begin{table}[h]\centering\small
+\caption{TUM validation by phase, translation MAE (mm). The policy wins by
+roughly a factor of two exactly where momentum breaks down, and ties it where
+momentum is near-optimal.}
+\label{tab:phases}
+\begin{tabular}{lrrrrrl}
+\toprule
+phase & $n$ & \texttt{zero\_delta} & \texttt{copy\_last} & policy & ratio & verdict \\
+\midrule
+\inputtable{tum_phases}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{phase_breakdown.pdf}
+\caption{TUM validation by phase. Left: absolute error. Right: ratio to
+momentum, where $<1$ means the policy is better. During \texttt{approach} and
+\texttt{contact\_onset} --- the moments a controller must act correctly ---
+momentum degrades to $45.4$~mm and $26.6$~mm while the policy roughly halves
+both. During \texttt{sweeping}, where momentum is near the physical ceiling,
+the two are indistinguishable.}
+\label{fig:phase}
+\end{figure}
+
+This is the claim the project set out to be able to make: \emph{beats momentum
+where momentum fails, matches it where momentum is right}. It is established on
+real ultrasound with substantial per-phase sample sizes ($n{=}872$ and
+$n{=}213$), not on the rig's $n{=}33$ and $n{=}9$.
+
+\subsection{Error as a function of horizon}
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{per_step_error.pdf}
+\caption{Translation MAE by horizon step. Momentum is superior for the first
+few steps --- true displacement there is smaller than one unit of the sampler's
+residual noise --- and the policy overtakes it at step 6 (HKBU) and step 15
+(TUM), then pulls away. The first-step deficit is analysed in \S4.2.}
+\label{fig:perstep}
+\end{figure}
+
+\subsection{Does proprioception contribute anything?}
+
+\begin{table}[h]\centering\small
+\caption{Vision-only versus state-enabled, on identical evaluation data. Ratios
+to \texttt{copy\_last}; lower is better. The two arms are indistinguishable.}
+\label{tab:arms}
+\begin{tabular}{llrrrr}
+\toprule
+arm & state seen & trans & rot & endpoint & step-1 (mm) \\
+\midrule
+\inputtable{arms}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{arms_comparison.pdf}
+\caption{Removing proprioception changes nothing measurable. The gap ($0.9\%$
+on full validation) is smaller than the convergence spread of the run itself
+($0.6\%$, Figure~\ref{fig:plateau}).}
+\label{fig:arms}
+\end{figure}
+
+One conclusion here does not depend on the comparison at all, and is therefore
+unconfounded: \textbf{a policy with no proprioception whatsoever beats a
+baseline that has privileged pose history, by $23.7\%$ over 6{,}942 chunks.}
+Whatever the policy is using, it is not momentum, because it has none.
+
+\caveat{The two arms are \emph{not} a matched pair. The vision-only arm is a
+40k-step TUM${+}$HKBU co-train; the state arm on disk is a 20k-step HKBU-only
+run. The direction is consistent across two independent comparisons --- an
+identical 60-episode subset and full validation --- so ``state adds nothing'' is
+strongly supported but not proven. Only the matched state co-train would prove
+it.}
+
+\subsection{Convergence}
+
+\begin{figure}[h]\centering
+\includegraphics[width=0.62\linewidth]{plateau.pdf}
+\caption{Checkpoints 34k--40k span \inputtable{plateau_spread}\%, at or below
+the sampler noise floor. Training had converged well before it stopped;
+approximately one hour of the seven-hour run bought nothing measurable.}
+\label{fig:plateau}
+\end{figure}
+
+Training loss is not a useful proxy here. It falls monotonically from $1.605$ to
+$0.035$ (Figure~\ref{fig:loss}) while task error plateaus --- and it tracks the
+state arm's archived curve almost exactly, so it does not distinguish the two
+arms either. Checkpoint selection must be on the task metric.
+
+\begin{figure}[h]\centering
+\includegraphics[width=0.58\linewidth]{loss_curve.pdf}
+\caption{Diffusion training loss. Monotone descent throughout, carrying no
+signal about the plateau in Figure~\ref{fig:plateau}. Early stopping on loss
+would not have fired.}
+\label{fig:loss}
+\end{figure}
+
+%=====================================================================
+\section{Analysis}
+
+\subsection{What is settled}
+
+\begin{enumerate}
+\item \textbf{The image carries the signal.} Established twice, on matched data,
+and once unconditionally (\S3.5).
+\item \textbf{The policy beats momentum at transitions on real ultrasound.}
+$0.58\times$ and $0.46\times$, with $n{=}872$ and $n{=}213$.
+\item \textbf{Proprioception is not the bottleneck.} Which redirects effort
+towards perception --- see \S5.
+\end{enumerate}
+
+\subsection{The first-step deficit is sampler noise, not state}
+
+At horizon step 1 the policy records $3.277$~mm against \texttt{zero\_delta}'s
+$2.774$~mm: worse than predicting no motion at all, at exactly the step a
+controller would act on. The state arm records $3.281$~mm --- identical to three
+decimal places. Removing proprioception moves this by $0.004$~mm, so
+proprioception was never its cause.
+
+The mechanism is that true step-1 displacement is smaller than one unit of the
+diffusion sampler's residual noise. This is testable, and it is confirmed by the
+sample-averaging sweep: averaging $K$ draws reduces error as $\sqrt{K}$
+(Figure~\ref{fig:ksweep}), about $2\%$ per doubling, which is the signature of
+noise rather than bias.
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{k_sweep.pdf}
+\caption{Averaging $K$ diffusion draws. Left: error falls as $\sqrt{K}$ --- the
+signature of sampler noise. Right: latency grows linearly, and $K{=}2$ already
+exceeds the per-step budget at 18~Hz.}
+\label{fig:ksweep}
+\end{figure}
+
+\subsection{The \texttt{holding} failure, on every dataset}
+
+\begin{table}[h]\centering\small
+\caption{When the probe should be stationary, the policy moves it. Three
+datasets, both arms, with and without proprioception.}
+\label{tab:holding}
+\begin{tabular}{lrrrl}
+\toprule
+dataset & $n$ & \texttt{copy\_last} (mm) & policy (mm) & state \\
+\midrule
+HKBU (this run) & 10 & 0.000 & 1.057 & disabled \\
+TUM (this run) & 53 & 3.548 & 5.709 & disabled \\
+UR7e rig (archived) & 83 & 0.207 & 1.402 & enabled \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This is the same phenomenon as \S4.2 at zero velocity, and it is the most
+deployment-relevant defect in the report: a probe that drifts while pressed
+against tissue is unsafe regardless of any benchmark. It is also, we argue, an
+\emph{observability} failure. The policy sees a single ultrasound frame. From
+one frame, ``stationary'' and ``about to move'' are the same image. The model
+has no way to tell them apart.
+
+\subsection{The rig, and why it looks worse}
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{rig_finetune.pdf}
+\caption{Rig fine-tuning from the co-trained base. Left: adaptation works
+mechanically (22.2~mm raw transfer $\rightarrow$ 1.364~mm) but no checkpoint
+clears the momentum baseline. Right: unlike TUM, the rig policy loses in every
+phase --- including \texttt{contact\_onset}, where TUM wins decisively.}
+\label{fig:rig}
+\end{figure}
+
+The contrast with Figure~\ref{fig:phase} is the point. TUM provides 872 approach
+and 213 contact-onset chunks; the rig provides 33 and 9, from six smooth-sweep
+episodes of which three are training. The rig result is best read as evidence
+about \emph{data quantity}, not about the method.
+
+%=====================================================================
+\section{What follows from this}
+
+\subsection{Ranked by expected value}
+
+\begin{enumerate}
+\item \textbf{Unfreeze the vision tower.} The encoder is frozen and has never
+adapted to ultrasound, while \S3 shows the image doing all the work. Before this
+report that was speculative; it is now the obvious first lever.
+
+\item \textbf{Image history, $T{=}4$.} The policy sees one frame
+(\texttt{delta\_indices}~$=[0]$). Four frames make motion observable and target
+\S4.3 directly. \emph{Measured cost:} 43.0~GB peak of 48.9~GB and
+3.47~s/step against the baseline's 0.636~s --- batch must drop $8\to2$, and a
+24k-step run takes ${\sim}23$~h.
+
+\item \textbf{Temporal ensembling over sample averaging.} Both attack the noise
+of \S4.2. Re-inferring every two steps (111~ms budget against a 95.8~ms p95)
+yields ${\sim}8$ overlapping estimates per timestep --- ${\sim}\sqrt{8}$ ---
+where $K{=}2$ yields $\sqrt{2}$ and consumes the budget.
+
+\item \textbf{Stop training earlier.} \S3.6; ${\sim}21\%$ of the run was past
+convergence.
+
+\item \textbf{Deprioritise the matched state co-train.} It would tighten the
+caveat in \S3.5 rather than discover anything.
+
+\item \textbf{Reconsider force as a policy input.} Three UR7e recordings
+($+3{,}930$ frames, $+66\%$) are excluded solely because \texttt{force\_torque}
+was chosen as a policy input. Proprioception carried no signal here, and force
+arguably belongs in an outer controller.
+\end{enumerate}
+
+\subsection{The blocker for real-time work}
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{data_and_latency.pdf}
+\caption{Left: the deployment domain is $0.09\%$ of training data. Right:
+measured inference latency over 6{,}942 calls. Median 93.9~ms exceeds one
+timestep at 18~Hz (55.6~ms), so per-step inference is impossible; the 812~ms
+maximum can consume an entire action chunk.}
+\label{fig:data}
+\end{figure}
+
+\begin{table}[h]\centering\small
+\caption{Inference latency, full HKBU validation, $K{=}1$.}
+\begin{tabular}{rrrrr}
+\toprule
+calls & mean (ms) & median (ms) & p95 (ms) & max (ms) \\
+\midrule
+\inputtable{latency}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The evaluation harness cannot measure closed-loop execution.} It scores
+open-loop chunk error from a single frame. Temporal ensembling changes how
+actions are \emph{executed}, not how a chunk is predicted, so implementing it
+today would produce an identical number and appear to do nothing. A trajectory
+evaluator --- replay an episode, re-infer every $N$ steps, blend overlapping
+predictions, compare the executed trajectory per timestep --- must exist before
+any of \S5.1 item 3 can be evaluated. This is currently the highest-leverage
+engineering task in the project.
+
+\subsection{Staged plan}
+
+\begin{description}[leftmargin=1.4cm,style=nextline]
+\item[Stage A (days)] Trajectory evaluator. Rotation clamp for the rig (rig
+rotation baselines are $0.004$--$0.026^\circ$ while the policy emits
+${\sim}1.1^\circ$, ${\sim}44\times$ worse --- a free win). Watchdog on the
+812~ms latency tail.
+\item[Stage B (${\sim}1$ day GPU)] Unfrozen vision tower with $T{=}4$ history,
+evaluated against this report's baseline on identical data.
+\item[Stage C (1--2 weeks rig time)] 30--50 force-instrumented UR7e episodes
+weighted towards what momentum cannot do: starts from rest, contact onset,
+lift-off, re-contact, deliberate corrections, direction changes. Fifty smooth
+sweeps would be nearly worthless.
+\item[Stage D] Retrain with the rig at high mixing weight; force in an outer
+impedance controller.
+\item[Stage E] Shadow mode $\rightarrow$ assisted $\rightarrow$ autonomous,
+gated on per-phase closed-loop metrics.
+\end{description}
+
+%=====================================================================
+\section{Limitations}
+
+\begin{itemize}
+\item The arm comparison is not step- or mixture-matched (\S3.5).
+\item Nothing here evaluates the rig; no rig policy was trained from this base.
+\item Language conditioning has never been tested --- the held-out-instruction
+split is empty on both HKBU and the rig.
+\item HKBU's \texttt{holding} row rests on $n{=}10$; the claim is carried by
+TUM's $n{=}53$ and the rig's $n{=}83$.
+\item TUM validation is 44 episodes after phantom filtering.
+\item Checkpoints are stamped \texttt{-dirty}: the working tree was
+deliberately uncommitted, so the run is not reproducible from the record alone.
+Source snapshots were archived at launch as a partial substitute.
+\item Two recipe augmentations from the published specification
+(\texttt{coarse\_pixel\_dropout}, \texttt{multi\_view\_dropout}) do not exist in
+GR00T-H at this commit and were not applied. This is not a reproduction of that
+recipe.
+\end{itemize}
+
+%=====================================================================
+\section{Conclusion}
+
+With proprioception provably disabled, a GR00T-H policy fine-tuned on robotic
+ultrasound outperforms a privileged momentum baseline by $23.7\%$ on simulated
+data and $30.6\%$ on real ultrasound, and --- the result that matters for
+deployment --- roughly halves its error at approach and contact onset while
+matching it during smooth sweeping. The ultrasound image, not proprioception, is
+carrying this.
+
+The remaining defect is a drift at rest that appears on every dataset and is
+attributable to diffusion sampling noise compounded by single-frame
+observability. The interventions that follow are specific: more frames, an
+adapted vision encoder, and ensembled execution. None of them can be evaluated
+until the harness can measure a closed-loop trajectory, which is the next thing
+to build.
+
+\vspace{1em}
+\noindent\textbf{Reproducibility.} Every figure and table is generated from
+\texttt{runs/eval/**/val.json} by \texttt{scripts/make\_paper\_figures.py} and
+\texttt{scripts/make\_paper\_tables.py}. No value is transcribed. See the
+supplementary document for exact commands, configurations, and full tables.
+
+\end{document}

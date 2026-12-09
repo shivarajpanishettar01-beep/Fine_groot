@@ -1,0 +1,268 @@
+{
+  "run_name": "V2-visual-last8",
+  "created_at": "2026-09-19T17:25:21+00:00",
+  "schema_version": 1,
+  "dataset": {
+    "root": "/home/user/workspace/shiv/fine_Gr00t/data/openh",
+    "subset": "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all",
+    "phantom_values": [
+      "arm_phantom",
+      "arm",
+      "arm_phathom"
+    ],
+    "min_centre_freq_mhz": 0.0,
+    "streams": [
+      "wrist_camera",
+      "ultrasound"
+    ],
+    "horizon": 50,
+    "chunk_end_policy": "drop",
+    "eval_stride": 5,
+    "splits": {
+      "train": "train",
+      "val": "val",
+      "test": "test"
+    },
+    "held_out_instructions": {
+      "enabled": true,
+      "key": "text"
+    },
+    "verify_frame_counts": false,
+    "pose_source_column": "action",
+    "pose_unit_scale": 1.0
+  },
+  "embodiment": {
+    "tag": "TUM_SONATA_FRANKA",
+    "base_model": "nvidia/GR00T-H-N1.7",
+    "state_dropout_prob": 0.0,
+    "state_keys_when_not_masked": [
+      "force_torque"
+    ],
+    "streams": [
+      "wrist_camera",
+      "ultrasound"
+    ],
+    "action_horizon": 50,
+    "language_key": "task",
+    "rotation_format": "euler",
+    "proprioceptive_state_keys": [
+      "force_torque"
+    ],
+    "image_history": 1
+  },
+  "train": {
+    "recipe_initialization": "nvidia/GR00T-N1.6-3B",
+    "tune_llm": false,
+    "tune_visual": true,
+    "tune_projector": true,
+    "tune_diffusion_model": true,
+    "image_size": [
+      236,
+      414
+    ],
+    "image_crop_size": [
+      224,
+      392
+    ],
+    "random_rotation_angle": 5,
+    "color_jitter_params": {
+      "brightness": 0.12,
+      "contrast": 0.15,
+      "saturation": 0.15,
+      "hue": 0.02
+    },
+    "global_batch_size": 4,
+    "gradient_accumulation_steps": 8,
+    "gradient_checkpointing": true,
+    "optim": "adamw_torch",
+    "learning_rate": 3e-05,
+    "weight_decay": 1e-05,
+    "lr_scheduler_type": "cosine",
+    "warmup_ratio": 0.05,
+    "max_grad_norm": 1.0,
+    "max_steps": 20000,
+    "save_steps": 2000,
+    "save_total_limit": 10,
+    "seed": 42,
+    "dataloader_num_workers": 2,
+    "num_gpus": 1,
+    "include_splits": [
+      "train"
+    ],
+    "output_dir": "runs/V2-visual-last8",
+    "experiment_name": null,
+    "use_wandb": false,
+    "wandb_project": "sonata-groot",
+    "visual_freeze": {
+      "enabled": true,
+      "unfreeze_last_n": 8,
+      "expect_blocks": 24,
+      "lr_scale": 1.0
+    },
+    "loss_axes": {
+      "enabled": true,
+      "in_plane": 1.0,
+      "contact": 1.0,
+      "rotation": 1.0,
+      "contact_axis": 2
+    },
+    "checkpoint_mirror": {
+      "enabled": false,
+      "dest": "../checkpoint-archive/V2-visual-last8",
+      "strip_optimizer": true,
+      "background": true
+    }
+  },
+  "eval": {
+    "splits": [
+      "test"
+    ],
+    "stride": 5,
+    "sign_deadband_mm": 0.1,
+    "constant_velocity_window": 4,
+    "compare_reference": "copy_last",
+    "max_samples": null,
+    "output_dir": "runs/eval"
+  },
+  "streams": [
+    "wrist_camera",
+    "ultrasound"
+  ],
+  "horizon": 50,
+  "chunk_end_policy": "drop",
+  "state_dropout_prob": 0.0,
+  "embodiment_tag": "TUM_SONATA_FRANKA",
+  "base_model": "nvidia/GR00T-H-N1.7",
+  "recipe_deviations": {
+    "state_dropout_prob": {
+      "published": 1.0,
+      "this_run": 0.0
+    },
+    "tune_visual": {
+      "published": false,
+      "this_run": true
+    },
+    "coarse_pixel_dropout": {
+      "published": 0.5,
+      "this_run": null,
+      "note": "not expressible in GR00T-H, not applied: extra_augmentation_config accepts only background_noise_transforms and masked_region_transforms; any other key is silently ignored"
+    },
+    "multi_view_dropout": {
+      "published": 0.25,
+      "this_run": null,
+      "note": "not expressible in GR00T-H, not applied: no per-view dropout parameter exists in GR00T-H at this commit"
+    },
+    "visual_adaptation": {
+      "published": "vision tower fully frozen (tune_visual: false)",
+      "this_run": "last 8 of 24 vision blocks trainable",
+      "note": "tune_visual: true above is the mechanism, not the extent -- sonata_groot.visual_freeze re-freezes every vision parameter outside the last N blocks (patch_embed, pos_embed, merger and the three deepstack mergers included). The comparable control is the same config with tune_visual: false and no visual_freeze block.",
+      "lr_scale": 1.0
+    },
+    "initialization": {
+      "published": "nvidia/GR00T-N1.6-3B",
+      "this_run": "nvidia/GR00T-H-N1.7",
+      "note": "Table S2's initialization is the recipe for producing GR00T-H from the general model. This study fine-tunes GR00T-H itself. Different experiments; both defensible. See configs/train.yaml."
+    }
+  },
+  "model": {},
+  "sonata_groot_commit": "cfbf909578b313260ba7b6ac3dd2de8377ccf900",
+  "gr00t_h_commit": "d8369db7c85ae0ae9f2cbd08b5ec2ca52d69af55",
+  "dataset_revision": {
+    "subset_root": "/home/user/workspace/shiv/fine_Gr00t/data/openh/Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all",
+    "codebase_version": "v2.1",
+    "total_episodes_in_subset": 2397,
+    "total_frames_in_subset": 633604,
+    "fps": 30,
+    "splits": {
+      "train": "2:162,164:496,498:518,520:521,523:559,561:581,583:613,615:700,702:731,733:733,735:829,831:842,844:892,894:933,935:959,961:975,977:1054,1056:1056,1058:1111,1113:1113,1115:1118,1120:1257,1259:1269,1271:1275,1277:1310,1312:1328,1330:1375,1378:1378,1380:1419,1421:1427,1429:1457,1459:1483,1486:1510,1512:1532,1534:1543,1546:1579,1581:1597,1599:1607,1609:1628,1630:1643,1645:1666,1668:1671,1673:1675",
+      "val": "1677:1688,1690:1696,1698:1698,1700:1728,1730:1730,1732:1736,1738:1743,1745:1763,1765:1769,1771:1790,1792:1805,1807:1808,1810:1827,1829:1836,1838:1852,1854:1868,1870:1914",
+      "test": "1915:1920,1922:1925,1927:1938,1941:1947,1949:1981,1983:1983,1985:1988,1990:2018,2020:2024,2026:2033,2035:2068,2070:2077,2079:2086,2088:2092,2094:2116,2118:2122,2124:2135,2137:2185,2187:2188,2190:2197,2199:2250,2252:2259,2261:2272,2274:2284,2286:2286,2288:2298,2300:2300,2303:2312,2314:2315,2317:2322,2324:2324,2326:2337,2340:2364,2366:2367,2369:2394,2396:2396"
+    },
+    "video_keys": {
+      "wrist_camera": "observation.images.wrist_camera",
+      "ultrasound": "observation.images.ultrasound"
+    },
+    "download_manifest": {
+      "repo": "nvidia/PhysicalAI-Robotics-Open-H-Embodiment",
+      "subsets": [
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all"
+      ],
+      "mode": "full",
+      "patterns": [
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/meta/*",
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/README.md",
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/data/**",
+        "Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all/videos/**"
+      ]
+    },
+    "load_report": {
+      "episodes_in_metadata": 2397,
+      "episodes_missing_parquet": 0,
+      "phantom_values_seen": {
+        "abdomen_phantom": 1524,
+        "arm_phantom": 564,
+        "thyrod_phantom": 260,
+        "arm": 39,
+        "abdomen_phathom": 8,
+        "arm_phathom": 2
+      },
+      "phantom_values_requested": [
+        "arm",
+        "arm_phantom",
+        "arm_phathom"
+      ],
+      "dropped_low_centre_freq": 0,
+      "centre_freq_groups_kept": {
+        "6.7MHz": 372,
+        "bogus_0.2MHz": 189,
+        "8.4MHz": 44
+      },
+      "episodes_kept": 605
+    },
+    "total_episodes": 605
+  },
+  "split_hashes": {
+    "test": {
+      "n_episodes": 84,
+      "sha256": "e6e8b9004b02b14334a7ec63c8e5b48afde06ef29a182f9a1eef7f343972b54e",
+      "first": 1916,
+      "last": 2396
+    },
+    "train": {
+      "n_episodes": 377,
+      "sha256": "a0e7b7a4f01f188394cb4879d56edc9c40ae08f0cbbca10363b47dccf8fcf5e0",
+      "first": 3,
+      "last": 1673
+    },
+    "unassigned": {
+      "n_episodes": 100,
+      "sha256": "cadccd86c6e223a3b050729e2375ec91d35c312439e0a883e1eae10686d3d5fe",
+      "first": 163,
+      "last": 2395
+    },
+    "val": {
+      "n_episodes": 44,
+      "sha256": "4b51d9f56f511a1439965a4174f61c9421d051990f5d3a06bf7674e1e5e1772a",
+      "first": 1692,
+      "last": 1909
+    }
+  },
+  "environment": {
+    "python": "3.10.21",
+    "platform": "Linux-7.0.0-31-generic-x86_64-with-glibc2.39",
+    "versions": {
+      "numpy": "1.26.4",
+      "scipy": "1.15.3",
+      "pandas": "2.2.3",
+      "pyarrow": "25.0.0",
+      "torch": "2.7.1+cu128",
+      "transformers": "4.57.3",
+      "gr00t": "unknown"
+    },
+    "gpu": {
+      "name": "NVIDIA RTX PRO 5000 Blackwell",
+      "total_memory_gb": 47.3,
+      "count": 1
+    }
+  }
+}

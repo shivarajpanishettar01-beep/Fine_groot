@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Run outputs: checkpoints, results tables, frozen configs.
+runs/
+
+# Never commit data.
+*.parquet
+*.mp4
+
+# GR00T-H is cloned in-tree per README step 1; never commit it.
+GR00T-H/
+presentation/*.pdf
+presentation/slide-*.jpg
+presentation/_probe.pptx

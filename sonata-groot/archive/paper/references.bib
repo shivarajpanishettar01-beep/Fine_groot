@@ -1,0 +1,177 @@
+% =====================================================================
+% Bibliography for "Does the Ultrasound Image Matter?"
+%
+% These are real publications, identified by title/author/venue/arXiv ID.
+% Spot-check the arXiv identifiers and page numbers against the record before
+% submission -- they are reproduced from memory and, while I am confident in
+% the works themselves, an identifier digit is exactly the kind of thing worth
+% verifying. Entries marked NEEDS-CONFIRMATION are ones where I am confident
+% the work exists but not of the precise bibliographic form.
+% =====================================================================
+
+% ---------- The model we build on -----------------------------------
+@article{groot_n1,
+  title   = {{GR00T} {N1}: An Open Foundation Model for Generalist Humanoid Robots},
+  author  = {{NVIDIA}},
+  journal = {arXiv preprint arXiv:2503.14734},
+  year    = {2025},
+}
+
+@misc{groot_h_checkpoint,
+  title = {{GR00T-H-N1.7} model checkpoint},
+  author = {{NVIDIA}},
+  howpublished = {HuggingFace model hub, \texttt{nvidia/GR00T-H-N1.7}; code at commit \texttt{d8369db7}},
+  year = {2026},
+  note = {NEEDS-CONFIRMATION: the humanoid/`Open-H' release note or technical
+          report for this specific checkpoint, and the Table S2 training recipe
+          referenced in Section 4.3},
+}
+
+% ---------- Vision-language-action models ---------------------------
+@inproceedings{rt1,
+  title     = {{RT-1}: Robotics Transformer for Real-World Control at Scale},
+  author    = {Brohan, Anthony and Brown, Noah and Carbajal, Justice and others},
+  booktitle = {Robotics: Science and Systems (RSS)},
+  year      = {2023},
+  note      = {arXiv:2212.06817},
+}
+
+@article{rt2,
+  title   = {{RT-2}: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control},
+  author  = {Brohan, Anthony and Brown, Noah and Carbajal, Justice and others},
+  journal = {arXiv preprint arXiv:2307.15818},
+  year    = {2023},
+}
+
+@article{openvla,
+  title   = {{OpenVLA}: An Open-Source Vision-Language-Action Model},
+  author  = {Kim, Moo Jin and Pertsch, Karl and Karamcheti, Siddharth and others},
+  journal = {arXiv preprint arXiv:2406.09246},
+  year    = {2024},
+}
+
+@article{octo,
+  title   = {{Octo}: An Open-Source Generalist Robot Policy},
+  author  = {{Octo Model Team}},
+  journal = {arXiv preprint arXiv:2405.12213},
+  year    = {2024},
+}
+
+@article{pi0,
+  title   = {$\pi_0$: A Vision-Language-Action Flow Model for General Robot Control},
+  author  = {Black, Kevin and Brown, Noah and Driess, Danny and others},
+  journal = {arXiv preprint arXiv:2410.24164},
+  year    = {2024},
+}
+
+% ---------- Action chunking, diffusion heads ------------------------
+@inproceedings{act,
+  title     = {Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware},
+  author    = {Zhao, Tony Z. and Kumar, Vikash and Levine, Sergey and Finn, Chelsea},
+  booktitle = {Robotics: Science and Systems (RSS)},
+  year      = {2023},
+  note      = {arXiv:2304.13705. Introduces action chunking and temporal ensembling},
+}
+
+@inproceedings{diffusion_policy,
+  title     = {Diffusion Policy: Visuomotor Policy Learning via Action Diffusion},
+  author    = {Chi, Cheng and Feng, Siyuan and Du, Yilun and others},
+  booktitle = {Robotics: Science and Systems (RSS)},
+  year      = {2023},
+  note      = {arXiv:2303.04137},
+}
+
+@inproceedings{ddpm,
+  title     = {Denoising Diffusion Probabilistic Models},
+  author    = {Ho, Jonathan and Jain, Ajay and Abbeel, Pieter},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2020},
+  note      = {arXiv:2006.11239},
+}
+
+@inproceedings{ddim,
+  title     = {Denoising Diffusion Implicit Models},
+  author    = {Song, Jiaming and Meng, Chenlin and Ermon, Stefano},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2021},
+  note      = {arXiv:2010.02502},
+}
+
+% ---------- Imitation learning and its failure modes ----------------
+@inproceedings{dagger,
+  title     = {A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning},
+  author    = {Ross, St{\'e}phane and Gordon, Geoffrey J. and Bagnell, J. Andrew},
+  booktitle = {Artificial Intelligence and Statistics (AISTATS)},
+  year      = {2011},
+  note      = {arXiv:1011.0686. Covariate shift and compounding error in behaviour cloning},
+}
+
+@inproceedings{alvinn,
+  title     = {{ALVINN}: An Autonomous Land Vehicle in a Neural Network},
+  author    = {Pomerleau, Dean A.},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {1988},
+}
+
+% ---------- Robotic ultrasound --------------------------------------
+@article{jiang_rus_survey,
+  title   = {Robotic Ultrasound Imaging: State-of-the-Art and Future Perspectives},
+  author  = {Jiang, Zhongliang and Salcudean, Septimiu E. and Navab, Nassir},
+  journal = {Medical Image Analysis},
+  year    = {2023},
+  note    = {arXiv:2307.04080},
+}
+
+@article{jiang_tubular,
+  title   = {Autonomous Robotic Screening of Tubular Structures based only on
+             Real-Time Ultrasound Imaging Feedback},
+  author  = {Jiang, Zhongliang and Li, Zhenyu and Grimm, Matthias and others},
+  journal = {IEEE Transactions on Industrial Electronics},
+  year    = {2022},
+  note    = {NEEDS-CONFIRMATION: volume/issue/pages. Directly relevant --- image-feedback
+             vascular screening, the same task family as our phantom},
+}
+
+@article{jiang_force,
+  title  = {Automatic Normal Positioning of Robotic Ultrasound Probe based only on
+            Confidence Map Optimization and Force Measurement},
+  author = {Jiang, Zhongliang and Grimm, Matthias and Zhou, Mingchuan and others},
+  journal = {IEEE Robotics and Automation Letters (RA-L)},
+  year   = {2020},
+  note   = {NEEDS-CONFIRMATION: volume/pages. Cited for force in an outer control loop},
+}
+
+% ---------- Representations and control -----------------------------
+@inproceedings{rot6d,
+  title     = {On the Continuity of Rotation Representations in Neural Networks},
+  author    = {Zhou, Yi and Barnes, Connelly and Lu, Jingwan and Yang, Jimei and Li, Hao},
+  booktitle = {IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  year      = {2019},
+  note      = {arXiv:1812.07035. The 6D rotation encoding used by our action representation},
+}
+
+@article{hogan_impedance,
+  title   = {Impedance Control: An Approach to Manipulation},
+  author  = {Hogan, Neville},
+  journal = {Journal of Dynamic Systems, Measurement, and Control},
+  volume  = {107},
+  number  = {1},
+  pages   = {1--24},
+  year    = {1985},
+}
+
+% ---------- Datasets -------------------------------------------------
+@misc{sonata,
+  title = {{SonATA}: robotic ultrasound demonstration dataset},
+  author = {{Chair for Computer Aided Medical Procedures, Technical University of Munich}},
+  year = {2025},
+  note = {NEEDS-CONFIRMATION: formal dataset citation. Distributed within the
+          Open-H ultrasound collection used here},
+}
+
+@misc{hkbu_us,
+  title = {Simulated robotic liver ultrasound dataset},
+  author = {{Hong Kong Baptist University}},
+  year = {2025},
+  note = {NEEDS-CONFIRMATION: formal dataset citation},
+}

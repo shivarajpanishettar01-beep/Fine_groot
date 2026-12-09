@@ -1,0 +1,7 @@
+{
+  "peak_allocated_gib": 35.092589378356934,
+  "peak_reserved_gib": 36.380859375,
+  "total_gib": 47.26568603515625,
+  "global_step": 20000,
+  "headroom_gib": 10.88482666015625
+}

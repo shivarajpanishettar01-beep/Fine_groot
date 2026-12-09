@@ -1,0 +1,108 @@
+{
+  "stride": 5,
+  "fps": 30.0,
+  "split": "val",
+  "envelope": "tum",
+  "rank_by": "contact",
+  "selected": 18000,
+  "selected_by_executor": 18000,
+  "selected_by_open_loop": 20000,
+  "selected_by": {
+    "contact": 18000,
+    "executed": 18000,
+    "inplane": 18000,
+    "open-loop": 20000
+  },
+  "checkpoints": [
+    {
+      "executed_mm": 8.051630976903338,
+      "inplane_mm": 6.84892175185305,
+      "contact_mm": 3.3959852169499154,
+      "n_episodes": 44,
+      "step": 2000,
+      "method": "v3_visual_last12_ckpt2000",
+      "open_loop_mm": 13.49865534827747
+    },
+    {
+      "executed_mm": 7.7955150288429875,
+      "inplane_mm": 6.402460221224988,
+      "contact_mm": 3.474747504482461,
+      "n_episodes": 44,
+      "step": 4000,
+      "method": "v3_visual_last12_ckpt4000",
+      "open_loop_mm": 13.46655696854914
+    },
+    {
+      "executed_mm": 7.276702386723283,
+      "inplane_mm": 6.170688787664535,
+      "contact_mm": 2.9168861141704236,
+      "n_episodes": 44,
+      "step": 6000,
+      "method": "v3_visual_last12_ckpt6000",
+      "open_loop_mm": 11.30374121461694
+    },
+    {
+      "executed_mm": 6.443292886830912,
+      "inplane_mm": 5.514845936385497,
+      "contact_mm": 2.6101611147636055,
+      "n_episodes": 44,
+      "step": 8000,
+      "method": "v3_visual_last12_ckpt8000",
+      "open_loop_mm": 10.202596274623794
+    },
+    {
+      "executed_mm": 6.201206819752891,
+      "inplane_mm": 5.25238699996351,
+      "contact_mm": 2.4436014000725064,
+      "n_episodes": 44,
+      "step": 10000,
+      "method": "v3_visual_last12_ckpt10000",
+      "open_loop_mm": 9.793948162232752
+    },
+    {
+      "executed_mm": 6.1057618201517565,
+      "inplane_mm": 5.323590074294348,
+      "contact_mm": 2.2634714916992436,
+      "n_episodes": 44,
+      "step": 12000,
+      "method": "v3_visual_last12_ckpt12000",
+      "open_loop_mm": 9.720058435698116
+    },
+    {
+      "executed_mm": 5.746576689992533,
+      "inplane_mm": 4.923480135222295,
+      "contact_mm": 2.2437183191887544,
+      "n_episodes": 44,
+      "step": 14000,
+      "method": "v3_visual_last12_ckpt14000",
+      "open_loop_mm": 9.033260483837982
+    },
+    {
+      "executed_mm": 5.693798793978188,
+      "inplane_mm": 4.952449213135984,
+      "contact_mm": 2.0969534750211967,
+      "n_episodes": 44,
+      "step": 16000,
+      "method": "v3_visual_last12_ckpt16000",
+      "open_loop_mm": 9.041463888625277
+    },
+    {
+      "executed_mm": 5.455064047177093,
+      "inplane_mm": 4.745095656924183,
+      "contact_mm": 2.0413617339134182,
+      "n_episodes": 44,
+      "step": 18000,
+      "method": "v3_visual_last12_ckpt18000",
+      "open_loop_mm": 8.91786550147395
+    },
+    {
+      "executed_mm": 5.480037135960729,
+      "inplane_mm": 4.754997123168305,
+      "contact_mm": 2.0562387951914984,
+      "n_episodes": 44,
+      "step": 20000,
+      "method": "v3_visual_last12_ckpt20000",
+      "open_loop_mm": 8.835237433272551
+    }
+  ]
+}

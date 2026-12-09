@@ -1,0 +1,978 @@
+%=====================================================================
+\chapter{Visual-backbone adaptation depth}
+\label{ch:v1}
+
+Every result up to this point was obtained with the vision--language backbone
+\emph{entirely frozen}. That is the published Open-H recipe and it is the right
+default: it preserves the representations learned during surgical
+post-training, it removes the backbone's optimiser state from the memory
+budget, and it keeps the number of moving parts small. It also embeds an
+assumption nobody in this project had tested --- that a vision tower which has
+never seen an ultrasound image nevertheless produces features good enough for
+an ultrasound policy.
+
+This chapter tests that assumption at its smallest defensible increment: allow
+the \emph{final four} of the backbone's twenty-four visual transformer blocks
+to adapt, and change nothing else. It then widens the increment twice, to eight
+blocks and to twelve, and finally --- because by then the answers had stopped
+being stable --- trains one configuration a second time to find out how large a
+difference has to be before it means anything here.
+
+\paragraph{Why this experiment, and what it was really asking.} By the point
+this chapter begins, the report has already diagnosed the policy's central
+failure as one of \emph{observability}: a single B-mode frame does not
+determine probe velocity, so the policy cannot tell a stationary probe from a
+moving one and emits the training set's average motion
+(Chapter~\ref{ch:uslimits}). A partially observed problem admits two distinct
+remedies, and it is worth being explicit that this chapter pursues only one of
+them.
+
+The first is to give the policy \textbf{more capacity to interpret what it
+already sees} --- on the reasoning that a vision tower trained on natural images
+and surgical video may simply be encoding B-mode badly, and that letting it
+adapt would recover information that is present in the frame but not currently
+legible. That is the hypothesis this chapter tests, and it is a reasonable one:
+it is cheap, it is one field in a configuration file, and NVIDIA's own
+post-training guidance recommends adapting the visual backbone for a new
+embodiment.
+
+The second is to give the policy \textbf{more to see}. That remedy is pursued
+in \S\ref{sec:fullphantom}, where a second viewpoint is added, and the
+comparison between the two is the most consequential result in this report.
+We flag it here so the reader can hold both in view: this chapter spends some
+twenty-five GPU-hours on capacity, and a later section spends none on
+observation and moves the number roughly a hundred times further.
+
+\paragraph{What the chapter turned into.} It was designed as a three-point
+sweep with a clean hypothesis. It became, in addition, an account of how a
+measurement apparatus fails: the depth-8-versus-depth-4 comparison was reported
+as a win, then a null, then a null again, then a win, over two days, on the same
+two sets of weights, with only the slice changing. Section~\ref{sec:noisefloor}
+resolves that --- the quantity was below the resolution of the procedure
+measuring it --- and the resolution is, we think, more useful than the sweep the
+chapter set out to run.
+
+\section{What the backbone exposes, and what it does not}
+
+The loaded checkpoint's vision tower is \texttt{Qwen3VLVisionModel}, reached at
+\texttt{backbone.\allowbreak model.\allowbreak model.\allowbreak visual}, holding a \texttt{ModuleList} of
+twenty-four \texttt{Qwen3VLVisionBlock} modules and $407.0$\,M parameters ---
+$12.6$\,M per block, with $104.6$\,M in the patch and position embeddings, the
+final merger, and three deepstack mergers. None of this was assumed: it is read
+off the loaded model at every launch and asserted, because ``the last four
+blocks'' means a different fraction of a tower of another depth, and silently
+reinterpreting it would make this experiment incomparable to its own
+follow-ups.
+
+GR00T-H's trainability surface for that tower is a single boolean.
+\texttt{tune\_visual} trains all $407$\,M parameters or none of them; the
+language side has a \texttt{tune\_top\_llm\_layers} integer, and the vision side
+has no equivalent. Training the whole tower on $377$ episodes is the
+memorisation regime and answers a different question, so we added the missing
+knob: after the model is constructed and before the optimiser is built, the
+tower is frozen in full and the last $N$ blocks are unfrozen. Table~\ref{tab:v1params}
+gives the resulting split.
+
+\begin{table}[t]\centering
+\caption[V1 trainability]{What moves in V1. The deepstack taps read blocks $5$, $11$ and $17$,
+all of which are frozen, so three of the four feature paths into the language
+model are bit-identical to the frozen-vision control and only the block-$23$
+output changes. That is what keeps this one variable rather than four.}
+\label{tab:v1params}
+\begin{tabular}{lrr}
+\toprule
+Component & Status & Parameters (M) \\
+\midrule
+\inputtable{v1_params} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{A defect that would have produced a confident null}
+\label{sec:v1defect}
+
+\caveat{This is the most transferable finding in the chapter, and it has
+nothing to do with ultrasound. Our first attempt trained \emph{nothing} in the
+vision tower while every indicator said otherwise: \texttt{requires\_grad} was
+true on all $48$ tensors, the optimiser held all $48$, and the loss fell
+normally. The blocks did not move.
+\texttt{Qwen3VLVisionBlock} inherits \texttt{GradientCheckpointingLayer}, so
+enabling gradient checkpointing wraps every block in
+\texttt{torch.utils.checkpoint} with \texttt{use\_reentrant=True} --- the
+HuggingFace default, which GR00T-H never overrides. Reentrant checkpointing
+builds a backward graph only when an \emph{input tensor} requires grad, and the
+tower's input is \texttt{pixel\_values}, which never does. The recomputed
+forward therefore produced no parameter gradients at all, announced by a single
+\texttt{UserWarning} buried in the dataloader's output.
+Had it gone unnoticed, this experiment would have reported a clean null result
+for visual adaptation while running the frozen-vision control a second time at
+$19\%$ higher cost. We disable checkpointing on exactly the blocks that train
+--- a few megabytes of activations --- and leave the frozen twenty
+checkpointed, since backward never enters them. Any freezing scheme that
+unfreezes a middle slice of a checkpointed network, in any codebase, has this
+failure mode.}
+
+The lesson generalises past the bug: \texttt{requires\_grad} and optimiser
+membership are both necessary and neither is sufficient. Only a non-zero
+gradient shows that the computation graph reaches a parameter. Every run now
+writes per-block gradient norms to \texttt{diagnostics/gradient\_check.json} at
+the first optimiser steps, and the post-training pipeline refuses to read a
+single score until that file says the intended blocks received signal.
+
+\section{Protocol}
+
+V1 is the frozen-vision wrist+ultrasound run with exactly one field changed.
+The dataset, embodiment and evaluation configurations are byte-identical, and
+the recorded split hashes match the control's, so the two runs see the same
+episodes in the same order. Seed $42$, $20{,}000$ steps, learning rate
+$3\times10^{-5}$, micro-batch $4$ with $8$ gradient-accumulation steps for an
+effective batch of $32$, cosine schedule with $5\%$ warmup.
+
+We deliberately did \emph{not} give the pretrained visual blocks a separate,
+smaller learning rate, although the mechanism exists. A discriminative
+learning-rate ratio chosen without measuring it would be a second variable in a
+one-variable experiment; if V1 shows the blocks moving too far, that is its own
+comparison and its own run.
+
+Checkpoint selection is on validation alone. The test split is read once, for
+the selected checkpoint only, as reporting rather than selection.
+
+\section{Results}
+\label{sec:v1results}
+
+\begin{table}[t]\centering
+\caption[V1 headline]{V1 against the frozen-vision control. \inputtable{v1_headline_meta}}
+\label{tab:v1headline}
+\begin{tabular}{lrrr}
+\toprule
+Arm & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & $\times$\,\texttt{zero\_delta} \\
+\midrule
+\inputtable{v1_headline} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering
+\caption[V1 checkpoints]{Every V1 checkpoint on validation. Bold is the selected checkpoint,
+underlined the runner-up; these two are retained and the other eight were
+deleted after their scores were archived.}
+\label{tab:v1checkpoints}
+\begin{tabular}{rrrrr}
+\toprule
+Step & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & $\times$\,\texttt{zero\_delta} & Sign agr. \\
+\midrule
+\inputtable{v1_checkpoints} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\input{v1_results_prose.tex}
+
+\section{Depth 8: doubling the adapted stack}
+\label{sec:v2}
+
+One depth cannot resolve the ambiguity the first pass ended on: a small effect
+at four blocks is consistent with visual representation not being the binding
+constraint, and equally with four blocks being too small a lever to show that
+it is. The second point of the
+series separates them. V2 is V1 with \texttt{unfreeze\_last\_n} changed from
+$4$ to $8$ and nothing else --- blocks $16$--$23$ trainable, $0$--$15$ frozen.
+The dataset, embodiment and evaluation configurations are byte-identical to
+V1's, which are in turn byte-identical to the frozen control's, so all three
+arms see the same episodes in the same order.
+
+The freeze was verified on the loaded weights before launch and again inside
+the run. At optimizer step $0$ blocks $16$--$23$ carried gradient norms of
+$0.012$--$0.025$ and blocks $0$--$15$ carried none; the run's own
+\texttt{gradient\_check.json} records \texttt{pass: true} over three steps.
+This matters more than it may appear: as Section~\ref{sec:v1defect} records,
+reentrant gradient checkpointing silently produces a run in which the blocks
+are nominally trainable, appear in the optimizer, and do not move. Such a run
+reads as a clean null.
+
+\begin{table}[t]\centering
+\caption[Adaptation depth]{What trains, across the series. The action expert
+($1.42$\,B parameters) trains in all three arms; the column below is the vision
+tower alone, which is the only thing that differs.}
+\label{tab:depthparams}
+\begin{tabular}{lrr}
+\toprule
+Arm & Blocks trainable & Vision parameters trained \\
+\midrule
+\inputtable{depth_params} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cost scaled as expected and stayed inside the budget: $8$\,h\,$07$\,m for
+$20{,}000$ steps at $1.45$\,s/step, against V1's $7$\,h\,$50$\,m, with peak
+reserved memory $35.8$\,GiB of $47.3$ (V1: $35.0$). Final training loss
+$0.0703$. Inference latency is unchanged at a median of $99.1$\,ms, which is
+the expected result --- adaptation changes weights, not shapes.
+
+\section{The depth series}
+\label{sec:depthseries}
+
+\begin{table}[t]\centering
+\caption[Depth series]{Translation MAE across adaptation depth.
+\inputtable{depth_series_meta}}
+\label{tab:depthseries}
+\begin{tabular}{lrrr}
+\toprule
+Arm & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & $\times$\,\texttt{zero\_delta} \\
+\midrule
+\inputtable{depth_series} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering
+\caption[V2 checkpoints]{Every V2 checkpoint on validation. Bold is the
+selected checkpoint, underlined the runner-up; these two are retained and the
+other eight were deleted after their scores were archived.}
+\label{tab:v2checkpoints}
+\begin{tabular}{rrrrr}
+\toprule
+Step & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & $\times$\,\texttt{zero\_delta} & Sign agr. \\
+\midrule
+\inputtable{v2_checkpoints} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On validation V2's selected checkpoint reaches $8.852$~mm, $0.589\times$
+\texttt{copy\_last}; \texttt{checkpoint-20{,}000}, which the chunk metric
+prefers, reaches $8.839$. Against
+the \emph{frozen control} that is a real effect: paired over the same $44$
+episodes it wins on $30$ and loses on $14$, median delta $+0.572$~mm, Wilcoxon
+$p = 0.00156$.
+
+Against \emph{depth 4} it is not. The chunk-weighted aggregate suggests a
+$0.604$~mm improvement, and the paired test over the same episodes returns
+\textbf{26 better, 18 worse, median delta $+0.081$~mm, $p = 0.513$}. The
+aggregate gap is carried by a handful of long episodes. This is the third time
+chunk weighting has produced a conclusion the per-episode test does not
+support in this project, after E9 and V1, and the first draft of this chapter
+reported the aggregate as the headline anyway. The lesson does not appear to
+transfer by being written down; see Section~\ref{sec:audit} for the standing
+rule that replaced it.
+
+The validation curve is also the first in this series to look converged:
+$9.220$, $8.852$, $8.839$~mm at steps $16{,}000$, $18{,}000$, $20{,}000$. The
+top two are $0.013$~mm apart, comfortably inside the project's run-to-run noise
+floor of roughly $0.5\%$, so the selection between them is arbitrary and both
+are retained.
+
+\section{The first null: depth 8 does not beat depth 4}
+\label{sec:saturation}
+
+Validation is not the claim. On the held-out split the ordering does not
+survive.
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+comparison (test, $84$ episodes paired) & better / worse & median delta & Wilcoxon $p$ \\
+\midrule
+depth 8 vs depth 0 (frozen) & $65$ / $19$ & $+0.642$~mm & $4.4\times10^{-9}$ \\
+depth 4 vs depth 0 (frozen) & $62$ / $22$ & $+0.459$~mm & $8.1\times10^{-8}$ \\
+\textbf{depth 8 vs depth 4} & $\mathbf{40 / 44}$ & $\mathbf{-0.034}$~\textbf{mm} & $\mathbf{0.665}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.78\linewidth]{depth_series.pdf}
+\caption[Adaptation depth]{Translation MAE against adaptation depth. The two
+splits cross: depth~8 is the best arm on validation and is not the best arm on
+test, where it is indistinguishable from depth~4 ($p = 0.665$ paired). Every
+adapted arm clears the frozen control on test at $p < 10^{-6}$. The shaded band
+is the seed-to-seed spread of a single configuration ($0.524$~mm,
+\S\ref{sec:noisefloor}): every point past depth~4 sits inside it, which is the
+real content of the crossing.}
+\label{fig:depthseries}
+\end{figure}
+
+Adapting the visual backbone helps, and the evidence for it is now strong from
+two independent arms at $p \approx 10^{-8}$ and $10^{-9}$. \textbf{Doubling the
+adapted stack from four blocks to eight is not measurable here, on either
+split.} Depth 8 against depth 4 is a null on test ($p = 0.665$) and a null on
+validation ($p = 0.513$). Depth~8 records $9.352$~mm on test against depth~4's
+$9.253$ --- a gap of $0.098$~mm, $1.1\%$, in the \emph{wrong} direction from
+what validation predicted --- and the paired test over the same episodes is a
+clean null, better on $40$ and worse on $44$. That gap is $0.19\times$ the
+seed-to-seed spread of a single configuration (\S\ref{sec:noisefloor}), which
+is the reason it is not measurable and the reason ``buys nothing'' would be the
+wrong way to say so.
+
+It is tempting to explain this with a generalisation gap. Depth~8 moves from
+$8.852$~mm on validation to $9.352$ on test ($+5.6\%$); depth~4 moves the other
+way, $9.443 \rightarrow 9.253$ ($-2.0\%$); the frozen control degrades $+3.6\%$;
+and depth~12, added later, moves $8.918 \rightarrow 9.335$ ($+4.7\%$).
+An earlier draft read that as capacity overfitting and built a set of
+recommendations on it.
+
+That reading does not survive its own error bars, and the pattern should have
+warned us: it is not monotone in depth. If additional trainable capacity caused
+the gap, the \emph{frozen} arm would generalise best, and it does not.
+
+Bootstrapping the aggregate over episodes gives the reason.
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+ & mean (mm) & 95\% CI & width \\
+\midrule
+\inputtable{depth_ci} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Episode-weighted, on each arm's \emph{selected} checkpoint, so these
+rows use the same basis as every other table in this chapter. An earlier
+version of this table was chunk-weighted and quoted depth~8 at
+\texttt{checkpoint-20{,}000}, the chunk metric's winner, while the series
+tables reported \texttt{checkpoint-18{,}000}, the one actually selected and
+carried to test.
+
+The confidence interval on a validation aggregate is about $3.9$~mm wide, and
+on a test aggregate about $3.2$~mm. The gaps being interpreted are
+$0.1$--$0.3$~mm. \textbf{Every unpaired comparison of aggregates in this
+chapter is below the resolution of the instrument that produced it}, and the
+generalisation-gap argument is withdrawn. The three arms' intervals overlap
+almost completely on both splits.
+
+Paired comparisons are unaffected, because pairing removes the between-episode
+variance that dominates these intervals: depths~4, 8 and~12 each beat the
+frozen control on $84$ paired episodes ($p = 8.1\times10^{-8}$ for depth~4,
+$6.9\times10^{-7}$ for depth~12), and are indistinguishable from one another
+(\S\ref{sec:depth12}). Those are the results that stand.
+
+One qualification travels with this. Test has now been read for three arms in
+this chapter, and each reading makes the split slightly less held-out than the
+last. The three comparisons above were fixed in advance by the design of the
+series rather than chosen after inspecting it, and no checkpoint was selected
+on test; but the honest description of the final number is a series that
+consumed its held-out split, not one that retains it for a fourth arm. A depth
+$12$ arm would need a fresh split, and this chapter does not recommend one.
+
+\section{What depth does buy: reproduction fidelity}
+\label{sec:fidelity}
+
+Translation MAE is a distance averaged over a $50$-step chunk, and
+Section~\ref{sec:step1} shows how much of that average belongs to the far end
+of the horizon: the fiftieth step contributes roughly $17$~mm to the frozen
+control's test figure and the first contributes about half a millimetre. An
+aggregate weighted that heavily toward extrapolation cannot say whether the
+policy reproduces the \emph{shape} of the demonstrated action. Three quantities
+that can are reported in every evaluation and have never been read across arms.
+
+\begin{table}[t]\centering
+\caption[Reproduction fidelity]{Reproduction fidelity across adaptation depth.
+\texttt{magnitude\_ratio} is predicted travel over true travel, where $1.000$
+is correct and below it is under-travel; \texttt{direction\_cosine} is
+agreement with the true direction of motion. \texttt{copy\_last} is shown last
+because it reads pose history the policy never sees, which makes it the bar for
+``is this motion useful'' and the wrong bar for ``did the image contribute''.}
+\label{tab:depthfidelity}
+\begin{tabular}{lrrrr}
+\toprule
+Arm & Trans.\ MAE (mm) & Rot.\ MAE ($^\circ$) & \texttt{magnitude\_ratio} & \texttt{direction\_cosine} \\
+\midrule
+\inputtable{depth_fidelity} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{depth_fidelity.pdf}
+\caption[Reproduction fidelity against depth]{Rotation error and
+\texttt{magnitude\_ratio} on the test split against adaptation depth. Both move
+monotonically where translation MAE (Figure~\ref{fig:depthseries}) does not.
+The differences are small, no paired test was run on them, and the overall
+depth-8-versus-depth-4 comparison is a null --- read these as suggestive, and
+note the vertical scales are narrow.}
+\label{fig:depthfidelity}
+\end{figure}
+
+Two columns move monotonically with depth on the held-out split where
+translation MAE does not. Rotation error falls $2.159 \rightarrow 2.128
+\rightarrow 2.084^\circ$, and \texttt{magnitude\_ratio} rises $0.868
+\rightarrow 0.888 \rightarrow 0.895$, closing roughly a fifth of the frozen
+control's $13\%$ systematic under-travel. \texttt{direction\_cosine} does not
+follow the pattern: it peaks at depth~4 ($0.828$) and falls slightly at
+depth~8 ($0.819$), with all three arms close to \texttt{copy\_last}'s $0.808$.
+
+These differences are small and no paired test was run on them, so they are
+suggestive rather than established --- and the overall depth-8-versus-depth-4
+comparison is a null, which bounds how much can be claimed. What they do
+establish is methodological: a depth that is invisible to the headline distance
+is not necessarily invisible in the quantities that describe whether the action
+was reproduced. Those quantities are not currently part of checkpoint
+selection, which means an improvement in them cannot presently be selected for.
+
+A second reading of \texttt{magnitude\_ratio} belongs with
+Section~\ref{sec:clip}. Part of the under-travel it measures is not the
+policy's to fix: the $[-5,5]$ clip removes up to $39.56$~mm of travel from
+$3.5\%$ of training targets, and those are the largest-motion chunks. A ceiling
+below $1.000$ is therefore expected regardless of adaptation depth, and the
+distance from $0.895$ to $1.000$ should not be read entirely as headroom.
+
+\section{Under the controller, the series is flat}
+\label{sec:executor}
+
+Every number to this point is open-loop chunk error: the mean error of a
+50-step prediction measured from a fresh anchor. A receding-horizon controller
+never consumes a chunk that way. At a replan stride of five frames it plays the
+first five steps and then replans on a new observation --- and those are
+precisely the steps where this policy is weakest. It loses to
+\texttt{copy\_last} on translation until step $14$ and to \texttt{zero\_delta}
+on \emph{rotation} until step $7$ (Section~\ref{sec:step1}). The chunk mean is
+therefore dominated by a part of the prediction the robot never executes.
+
+We replayed all three arms through \texttt{RecedingHorizonExecutor}, the same
+object the rig control loop uses, fed from the recorded chunks rather than from
+a GPU. Ground truth is the recorded path; the metric is the error of what the
+controller actually commanded.
+
+\begin{table}[t]\centering
+\caption[Executed error]{Executed error against the recorded path, test split,
+84 episodes, replan stride $5$ ($167$\,ms at 30\,Hz). This is the same
+prediction data as Table~\ref{tab:depthseries}, consumed the way a controller
+consumes it.}
+\label{tab:depthexecutor}
+\begin{tabular}{lrrr}
+\toprule
+Arm & Executed (mm) & In-plane (mm) & Contact (mm) \\
+\midrule
+\inputtable{depth_executor} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The envelope had to be calibrated first}
+\label{sec:envelope}
+
+The first version of this table was wrong, and the way it was wrong is worth
+recording because it is the same error as the \texttt{oracle} row of
+Section~\ref{sec:step1}: a floor assumed rather than measured.
+
+\texttt{EnvelopeLimits} bounds a commanded chunk --- per-step and per-chunk $z$
+caps, an in-plane cap, a workspace and a force stop --- and its defaults are
+the \emph{measured rig values}, taken from a UR7e on a vascular phantom where
+the probe barely moves. TUM is a Franka performing full abdominal sweeps.
+Replayed under the rig envelope, those limits clamp the demonstrations
+themselves:
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+rig limit & value & binds on TUM \\
+\midrule
+in-plane per chunk & $6.0$\,mm & $81.2\%$ of chunks \\
+$|z|$ per chunk & $2.0$\,mm & $47.5\%$ of chunks \\
+$|z|$ per step & $0.5$\,mm & $14.1\%$ of steps \\
+force stop & $10.0$\,N & \emph{halts} $15.1\%$ of chunks \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Feeding the executor the ground-truth chunks under those limits produced
+$22.2$\,mm of ``executed error'' --- $98.7\%$ of the in-plane figure --- with
+no model involved at all. Every executed number is measured against that floor,
+so under the rig envelope the quantity being ranked was the interaction between
+a policy and another robot's safety envelope.
+
+\texttt{EnvelopeLimits.for\_tum()} sets each cap at the p99 of TUM's own
+demonstrated motion, which is the rule the rig's own limits were derived by:
+in-plane $250$\,mm, $|z|$ per chunk $165$, $|z|$ per step $3.6$ in contact and
+$5.3$ in approach, force stop $25$\,N. Under it the ground-truth replay scores
+$\mathbf{0.214}$\,\textbf{mm}. These are an offline evaluation envelope for a
+recorded dataset and must never be loaded onto a robot.
+
+\subsection{What the corrected replay says}
+
+\textbf{The adaptation-depth effect still disappears.} The three arms span
+$0.157$\,mm --- $5.867$, $5.710$ and $5.750$\,mm for depths $0$, $4$ and $8$,
+against a ground-truth floor of $0.214$. On the chunk metric the same three
+arms reach $p = 4.4\times10^{-9}$ for frozen-versus-depth-8. Two metrics
+computed from identical predictions still disagree about whether the effect
+exists, and the disagreement was not an artefact of the envelope.
+
+The policy's advantage over momentum, however, was an artefact, and in the
+direction that flattered momentum. Open-loop the policy is $38\%$ better than
+\texttt{copy\_last}; under the corrected envelope it is $\mathbf{33\%}$ better
+executed ($5.750$ against $8.523$\,mm) rather than the $4.8\%$ the clamped
+replay reported. \textbf{Executed contact-axis error is $2.30$\,mm against
+momentum's $3.62$}, a $36\%$ reduction, consistent across all three arms.
+
+\subsection{Selection, and the axis that carries it}
+\label{sec:executorselection}
+
+Because the metrics disagree, the one that selects checkpoints matters. Both
+are computed for every checkpoint --- the replay needs no GPU, only the
+per-episode arrays the evaluation already writes --- but the choice turns out
+not to be between two metrics. It is between four, and they disagree with each
+other.
+
+\begin{table}[t]\centering
+\caption[Selection by axis]{Which checkpoint each quantity selects, on
+validation. Bold is the axis that now decides.}
+\label{tab:executorselection}
+\begin{tabular}{lllll}
+\toprule
+Arm & Contact & Executed (3D) & In-plane & Chunk MAE \\
+\midrule
+\inputtable{executor_selection} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Under the corrected envelope depth $4$ is unanimous --- all four quantities
+name \texttt{checkpoint-18000} --- and depth $8$ is nearly so, with only the
+open-loop chunk mean dissenting in favour of \texttt{checkpoint-20000}, whose
+validation score is $0.013$\,mm away.
+
+That agreement is itself a result. Under the rig envelope the same four
+quantities named four \emph{different} checkpoints, which read as a deep
+disagreement about what a good checkpoint is. Most of it was the envelope.
+
+\textbf{Selection is now the executed contact-axis error}, for three measured
+reasons.
+
+\emph{It is the axis that learns.} Across the ten checkpoints of a run the
+in-plane component of executed error improves by $2.3\%$ (depth 4) and $2.6\%$
+(depth 8). The contact component improves by $23.5\%$ and $30.5\%$. Twenty
+thousand training steps buy almost nothing in the plane of the sweep and a
+quarter to a third of the contact error.
+
+\emph{It is the axis that discriminates.} A selector that cannot separate
+checkpoints is not selecting.
+
+\begin{table}[t]\centering
+\caption[Selector spread]{Range of each quantity across a run's ten
+checkpoints, absolute and as a percentage of that quantity's best value. A
+metric with a few per cent of spread is close to choosing at random.}
+\label{tab:selectionspread}
+\begin{tabular}{lrrr}
+\toprule
+Quantity & Depth 4 (V1) & Depth 8 (V2) & Depth 12 (V3) \\
+\midrule
+\inputtable{selection_spread} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Under the corrected envelope every executed component discriminates: across
+V2's ten checkpoints the contact axis spans $54.0\%$ of its best, the 3D total
+$47.1\%$ and the in-plane component $47.4\%$. Contact is chosen because it is
+the component that \emph{learns} --- the argument above --- not because the
+others fail to separate checkpoints.
+
+Under the \emph{rig} envelope they did fail to separate them, and that is worth
+recording as a caution rather than deleted: the 3D total spanned $5.1\%$ and
+in-plane $2.7\%$, because both were $98.7\%$ floor. A selector can be flattened
+by a mis-calibrated replay into looking like a metric that simply does not
+discriminate, which is indistinguishable from a metric that has nothing to say.
+
+\emph{It is the axis that matters.} Contact is probe pressure. It governs
+acoustic coupling and therefore image quality, and it is the axis on which a
+scan can injure. It is also the axis momentum cannot model, because contact
+force is not a smooth continuation of recent motion --- which is why the
+policy's margin there ($\approx 42\%$ below \texttt{copy\_last}, $\approx 60\%$
+below \texttt{zero\_delta}) is the one result in this chapter that survives
+every reframing of the metric.
+
+\subsection{A retention scare that was also the envelope}
+
+Under the rig envelope the contact axis selected \texttt{checkpoint-16000} on
+depth $8$, and that checkpoint had already been deleted: the run was pruned to
+the top two by the 3D executed total, on which 16000 ranked third. Written up
+at the time, this read as a defect in the retention policy --- one metric wide,
+four metrics in play, and a selected checkpoint lost.
+
+Recalibrating the envelope dissolved it. The top two by contact are
+\texttt{checkpoint-18000} and \texttt{checkpoint-20000} for both arms, which
+are exactly the two retained on disk. Nothing was lost, and the apparent
+disagreement between retention and selection was the same clamping that
+produced the $22$\,mm floor.
+
+The caution survives the instance, because the structure that allowed it is
+real: the prune keeps the top two by one quantity, and if several quantities
+genuinely disagree by more than the noise floor, a selected checkpoint can be
+deleted irrecoverably. \texttt{after\_training\_visual.sh} now prints the four
+winners and warns when they differ, before any deletion. What this episode
+actually demonstrates is narrower and more useful: \textbf{a mis-calibrated
+replay does not announce itself as a broken metric. It announces itself as a
+disagreement between metrics}, and the temptation is to arbitrate the
+disagreement rather than to audit the instrument.
+
+\subsection{What this does not license}
+
+Replay is not closed loop, and no quantity of logged data makes it so. The
+chunks were conditioned on observations recorded along the demonstrated path;
+once the executed path diverges, the correct next observation is one nobody
+recorded. This measures executor mechanics --- temporal ensembling, the
+deadband, the envelope, chunk staleness --- against ground truth. That is
+strictly more than the chunk metric measures and strictly less than a robot
+would tell you, and the flat result above should be read as ``the depth
+difference does not survive the controller's mechanics'', not as ``the arms
+would behave identically on hardware''.
+
+One consequence is worth stating plainly for anyone continuing this work: the
+temporal ensembling the executor performs already averages across overlapping
+chunks, which is itself a partial remedy for the near-field deficit. Splicing
+\texttt{copy\_last} into the first eight steps of each chunk improves the
+open-loop figure by $7.7\%$ ($9.322 \rightarrow 8.601$\,mm --- measured on
+depth~8's \texttt{checkpoint-20{,}000}, which is why the baseline differs from
+the $9.352$ reported for its selected \texttt{checkpoint-18{,}000} above ---
+replicated on three arms and both splits, with a \texttt{zero\_delta} placebo
+that makes it $1.340$\,mm worse) and improves the \emph{executed} figure by under $1.2\%$.
+The open-loop gain is largely a gain against a metric, not against the robot.
+
+\section{Rescored on the training distribution, and what it reorders}
+\label{sec:fullphantom}
+
+Every number above is an \emph{arm-phantom} number. Training applies no
+phantom filter --- the run logs record $1{,}629$ episodes after split
+filtering, all phantoms --- while the evaluation configuration filters to
+\texttt{arm\_phantom}, leaving $84$ test episodes of $444$. There is no
+reference to a phantom anywhere in the training code path; the filter is
+reader-side only. Splits stay disjoint, so this is not leakage. It is a
+population mismatch: the chapter reports an arm-phantom view of a
+multi-phantom model, and until now nothing said so.
+
+Rescoring all four arms on the full test split, and adding E7 --- the
+ultrasound-only arm, which had never been scored there --- reorders the
+chapter.
+
+\begin{table}[t]\centering
+\caption[Arms on the training distribution]{Every arm on the distribution
+training actually uses. \inputtable{full_phantom_meta}}
+\label{tab:fullphantom}
+\begin{tabular}{lrrrr}
+\toprule
+Arm & Trans.\ MAE (mm) & \multicolumn{2}{c}{95\% CI} & $\times$\,\texttt{copy\_last} \\
+\midrule
+\inputtable{full_phantom_levels} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering
+\caption[Paired increments]{Each increment, paired per episode over the same
+$444$ test episodes. The wrist camera is worth more than twenty times the
+entire adaptation-depth series.}
+\label{tab:fullphantompairs}
+\begin{tabular}{lrrr}
+\toprule
+Increment & $\Delta$ (mm) & 95\% CI & Better\,/\,worse \\
+\midrule
+\inputtable{full_phantom_pairs} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The wrist camera is the effect; adaptation depth is a rounding
+error beside it.} Adding a probe-mounted camera moves held-out translation
+error by $-17.635$\,mm, improving $439$ of $444$ episodes. The whole depth
+series --- two full training runs and roughly sixteen GPU hours --- moves it by
+$-0.858$\,mm combined, of which the second doubling contributes $-0.149$. The
+camera is worth $20.5\times$ everything adaptation depth has produced here. A
+chapter that reads as a study of adaptation depth is, on the training
+distribution, a study of a camera with an adaptation-depth footnote.
+
+\paragraph{The arm-only split understated it, in the direction opposite to the
+one we predicted.} We expected the single-phantom subset to \emph{flatter} the
+result, because \texttt{copy\_last} is far stronger there ($15.045$\,mm
+chunk-weighted against $25.861$ on all phantoms): an easier subset for momentum
+should compress a model's advantage. Measured like for like, episode-weighted,
+the E7$\to$E8 gap is $0.316$ on the arm subset and $0.343$ on the full split,
+and the absolute increment doubles from $-8.596$\,mm to $-17.635$. The
+prediction was wrong in sign. We record it as scored rather than repair it: the
+subset was unrepresentative, and reasoning about \emph{which way} an
+unrepresentative subset distorts a result is not a substitute for scoring it on
+the right one.
+
+\paragraph{What it does not overturn.} The depth increments keep their sign and
+their ordering, and both remain significant on $444$ paired episodes
+($p = 1.3\times10^{-28}$ and $5.0\times10^{-5}$). What changes is the
+magnitude they should be read against. It also does not license a causal claim
+about depth: each arm is a single training run, so a paired test over episodes
+establishes that two particular checkpoints differ, not that depth produced the
+difference --- the episodes are pseudo-replicates for that question, and a
+seed replicate is what would settle it.
+
+\section{Where the aggregate comes from}
+\label{sec:phasebreakdown}
+
+Table~\ref{tab:fullphantom} reports one number per arm over $20{,}209$
+chunks. Those chunks are not alike. Segmenting them by phase --- contact force
+below $1.5$\,N is \texttt{approach}, the first half-second after contact is
+\texttt{contact onset}, and in-contact chunks split on whether the probe is
+moving --- shows that the headline is carried by a minority of the data, and
+that one phase has never been won by any model in this project.
+
+\begin{table}[t]\centering
+\caption[Per-phase breakdown]{Every arm, by phase.
+\inputtable{phase_breakdown_meta}}
+\label{tab:phasebreakdown}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Phase & Chunks & \texttt{zero\_delta} & \texttt{copy\_last} & E7 & E8 & V1 & V2 \\
+\midrule
+\inputtable{phase_breakdown} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The headline is carried by $31\%$ of the data.} On
+\texttt{approach} the adapted arms beat momentum by $3.3\times$
+($19.1$ against $63.2$\,mm) and the wrist camera alone accounts for
+$24.2$\,mm of that. On \texttt{sweeping} --- $12{,}146$ chunks, $60\%$ of the
+split --- the best arm beats \texttt{copy\_last} by $16\%$, and E7 and E8 are
+separated by $0.066$\,mm, which is to say not separated at all. The camera's
+$17.6$\,mm is almost entirely \texttt{approach} and \texttt{contact onset}.
+This is the mechanism behind a pattern reported throughout this document:
+momentum is near its ceiling on smooth sweeps, and a model can only win where
+the operator's motion is not a continuation of recent motion.
+
+\paragraph{Every model loses \texttt{holding} to standing still.} At
+$2.061$\,mm, \texttt{zero\_delta} is the best method on the $417$ chunks where
+the probe is in contact and not moving. The best model reaches $2.537$ and the
+worst $2.687$, and adaptation makes it worse before it makes it better:
+E7 $2.545 \to$ E8 $2.687$. Capacity does not help here and was never going to.
+A single B-mode frame of a stationary probe and of a probe sweeping at
+$5$\,mm\,s$^{-1}$ are nearly the same image, so velocity is unobservable from
+the observation the policy is given, and the loss-minimising output is the
+training set's average motion. The policy creeps because it cannot tell that it
+should not. That is a property of the observation, not of the weights, and it
+predicts that image history --- two to four frames, making motion visible in
+the image itself --- is the intervention this failure requires. It has not been
+run.
+
+\paragraph{The depth increments flip sign between slices, and the noise floor
+says why.} Rescored here, depth $8 \to 12$ is $-0.234$~mm with an interval
+excluding zero ($283/161$ episodes). On the arm-only split the same comparison
+was $+0.034$~mm and not significant --- opposite in sign \emph{and} in verdict.
+Neither is wrong: both are correctly computed on the population they describe.
+What reconciles them is \S\ref{sec:noisefloor}. Against a $0.524$~mm floor,
+depth $4 \to 8$ is $0.28\times$ and depth $8 \to 12$ is $0.45\times$ --- both
+below the spread between two runs of one configuration. A sub-resolution
+quantity does not have a stable sign, and re-slicing it will keep producing
+verdicts that look like findings. The wrist camera, at $33.7\times$ the floor,
+is the only effect in this table that a change of slice cannot touch.
+
+\paragraph{The depth increments are a mixture, not a uniform gain.} V2 wins
+\texttt{approach} and \texttt{contact onset} by about $0.24$\,mm and
+\emph{loses} \texttt{sweeping} to V1 ($5.037$ against $4.972$). The aggregate
+difference of $0.149$\,mm is a small gain on $37\%$ of chunks partly cancelled
+by a small loss on $60\%$. Reporting it as a single number is not wrong, but it
+describes a trade rather than an improvement.
+
+\paragraph{Provenance.} Every figure in this table was recomputed from the
+saved per-chunk arrays by an independent code path
+(\texttt{scripts/verify\_arms\_from\_arrays.py}), which bypasses the streaming
+accumulator that produced the published numbers and reproduces each arm's
+episode-level result to $1.1\times10^{-5}$\,mm. Until this check existed every
+table in this report came from a single implementation with nothing to
+disagree with it.
+
+\section{Depth 12, and where the series ends}
+\label{sec:depth12}
+
+V3 extends the sweep to twelve of twenty-four blocks --- half the tower,
+$151.2$\,M trainable parameters. One variable against V2: \texttt{diff} over
+the two profiles returns three lines, of which one is
+\texttt{unfreeze\_last\_n}. Seed $42$, $20{,}000$ steps, $8$\,h\,$24$\,m at
+$1.53$\,s/step, peak reserved memory $36.38$\,GiB of $47.27$. The gradient
+check passed: blocks $12$--$23$ carried gradient across three optimizer steps
+and blocks $0$--$11$ carried none.
+
+\begin{table}[t]\centering
+\caption[Depth series with V3]{The adaptation-depth series, complete.
+\inputtable{depth_series_v3_meta}}
+\label{tab:depthseriesv3}
+\begin{tabular}{lrrrr}
+\toprule
+Arm & Depth & Trans.\ MAE (mm) & $\times$\,\texttt{copy\_last} & Dir.\ cosine \\
+\midrule
+\inputtable{depth_series_v3} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering
+\caption[Depth increments]{Each increment, paired per episode. Only the first
+one survives its own interval.}
+\label{tab:depthpairs}
+\begin{tabular}{lrrrr}
+\toprule
+Increment & $\Delta$ (mm) & 95\% CI & Better\,/\,worse & $p$ \\
+\midrule
+\inputtable{depth_series_v3_pairs} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Beyond four blocks, nothing is detectable here.} Unfreezing the tower at
+all is a real effect: $-0.708$\,mm, $62$ of $84$ episodes, interval
+$[-0.946, -0.489]$, $p = 8.1\times10^{-8}$. No subsequent doubling is
+detectable. Depth $4 \to 8$ moves $-0.065$\,mm with an interval spanning zero;
+depth $8 \to 12$ moves $+0.034$\,mm, also spanning zero, and in the wrong
+direction. Depths $4$, $8$ and $12$ are mutually indistinguishable on held-out
+data, and the whole series is worth what its first step was worth
+($-0.740$\,mm against the frozen control, essentially all of it delivered by
+the first four blocks). \S\ref{sec:noisefloor} explains why no design of this
+shape could have said otherwise: both increments are below the spread between
+two runs of one configuration, so ``indistinguishable'' here means
+\emph{unresolvable}, not \emph{zero}.
+
+\paragraph{The three predictions, scored as written.} They were registered in
+the profile header before the run, because a verdict on this comparison had
+already changed four times by re-slicing the same two checkpoints
+(\S\ref{sec:fullphantom}).
+
+\emph{P1 --- depth 12 will not improve on depth 8 beyond the seed gap.}
+\textbf{Held, and more cleanly than predicted}: depth 12 does not improve on
+depth 8 at all. The paired difference is $+0.034$\,mm --- slightly worse --- with
+an interval containing zero, so no comparator gap is needed to dismiss it.
+
+\emph{P2 --- whatever moves will move on the contact axis, not in-plane.}
+\textbf{Held on the axis, silent on the direction.} From depth $8$ to $12$ the
+in-plane error changes by $+0.000$\,mm and the contact axis by $+0.057$. Contact
+is indeed the only axis that moves; the prediction did not say which way, and it
+moved the wrong way.
+
+\emph{P3 --- \texttt{direction\_cosine} will not beat momentum.}
+\textbf{Failed as written.} V3 reaches $0.816$ against \texttt{copy\_last}'s
+$0.808$, so it does edge above it, as do all three adapted arms
+($0.828$, $0.818$, $0.816$) and the frozen control ($0.810$). The margin is
+$0.008$ and no interval was computed for it, so we do not claim the difference
+is real --- but the prediction as phrased is not supported. What the numbers do
+support is the weaker claim the prediction was protecting: depth does not
+improve directional agreement. V3 at $0.816$ is \emph{below} V1 at $0.828$.
+
+\paragraph{What this does not establish.} Each depth is a single training run,
+so a paired test over episodes shows that two particular checkpoints differ ---
+not that depth caused it. The episodes are pseudo-replicates for a claim about
+a training configuration, and the honest comparator is the spread between two
+runs of the same configuration, which a seed replicate measures and this series
+does not.
+
+\section{The noise floor, and what it does to this chapter}
+\label{sec:noisefloor}
+
+Every comparison above is between arms trained once each. That design can show
+two checkpoints differ; it cannot show a training configuration caused the
+difference, because the episodes are pseudo-replicates for that question and
+the run is the unit of analysis. The comparator it needs is the spread between
+two runs of the \emph{same} configuration, and until now this report did not
+have one --- it inherited a ``$\sim$0.5\% run-to-run'' figure measured on a
+different arm and never checked it here.
+
+\texttt{v1\_visual\_last4\_seed43} is that measurement: V1 again, byte-identical
+but for \texttt{seed: 43}. It is not an experiment. It is the ruler.
+
+\begin{table}[t]\centering
+\caption[Seed replicate]{The same configuration, twice.
+\inputtable{seed_gap_meta}}
+\label{tab:seedgap}
+\begin{tabular}{lrrr}
+\toprule
+Step & $\Delta$ (mm) & 95\% CI & $p$ \\
+\midrule
+\inputtable{seed_gap} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\centering
+\caption[Effects against the floor]{Every effect this report measures, in units
+of the noise floor. One of them is unambiguous.}
+\label{tab:vsfloor}
+\begin{tabular}{lrr}
+\toprule
+Effect & Size (mm) & $\times$ noise floor \\
+\midrule
+\inputtable{seed_gap_compare} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The depth increments were never resolvable.} Two identical
+configurations differ by $0.524$~mm on average, and by $0.269$~mm at the
+checkpoint both runs selected. The increments this chapter set out to measure
+are $0.065$~mm and $0.034$~mm --- \textbf{eight and fifteen times below the
+floor of the procedure that produced them}. No analysis could have rescued
+them, and the four different verdicts this comparison received
+(\S\ref{sec:fullphantom}) are what that looks like from the inside: a quantity
+below an instrument's resolution will read differently every time the slice
+changes, and each reading will look like a finding.
+
+We therefore withdraw the phrasing this chapter used before the replicate
+existed --- that the series ``saturates at four blocks'', which asserts the
+later increments are truly zero. What the data supports is weaker and more
+useful: \textbf{the
+increments are far below the noise floor of a single-run design, so no depth
+conclusion beyond ``adapting at all helps'' is expressible from this
+experiment.} Resolving a $0.1$~mm effect against a $0.5$~mm floor would need on
+the order of three runs per arm --- roughly $75$ GPU-hours --- to decide
+something worth a tenth of a millimetre. We do not recommend it.
+
+\paragraph{One claim survives comfortably, and it is not about depth.} The
+wrist camera is $33.7\times$ the floor, on $439$ of $444$ episodes. Adapting
+the tower at all is $1.4\times$ --- real on a paired test at
+$p = 8.1\times10^{-8}$, but no longer comfortably clear of run-to-run
+variation, and we now report it with that qualification rather than without.
+The honest summary of this report's offline work is that it measured one effect
+conclusively, and that effect was an additional \emph{observation}, not
+additional capacity.
+
+\paragraph{What this measurement is not.} Two runs give one seed difference.
+The six matched steps re-measure that single difference rather than sampling
+six of them, so this bounds the floor and does not estimate its distribution;
+a third seed would be needed for that. It is also validation, $44$ episodes,
+while the depth comparisons were test with $84$. The magnitude comparison
+holds; the splits are not the same.
+
+\section{What this chapter still cannot settle}
+\label{sec:v1cannot}
+
+Written after the depth-12 arm and the seed replicate, so it supersedes the
+limits listed when only four blocks had been trained.
+
+\textbf{Closed: lever size.} At four blocks it was not possible to distinguish
+``visual representation is not the binding constraint'' from ``four blocks is
+too small a lever to show that it is'': $50.4$\,M parameters against an action
+expert of $1.42$\,B that was already training is about $3.4\%$ of what moves.
+Tripling to $151.2$\,M answers it. The lever was large enough; the remaining
+uncertainty is not about lever size.
+
+\textbf{Reopened, then closed differently: whether the later increments are
+zero.} An earlier draft of this section said the second doubling ``adds nothing
+on held-out data''. With the seed replicate in hand that claim is too strong and
+is withdrawn: the increments are not demonstrably zero, they are
+\emph{unresolvable} --- $0.28\times$ and $0.45\times$ the spread between two
+runs of one configuration (\S\ref{sec:noisefloor}). The distinction matters,
+because ``zero'' invites the conclusion that the representation is saturated,
+while ``unresolvable'' says only that this experiment could not see it and that
+seeing it would cost roughly three runs per arm.
+
+\textbf{Partly answered, and worse than feared.} The concern was that an
+open-loop chunk metric on smooth demonstrations is a weak instrument: a
+constant-velocity baseline that reads no image already beats
+\texttt{copy\_last} on this task. Section~\ref{sec:executor} measures it
+rather than worrying about it, and the finding is sharper than the worry. Under
+the controller the three arms span $0.011$\,mm where the chunk metric spans
+$0.446$, and the chunk metric discriminates between checkpoints roughly twelve
+times more strongly than the executor does. Selection has been moved onto the
+executed error. What remains open is that replay is still not closed loop, so
+neither metric has been validated against a robot.
+
+\textbf{Still open.} Nothing here is a claim about the robot. The adaptation changes
+\texttt{requires\_grad} on existing parameters and leaves the action
+representation, the output shape, the units and the inference interface
+untouched --- verified against the standalone policy-contract path --- but a
+checkpoint that trains successfully offline has not been shown to be safe on a
+UR7e, and this chapter does not show it.

@@ -1,0 +1,11 @@
+{
+  "n": 6865,
+  "denoising_steps": null,
+  "action_samples": 1,
+  "seed": 0,
+  "model_unit_scale": 1.0,
+  "mean_ms": 98.3697402821424,
+  "median_ms": 98.1531269972038,
+  "p95_ms": 100.34564000088722,
+  "max_ms": 790.5135859982693
+}

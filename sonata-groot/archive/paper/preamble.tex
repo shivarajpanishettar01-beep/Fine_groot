@@ -1,0 +1,81 @@
+% Shared preamble for main.tex and supplementary.tex.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage[hidelinks,breaklinks]{hyperref}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric,patterns}
+
+% Architecture-diagram palette. Frozen components blue, trained orange, the
+% masked state pathway red -- the last is the variable this report isolates.
+\definecolor{frozen}{HTML}{3D6FA8}
+\definecolor{trained}{HTML}{D98324}
+\definecolor{masked}{HTML}{C2453A}
+\definecolor{datacol}{HTML}{5B8C4A}
+
+\tikzset{
+  blk/.style={rounded corners=2pt, draw, thick, align=center,
+              font=\small, inner sep=4pt, minimum height=8mm},
+  frz/.style={blk, draw=frozen, fill=frozen!10},
+  trn/.style={blk, draw=trained, fill=trained!12},
+  msk/.style={blk, draw=masked, fill=masked!10},
+  dat/.style={blk, draw=datacol, fill=datacol!10},
+  io/.style={blk, draw=black!45, fill=black!4},
+  fl/.style={-{Stealth[length=2.2mm]}, thick, draw=black!60},
+  flx/.style={-{Stealth[length=2.2mm]}, thick, draw=masked, dashed},
+  lbl/.style={font=\scriptsize\itshape, text=black!65},
+}
+
+\graphicspath{{figures/}}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,parsep=0pt,topsep=3pt}
+
+\definecolor{codebg}{HTML}{F6F6F4}
+\definecolor{accent}{HTML}{1F5FA8}
+\definecolor{warn}{HTML}{C2453A}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  breaklines=true, frame=single, rulecolor=\color{black!15},
+  columns=fullflexible, keepspaces=true, showstringspaces=false,
+  xleftmargin=4pt, xrightmargin=2pt, aboveskip=6pt, belowskip=6pt,
+}
+
+% A boxed note for caveats that must not be skimmed past.
+\newcommand{\caveat}[1]{%
+  \begin{center}\fcolorbox{warn!40}{warn!5}{%
+  \begin{minipage}{0.95\linewidth}\small\textbf{\textcolor{warn}{Caveat.}} #1\end{minipage}}\end{center}}
+
+% listings ships `sh` with a bash dialect but no top-level `bash` language;
+% \lstset{language=bash} would abort with "Couldn't load requested language".
+\lstdefinelanguage{bash}{
+  morekeywords={export,cd,python,conda,for,do,done,if,then,fi,echo,source},
+  sensitive=true,
+  morecomment=[l]{\#},
+  morestring=[b]",
+  morestring=[b]',
+}
+
+\newcommand{\inputtable}[1]{\input{tables/#1.tex}}
+
+% Long \texttt{} paths cannot hyphenate and overflow the margin.
+% emergencystretch lets TeX loosen a paragraph rather than overflow it.
+\emergencystretch=3em
+
+% Several generated tables have 8-11 numeric columns. Tightening the
+% intercolumn padding keeps them inside the text block.
+\setlength{\tabcolsep}{4pt}

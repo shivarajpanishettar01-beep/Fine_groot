@@ -1,0 +1,53 @@
+# HKBU (OpenH_HKBU_Ultravision) — ultrasound-only dataset config.
+#
+# Reference config for the consolidated HKBU dataset (scripts/consolidate_hkbu.py).
+# The training/eval scripts read configs/dataset.yaml; to use HKBU, copy this
+# over it (or load it directly via load_dataset_config(path)).
+#
+# HKBU is a SEPARATE embodiment from TUM/SonATA: synthetic liver ultrasound,
+# single view, poses in millimetres + quaternion, 20 Hz. It is NOT co-normalised
+# with TUM — GR00T-H gives it its own action head and temporal_stats. This repo's
+# reader converts it to metres + Euler at read time via the two fields below, so
+# the mm/degree metrics stay valid.
+
+# NOTE: $SONATA_ROOT overrides this at load time -- set it on the
+# workstation rather than editing this line.
+root: ../data/openh
+subset: Ultrasound/hkbu_all
+
+# Ultrasound only — the only view HKBU has, and the unifier across TUM/HKBU/rig.
+streams:
+  - ultrasound
+
+# No phantom column in HKBU; keep everything (empty = no filter).
+phantom_values: []
+min_centre_freq_mhz: 0.0
+
+# The genuine current pose lives in observation.state (action[t] == state[t+1]),
+# so there is no state leak — read the pose from there, not from `action`.
+pose_source_column: observation.state
+# HKBU stores millimetres; scale to metres so thresholds/metrics match TUM.
+pose_unit_scale: 0.001
+
+# Horizon: HKBU is 20 Hz with SHORT episodes (median 46 frames, p10=26). The
+# TUM default of 50 (2.5 s here) would drop 54% of episodes for having too few
+# future frames. 16 (0.8 s) keeps 100% of episodes; 25 (1.25 s) keeps 91%.
+# Regenerate meta/temporal_stats.json whenever this changes.
+horizon: 16
+chunk_end_policy: drop
+eval_stride: 5
+
+# Split is BY CT CASE (consolidate_hkbu.py), written into meta/info.json as
+# contiguous index ranges. No anatomy appears in two splits.
+splits:
+  train: train
+  val: val
+  test: test
+
+# HKBU's per-episode instruction (segment navigation text) is the language;
+# every episode of one segment shares it after offset-suffix stripping.
+held_out_instructions:
+  enabled: true
+  key: text
+
+verify_frame_counts: false

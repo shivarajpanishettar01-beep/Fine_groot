@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=67", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sonata-groot"
+version = "0.1.0"
+description = "Vision-only offline evaluation of GR00T-H on the TUM SonATA robotic ultrasound dataset"
+requires-python = "==3.10.*"
+# Runtime dependencies are supplied by environment.yml (conda) plus the
+# GR00T-H checkout. Listing them here as well would let pip resolve a second,
+# conflicting torch. Deliberately empty.
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["sonata_groot*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# So a fresh clone runs without `pip install -e .` first. Harmless when the
+# package is installed -- the installed copy and src/ are the same files.
+pythonpath = ["src"]
+# Default run is pure logic only, so the suite is meaningful on a laptop with
+# no dataset and no GPU. Opt in explicitly:
+#   pytest -m needs_data
+#   pytest -m needs_gpu
+#   pytest -m ""            (everything)
+addopts = "-m 'not needs_data and not needs_gpu' -q"
+markers = [
+    "needs_data: requires the SonATA dataset on local disk (workstation only)",
+    "needs_gpu: requires a CUDA GPU and the GR00T-H model stack (workstation only)",
+]

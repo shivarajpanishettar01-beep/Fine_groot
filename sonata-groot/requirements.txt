@@ -1,0 +1,53 @@
+# Pip requirements for the SonATA / GR00T-H offline evaluation study.
+# ---------------------------------------------------------------------------
+# This installs ONLY the light "tier 1/2" stack: the numeric libraries, config
+# parsing, and test tooling. It deliberately does NOT list torch, transformers,
+# flash-attn, torchcodec or deepspeed. Those come from the GR00T-H checkout so
+# that the exact pins in its pyproject.toml win -- installing torch from two
+# sources is the fastest way to a broken CUDA environment. See README.md.
+#
+#     python -m pip install -r requirements.txt
+#     python scripts/check_env.py --tier 1
+#
+# TWO THINGS PIP CANNOT PROVIDE, and you must handle separately:
+#
+#   1. Python 3.10, exactly. GR00T-H declares requires-python == 3.10.*, and its
+#      torch/flash-attn wheels are cp310 builds. Create the interpreter first:
+#          conda create -n shiv_offline python=3.10   (or python3.10 -m venv)
+#      A 3.11/3.12 venv will fail to install GR00T-H later.
+#
+#   2. ffmpeg + ffprobe WITH AN AV1 DECODER. SonATA video is AV1. `pip install`
+#      cannot install the ffmpeg binary, and several builds silently decode AV1
+#      to an empty array. Install it from conda-forge (built with libdav1d) or
+#      your system package manager, then verify:
+#          conda install -c conda-forge ffmpeg
+#          ffmpeg -hide_banner -decoders | grep -i av1     # want libdav1d
+#
+# Pins match GR00T-H's pyproject.toml so its later `pip install -e .` is a no-op
+# for these packages rather than a downgrade. If you change one, expect the
+# GR00T-H install to fight you.
+# ---------------------------------------------------------------------------
+
+# Numeric stack -- versions matched to GR00T-H.
+numpy==1.26.4
+scipy==1.15.3
+pandas==2.2.3
+pyarrow>=15
+matplotlib==3.10.1
+
+# Rig bag conversion. `rosbags` is a pure-Python rosbag2 reader -- no ROS
+# installation needed. Pillow decodes the rig's ultrasound frames, which are
+# PNG-compressed inside sensor_msgs/Image (see src/sonata_groot/rig.py).
+rosbags>=0.9.16
+Pillow>=10.0
+
+# Config, metadata, progress.
+PyYAML>=6.0
+tqdm>=4.66
+jsonlines==4.0.0
+huggingface_hub>=0.26
+tyro==0.9.17
+
+# Test tooling (tier 1 runs with no dataset and no GPU).
+pytest>=8.0
+pytest-timeout>=2.3

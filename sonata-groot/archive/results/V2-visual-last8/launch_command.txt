@@ -1,0 +1,1 @@
+torchrun --nproc_per_node=1 --master_port=29500 /home/user/workspace/shiv/fine_Gr00t/sonata-groot/scripts/groot_entrypoint.py train --config /home/user/workspace/shiv/fine_Gr00t/sonata-groot/runs/V2-visual-last8/train_config.yaml --embodiment-config configs/profiles/v2_visual_last8/embodiment.yaml

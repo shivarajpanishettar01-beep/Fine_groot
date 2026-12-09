@@ -1,0 +1,128 @@
+# SonATA dataset selection and target construction.
+#
+# Every field here is frozen into the run artifact (see runconfig.py). If two
+# results tables disagree, the first thing to compare is these values.
+
+# Local download root -- the --out you passed to scripts/download_openh.py.
+# Overridden by $SONATA_ROOT when that is set.
+root: ../data/openh
+
+# Subset path under `root`. Matched as a substring against the discovered
+# LeRobot roots (those containing meta/info.json), exactly as the downloader
+# does, so a partial path is fine.
+subset: Ultrasound/tum/computer_aided_medical_procedures_camp_lab/sonata_all
+
+# --------------------------------------------------------------------------
+# Episode filtering
+# --------------------------------------------------------------------------
+
+# Phantom identity is free text in SonATA and is spelled three ways for the arm
+# subset. All three are the same phantom. Matching only "arm_phantom" silently
+# drops roughly half the arm episodes.
+#   Other subsets have equivalent typos: thyrod_phantom, abdomen_phathom.
+phantom_values:
+  - arm_phantom
+  - arm
+  - arm_phathom
+
+# 189 of the 605 arm episodes log a 0.2 MHz centre frequency. The ACUSON 12L3
+# is a 6.7-8.4 MHz linear array, so that is an unset default, not a measurement.
+#
+# We FLAG rather than DROP, and 0.0 means no filtering. Measured on the real
+# data before choosing:
+#
+#   - all three frequency groups are the same probe, same 192 elements, same
+#     51.3 mm field of view; only the frequency field differs (and depth, 5.5
+#     vs 6.5 cm)
+#   - the 0.2 MHz episodes are interleaved through the dataset -- 173 separate
+#     runs, mostly single episodes -- not a distinct session
+#   - they are spread proportionally across train/val/test (129/22/38)
+#   - all 6 of their sub-tasks also occur in the other groups; none is unique
+#
+# So it is a metadata field logged wrong at random, in a column this study
+# never feeds to the model. Dropping would cost 31% of the arm data to fix
+# nothing. Every episode carries `centre_freq_group`, so the frequency split is
+# available as an analysis breakdown and an ablation axis instead.
+#
+# Set this to 1.0 to restore the strict filter.
+min_centre_freq_mhz: 0.0
+
+# --------------------------------------------------------------------------
+# Streams
+# --------------------------------------------------------------------------
+# Short names. They are resolved against the feature keys in meta/info.json --
+# the video directories are named after the FULL feature key
+# (videos/chunk-000/observation.images.ultrasound/...), so a substring filter
+# like '/ultrasound/' matches nothing and yields an empty, successful run.
+# Order matches GR00T-H's tum_sonata_franka config: external context first.
+streams:
+  - tpv_camera
+  - wrist_camera
+  - ultrasound
+
+# --------------------------------------------------------------------------
+# Targets
+# --------------------------------------------------------------------------
+
+# Action horizon, in frames at 30 Hz. 50 (1.67 s) is the published value --
+# Open-H paper Table S2 -- and what GR00T-H's SonATA config ships.
+#
+# Shortening it does NOT save memory: the processor pads every chunk up to the
+# model's internal max_action_horizon and masks the padding out of the loss, so
+# the model runs at full width either way. It is a semantics knob -- how far
+# ahead you are asking the policy to commit -- not a memory knob.
+#
+# If you do shorten it, keep it equal to configs/embodiment.yaml:action_horizon
+# (runconfig.py asserts this) and regenerate meta/temporal_stats.json, which is
+# computed per timestep and is silently wrong at the old horizon.
+horizon: 50
+
+# There is no rotation-representation option. The Open-H paper normalises every
+# dataset in the corpus to relative end-effector control with 6D rotation, and
+# GR00T-H's SonATA config uses exactly that (REL_XYZ_ROT6D + XYZ_ROT6D). Targets
+# are always (horizon, 9): 3 relative translation + 6D rotation. Euler is
+# derived at load for reporting and is never a target.
+
+# "drop" or "pad". Drop is the default: no invented ground truth at the episode
+# tail. Never mix the two across runs you intend to compare.
+chunk_end_policy: drop
+
+# Stride between chunk starts when enumerating evaluation samples. 1 uses every
+# frame; larger values thin a 600k-frame dataset down to something that
+# evaluates in minutes. Baselines and the model always use the same stride.
+eval_stride: 5
+
+# --------------------------------------------------------------------------
+# Splits
+# --------------------------------------------------------------------------
+# SonATA ships train/val/test ranges in meta/info.json. We use them as given.
+# After filtering to arm episodes the proportions will not be 70/10/20 any
+# more; dataset.py reports what they actually are and does not re-split.
+splits:
+  train: train
+  val: val
+  test: test
+
+# Second evaluation split: test episodes whose instruction template does not
+# appear anywhere in the training split. Same trained model, evaluated twice.
+held_out_instructions:
+  enabled: true
+  # Which instruction field defines a "template". Measured on the arm subset:
+  #
+  #   sub_task   19 distinct in train, 0 test episodes unseen  -> unusable
+  #   task        2 distinct (placement/scanning)              -> unusable
+  #   text      146 distinct in train, 15 test episodes unseen -> usable
+  #
+  # `text` it is, and it is the right semantics anyway: these 15 episodes use
+  # phrasings never seen in training while their underlying sub_task WAS seen,
+  # which makes this a language-generalisation test rather than a new-task test.
+  # 15 episodes is a small sample -- report the count alongside the numbers.
+  key: text
+
+# --------------------------------------------------------------------------
+# Integrity
+# --------------------------------------------------------------------------
+# Assert that every video's frame count equals the parquet row count. This is
+# slow on the full subset (one ffprobe per video), so it is off during training
+# and on in scripts/verify_dataset.py.
+verify_frame_counts: false

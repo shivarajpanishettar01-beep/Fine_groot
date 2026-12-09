@@ -1,0 +1,28 @@
+{
+  "runs/eval/v2_visual_last8-checkpoint-20000-val": {
+    "episodes": 44,
+    "mean_unweighted_mm": 13.379871118919072,
+    "mean_chunk_weighted_mm": 8.838533957499095,
+    "median_mm": 11.647855581584595,
+    "iqr_mm": [
+      7.777940854956231,
+      16.99637883524519
+    ],
+    "worst_episode": 1779,
+    "worst_mm": 35.52245115563885,
+    "best_episode": 1793,
+    "best_mm": 3.824108055614938,
+    "win_rate_zero_delta": 0.9772727272727273,
+    "losses_zero_delta": 1,
+    "win_rate_copy_last": 0.9318181818181818,
+    "corr_ratio_vs_displacement": -0.3382830712661273,
+    "low_motion_median_displacement_mm": 18.170128925592117,
+    "high_motion_median_displacement_mm": 38.735182015605126,
+    "low_motion_losses": "1/22",
+    "high_motion_losses": "0/22",
+    "low_motion_median_ratio": 0.43983041727499195,
+    "high_motion_median_ratio": 0.38694927648708444,
+    "lost_median_displacement_mm": 18.048627706226387,
+    "won_median_displacement_mm": 29.226019946796143
+  }
+}

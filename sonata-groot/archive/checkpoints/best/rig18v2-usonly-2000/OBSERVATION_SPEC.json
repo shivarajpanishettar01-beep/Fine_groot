@@ -1,0 +1,43 @@
+{
+  "video": {
+    "streams": [
+      "tpv_camera",
+      "wrist_camera",
+      "ultrasound"
+    ],
+    "order_matters": true,
+    "note": "order is the order the model receives the views in; must match the checkpoint's registered embodiment.",
+    "resolution_hw": [
+      480,
+      640
+    ],
+    "channels": 3,
+    "dtype": "uint8",
+    "colour": "RGB",
+    "model_crop_hw": [
+      224,
+      392
+    ],
+    "note_crop": "the model resizes then crops internally to 224x392."
+  },
+  "state": {
+    "key": "eef_pose",
+    "role": "REL_XYZ_ROT6D reference frame (delta_indices=[0])",
+    "masked_at_inference": true,
+    "state_dropout_prob": 1.0,
+    "note": "vision-only: a learned mask token replaces the encoded state. eef_pose is still required as the reference pose at t; in SonATA it equals the action column (the state leak), so it is never fed as a feature. Project 2 supplies the true UR7e EEF pose here."
+  },
+  "language": {
+    "key": "task",
+    "type": "instruction string",
+    "note": "one natural-language instruction per step."
+  },
+  "temporal": {
+    "observation_timesteps": 1,
+    "note": "single frame at t; no history window reaches the model."
+  },
+  "coordinate_frame": "robot base frame",
+  "translation_units": "metres",
+  "rotation_units": "radians",
+  "euler_convention": "extrinsic xyz (scipy 'xyz')"
+}

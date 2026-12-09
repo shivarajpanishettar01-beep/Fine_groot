@@ -1,0 +1,21 @@
+# Bifurcation, annotated language, arm B (B-mode + wrist + pose_delta + force).
+# Identical to prelim_bif_lang_B1 except action_alignment (the 2026-12-07 one-step fix,
+# AUDIT_REPORT.md section D). Same for all three seeds.
+tag: NEW_EMBODIMENT
+base_model: nvidia/GR00T-H-N1.7
+state_dropout_prob: 0.0
+state_keys_when_not_masked:
+  - force_torque
+  - pose_delta
+proprioceptive_state_keys:
+  - force_torque
+  - pose_delta
+streams:
+  - wrist_camera
+  - ultrasound
+rotation_format: quat
+action_horizon: 16
+# us_teleop stores action[t] == state[t+1]: delta_indices 0..15, so chunk step k is the
+# pose at t+k, the same thing run_eval scores. run_train.py checks this against the parquet.
+action_alignment: next_pose
+language_key: task
