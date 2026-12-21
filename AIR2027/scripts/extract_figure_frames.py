@@ -10,6 +10,8 @@ VATA 4-vein phantom, 30 fps). Frames are chosen by their per-frame step descript
   ep 0, frame 604  "Keep both branches of vein in view."                         -> two separate lumens
   ep 2, frame 265  "The probe stays on non bifurcated vein instead of ..."       -> wrong vein
 The third-person and wrist-camera frames are ep 0, frame 604 (the same instant as the two-lumen B-mode frame).
+Filmstrip: ultrasound frames 120, 375, 472, 604, 750 of ep 0 (lowering, vein centred, toward trunk, both branches,
+lifting off) -> us_ep0_fNNN.png, used on the episode timeline of fig_system.
 """
 from __future__ import annotations
 
@@ -31,6 +33,11 @@ PICKS = [  # (camera, episode, frame, file name, expected step-description prefi
     ("ultrasound", 2, 265, "us_wrong_vein.png", "The probe stays on non bifurcated vein"),
     ("tpv_camera", 0, 604, "tpv_rig.png", "Keep both branches of vein in view"),
     ("wrist_camera", 0, 604, "wrist.png", "Keep both branches of vein in view"),
+    ("ultrasound", 0, 120, "us_ep0_f120.png", "Lower the probe onto the phantom"),
+    ("ultrasound", 0, 375, "us_ep0_f375.png", "Keep vein centred"),
+    ("ultrasound", 0, 472, "us_ep0_f472.png", "Scan along vein toward the trunk"),
+    ("ultrasound", 0, 604, "us_ep0_f604.png", "Keep both branches of vein in view"),
+    ("ultrasound", 0, 750, "us_ep0_f750.png", "Lift the probe off the phantom"),
 ]
 
 

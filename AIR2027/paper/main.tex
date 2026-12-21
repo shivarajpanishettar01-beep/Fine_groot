@@ -5,6 +5,7 @@
 \documentclass[sigconf]{acmart}
 
 \usepackage{xcolor}
+\newcommand{\cnum}[1]{\textcolor[HTML]{B8352B}{\textbf{(#1)}}}
 \newcommand{\TBD}[1]{\textcolor{red}{[TBD: \detokenize{#1}]}}
 \input{generated/macros}
 \setlength{\emergencystretch}{1.5em}
@@ -189,18 +190,21 @@ small.
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig_system}
-  \caption{The complete system. (a) Recording platform: a UR7e arm holds the linear probe transverse to the vein of a
-  VATA 4-vein vascular-access phantom; a wrist camera is mounted on the probe holder. (b) The streams recorded at the
-  same instant of one episode: short-axis B-mode (here both branches in view), the wrist-camera image, the contact
-  force along the probe axis, and the per-frame scan phase (grey: approach and contact; light and mid blue: target
-  localisation and sweep; green: view acquisition). (c) The benchmark: every encoder is followed by the same logistic
-  head and the same threshold rule fixed on the training session; the time-only control enters the same head without an
-  image; detections are scored per frame and by offline replay. All images are real frames from the released sample of
-  the recordings.}
-  \Description{Left: photograph of a robot arm holding an ultrasound probe on a skin-coloured phantom block. Middle: an
-  ultrasound image with two dark lumens, a camera view of the phantom from the probe, a force trace with a plateau
-  during contact and a coloured phase strip. Right: boxes for split, encoder, shared head and threshold, a dashed box for
-  the time-only control, and two evaluation boxes.}
+  \caption{Overview. (a) Recording rig: a UR7e arm holds a linear probe in the short-axis view over a VATA 4-vein
+  vascular-access phantom, with a camera on the probe holder. (b) One recorded episode on its clock: real B-mode frames
+  (no contact, vein centred, trunk, both branches, lifted), the contact force, the annotated scan phase and the
+  both-branches label. The dashed curve sketches a detector that reads only the clock: when the view is reached at a
+  similar time in every episode, such a score already ranks frames well without seeing an image. (c) The benchmark.
+  Red numbers mark our contributions: \cnum{1} train on one recording session and test on the other;
+  \cnum{2} the time-only control, which enters the same logistic head as every image encoder;
+  \cnum{3} LoRA adaptation of GR00T-H; \cnum{4} offline robot replay that counts
+  false alarms on the wrong vein. Images, force and labels are real and come from the released sample of the recordings
+  (episode 0); the dashed curve is schematic.}
+  \Description{Left: photograph of a robot arm holding an ultrasound probe on a skin-coloured phantom block. Middle: five
+  ultrasound frames along an episode above a force trace, a coloured phase strip, a label strip with a short positive
+  segment, a dashed rising curve labelled time-only score and a time axis. Right: two session cards with two and eight
+  episode tiles, an ultrasound frame entering a GR00T-H box and a clock entering the same logistic head, and two
+  evaluation boxes, one showing a crossed-out ultrasound frame of the wrong vein.}
   \label{fig:system}
 \end{figure*}
 
@@ -230,12 +234,15 @@ bifurcated vein. The phase is also the auxiliary training target of the LoRA obj
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{figures/fig_task}
-  \caption{The branch-view task. Left: short-axis imaging planes across a venous bifurcation (sketch). Right: real
-  B-mode frames from the two kinds of plane, chosen by their per-frame step description: (A) scanning along the trunk,
-  one lumen, a negative; (B) both branches visible as separate anechoic lumens, a positive.}
-  \Description{Left: a Y-shaped vessel on a block with two translucent vertical planes, one across the trunk and one
-  across the two branches. Right: two ultrasound images, the first with one dark lumen, the second with two adjacent
-  dark lumens.}
+  \caption{The branch-view task on the VATA 4-vein phantom. Top: our drawing of the phantom from its published
+  layout (not to scale): a superficial vein, a non-bifurcated vein, the target vein that splits into two branches and a
+  deep vein, with two short-axis imaging planes, A across the trunk and B across the branches. Bottom: real B-mode
+  frames, chosen by their per-frame step description: (A) the trunk, one lumen, a negative; (B) both branches visible
+  as separate anechoic lumens, a positive; (C) the probe on a non-bifurcated vein, the wrong-vein case of the replay
+  audit; and the phantom seen by the wrist camera.}
+  \Description{Top: a translucent skin-coloured block with four tubes inside; one tube splits into two; two blue planes
+  under black probe footprints cut the trunk and the branches. Bottom: three ultrasound images, with one lumen, two
+  adjacent lumens and one small lumen, and a photograph of the phantom under the probe.}
   \label{fig:task}
 \end{figure}
 
@@ -337,13 +344,17 @@ began, is causal and is used for replay.
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig_groot}
-  \caption{How the GR00T-H feature is taken. The wrist slot receives a black frame, so the ultrasound tokens cannot
-  absorb probe position from the external camera. The ultrasound image yields 64 tokens that pass the 16 kept
-  language-model layers under causal attention; the feature $\phi_t$ is the mean of their hidden states. Because the
-  instruction follows the image tokens, it cannot change $\phi_t$. LoRA adapters (red) sit on the attention of both
-  transformers; the action head is not used.}
-  \Description{Flow from a black wrist image and an ultrasound image into a vision encoder, a row of token squares
-  (wrist, ultrasound, text), a language-model block and a mean-pooling block that outputs the feature vector.}
+  \caption{GR00T-H, drawn as in the GR00T N1 report, and where our probe attaches. The vision-language model
+  (System~2) turns each image into 64 tokens and the instruction into text tokens; the diffusion-transformer action head
+  (System~1) is not used. The wrist slot receives a black frame, so the ultrasound tokens cannot absorb probe position
+  from the external camera. Our branch-view probe (red) averages the language-model states of the 64 ultrasound tokens
+  into $\phi_t$ and applies the shared logistic head. Because the instruction follows the image tokens under causal
+  attention, it cannot change $\phi_t$. In the LoRA regime, adapters sit on the attention of both transformers; in the
+  frozen regime, none are used.}
+  \Description{Left: a black wrist image, an ultrasound image, an instruction box and a greyed robot-state box. Middle:
+  a large box for the vision-language model containing a vision encoder, a text tokenizer, rows of token squares and a
+  language-model block, with red LoRA tags. Right: a greyed dashed action-head box marked not used, and a red dashed box
+  with a mean-pooling block and a logistic head fed from the language model.}
   \label{fig:groot}
 \end{figure*}
 
