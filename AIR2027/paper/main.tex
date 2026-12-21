@@ -190,20 +190,21 @@ small.
   \centering
   \includegraphics[width=\textwidth]{figures/fig_system}
   \caption{Overview. (a) Recording rig: a UR7e arm holds a linear probe in the short-axis view over a VATA 4-vein
-  vascular-access phantom. (b) A held-out pilot episode of session S2 (test session of the S1$\to$S2 split), all data:
-  three real B-mode frames (their times are marked on the axis), the contact force, the annotated phase, the branch-view
-  label, and the scores of two detectors fitted on S1, each with its threshold $\theta$ from S1 (dashed; shading
-  marks frames at or above $\theta$). The clock score uses no image and crosses $\theta$ inside the positive window;
-  LoRA-adapted GR00T-H stays above its $\theta$ from the first scored frame. Over all seven S2 test episodes the
-  clock reaches AUROC \R{time_only_frac}{branch_view}{s1_to_s2}{auroc} and LoRA GR00T-H
+  vascular-access phantom. (b) Pilot episode 0 of session S2, held out in the S1$\to$S2 split; everything shown is data: three B-mode
+  frames (times marked on the axis), the contact force, the annotated phase, the branch-view label, and the scores of
+  two detectors fitted on S1 (each row has its own scale; dashed: the threshold $\theta$ set on S1). The clock
+  control reads only the elapsed time, yet within this episode it ranks every positive frame above every negative one,
+  while LoRA-adapted GR00T-H scores negatives and positives alike and stays above its in-sample $\theta$ throughout
+  (the AUROC on this episode is printed under each row label). Pooled over the seven S2 episodes with branch-view frames, the clock reaches AUROC
+  \R{time_only_elapsed}{branch_view}{s1_to_s2}{auroc} and LoRA GR00T-H
   \R{groot_lora}{branch_view}{s1_to_s2}{auroc}. (c) The benchmark protocol. Numbers mark the contributions:
   (1) fit on one recording session and test on the other; (2) the time-only control, fitted with the same head form as
-  every image encoder; (3) LoRA adaptation of GR00T-H; (4) offline robot replay that counts false alarms on the wrong
+  every image encoder but separately; (3) LoRA adaptation of GR00T-H; (4) offline robot replay that counts false alarms on the wrong
   vein. Frames and force are from the released sample, whose episode~0 is this pilot episode.}
   \Description{Left: photograph of a robot arm holding an ultrasound probe on a skin-coloured phantom block. Middle:
   three ultrasound frames above a force trace, a phase strip, a label strip with a positive segment, a purple clock score
-  that rises and crosses its dashed threshold inside the positive segment, and a blue LoRA score that stays above its
-  threshold throughout, over a time axis. Right: two session cards with two and eight episode tiles, an ultrasound frame
+  that rises steadily and peaks in the positive segment, and a blue LoRA score that stays high on negative and positive
+  frames alike, over a time axis. Right: two session cards with two and eight episode tiles, an ultrasound frame
   entering an image encoder and a dashed elapsed-time box, each feeding its own logistic head, and two evaluation boxes.}
   \label{fig:system}
 \end{figure*}
@@ -239,7 +240,8 @@ bifurcated vein. The phase is also the auxiliary training target of the LoRA obj
   and C. Top right: section at B with depths to scale (vendor description; lateral spacing and the diameters of the
   non-target veins are schematic). Bottom: real B-mode frames at the three footprints, chosen by their per-frame step
   description; arrowheads mark the lumens. (A) the trunk, one lumen, a negative; (B) both branches as separate anechoic
-  lumens, a positive; (C) the deep vein, a wrong-vein negative of the replay audit.}
+  lumens, a positive; (C) the deep vein: wrong-vein frames lie outside the
+  branch-view task and are used only in the replay audit and as hard negatives.}
   \Description{Top left: a rectangle with three grey bands and a dark blue band that splits into two, crossed by three
   black bars labelled A, B and C. Top right: a rectangle with five circles at increasing depths, two dark blue circles
   side by side. Bottom: three ultrasound images with white arrowheads: one lumen, two adjacent lumens with a teal
@@ -346,7 +348,7 @@ began, is causal and is used for replay.
   \centering
   \includegraphics[width=\columnwidth]{figures/fig_groot}
   \caption{How the GR00T-H feature is read. The wrist (W) and ultrasound (U) images are encoded into 64 tokens each
-  and the instruction into text tokens (T); the language model runs under causal attention (right: query rows, key
+  and the fixed task instruction of the checkpoint into text tokens (T); the language model runs under causal attention (right: query rows, key
   columns), so the U states see the W tokens but never the T tokens. We therefore feed a black wrist frame, and the
   instruction cannot change $\phi_t$, the mean of the U states, which goes to the logistic head. LoRA adapters sit on
   the tagged blocks in the LoRA regime; the frozen regime uses none, full fine-tuning trains both transformers, and

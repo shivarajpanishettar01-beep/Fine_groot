@@ -12,7 +12,7 @@ VATA 4-vein phantom, 30 fps). Frames are chosen by their per-frame step descript
 The third-person and wrist-camera frames are ep 0, frame 604 (the same instant as the two-lumen B-mode frame).
 Episode 0 of the sample is pilot episode 0 (session S2: same 895 frames, same view window 18.23-22.03 s), so its
 frames line up with the pilot labels and scores. Timeline frames: 270 (trunk, one lumen), 604 (both branches),
-780 (probe lifted) -> us_ep0_fNNN.png. The trunk frame of fig_task is frame 270 (a single lumen, far from the fork).
+450 (scan along, near the fork) -> us_ep0_fNNN.png. The trunk frame of fig_task is frame 270 (a single lumen, far from the fork).
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ PICKS = [  # (camera, episode, frame, file name, expected step-description prefi
     ("wrist_camera", 0, 604, "wrist.png", "Keep both branches of vein in view"),
     ("ultrasound", 0, 270, "us_ep0_f270.png", "Keep vein"),
     ("ultrasound", 0, 604, "us_ep0_f604.png", "Keep both branches of vein in view"),
-    ("ultrasound", 0, 780, "us_ep0_f780.png", "Lift the probe off the phantom"),
+    ("ultrasound", 0, 450, "us_ep0_f450.png", "Scan along vein toward the trunk"),
 ]
 
 
