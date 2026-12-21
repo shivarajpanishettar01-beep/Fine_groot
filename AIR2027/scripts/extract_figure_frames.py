@@ -6,12 +6,13 @@
 
 Dataset: github.com/shivarajpanishettar01-beep/OpenH-V2_Sample (LeRobot v3.0, UR7e + Telemed MPRO-L40S on the
 VATA 4-vein phantom, 30 fps). Frames are chosen by their per-frame step description, not by eye:
-  ep 0, frame 472  "Scan along vein toward the trunk in the transverse view."   -> one lumen (trunk)
+  ep 0, frame 270  "Keep vein centred in the transverse view." (pilot phase scan_along) -> one lumen (trunk)
   ep 0, frame 604  "Keep both branches of vein in view."                         -> two separate lumens
   ep 2, frame 265  "The probe stays on non bifurcated vein instead of ..."       -> wrong vein
 The third-person and wrist-camera frames are ep 0, frame 604 (the same instant as the two-lumen B-mode frame).
-Filmstrip: ultrasound frames 120, 375, 472, 604, 750 of ep 0 (lowering, vein centred, toward trunk, both branches,
-lifting off) -> us_ep0_fNNN.png, used on the episode timeline of fig_system.
+Episode 0 of the sample is pilot episode 0 (session S2: same 895 frames, same view window 18.23-22.03 s), so its
+frames line up with the pilot labels and scores. Timeline frames: 270 (trunk, one lumen), 604 (both branches),
+780 (probe lifted) -> us_ep0_fNNN.png. The trunk frame of fig_task is frame 270 (a single lumen, far from the fork).
 """
 from __future__ import annotations
 
@@ -28,16 +29,14 @@ REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "paper" / "figures" / "source"
 
 PICKS = [  # (camera, episode, frame, file name, expected step-description prefix)
-    ("ultrasound", 0, 472, "us_trunk.png", "Scan along vein toward the trunk"),
+    ("ultrasound", 0, 270, "us_trunk.png", "Keep vein"),
     ("ultrasound", 0, 604, "us_branches.png", "Keep both branches of vein in view"),
     ("ultrasound", 2, 265, "us_wrong_vein.png", "The probe stays on non bifurcated vein"),
     ("tpv_camera", 0, 604, "tpv_rig.png", "Keep both branches of vein in view"),
     ("wrist_camera", 0, 604, "wrist.png", "Keep both branches of vein in view"),
-    ("ultrasound", 0, 120, "us_ep0_f120.png", "Lower the probe onto the phantom"),
-    ("ultrasound", 0, 375, "us_ep0_f375.png", "Keep vein centred"),
-    ("ultrasound", 0, 472, "us_ep0_f472.png", "Scan along vein toward the trunk"),
+    ("ultrasound", 0, 270, "us_ep0_f270.png", "Keep vein"),
     ("ultrasound", 0, 604, "us_ep0_f604.png", "Keep both branches of vein in view"),
-    ("ultrasound", 0, 750, "us_ep0_f750.png", "Lift the probe off the phantom"),
+    ("ultrasound", 0, 780, "us_ep0_f780.png", "Lift the probe off the phantom"),
 ]
 
 

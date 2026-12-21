@@ -15,6 +15,8 @@ another text, a box edge, a line or a photo unless it is placed inside that box 
 """
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 import matplotlib
@@ -32,7 +34,7 @@ SRC = FIG / "source"
 COL, FULL = 3.33, 7.0  # ACM sigconf column / text width, inches
 
 plt.rcParams.update({
-    "font.family": "Linux Biolinum O", "font.size": 6.5, "mathtext.fontset": "custom",
+    "font.family": "Linux Biolinum O", "font.size": 7, "mathtext.fontset": "custom",
     "mathtext.rm": "Linux Biolinum O", "mathtext.it": "Linux Biolinum O:italic", "mathtext.bf": "Linux Biolinum O:bold",
     "pdf.fonttype": 42, "axes.linewidth": 0.5,
 })
@@ -42,6 +44,10 @@ BLUE, BLUE_D, BLUE_L = "#3d6fa5", "#24476e", "#e3ebf4"
 GREY_L, BOX = "#d6d6d6", "#f2f2f2"
 RED = "#b8352b"
 GREEN = "#2f6b3d"
+# one meaning per colour, shared with fig_teaser / fig_confound: teal = target view (positive),
+# orange = wrong vein, purple = clock (time-only control), blue = image models, grey = neutral
+POS, WRONG, CLOCK, LIFT = "#2a9d8f", "#e76f51", "#6a3d9a", "#c8c8c8"
+NEUT = "#4d4d4d"
 TISSUE = "#ead9c0"
 PHASE_COL = {"approach_and_contact": "#bdbdbd", "target_localisation": "#9fb8d3", "sweep_scan": "#6f97c2",
              "view_acquisition": "#2f6b3d", "reacquisition_recovery": "#d98c3a"}
@@ -61,7 +67,7 @@ def canvas(w, h):
     return fig, ax
 
 
-def text(ax, xy, s, ha="center", va="center", size=6.5, col=INK, weight="normal", gid=None, **kw):
+def text(ax, xy, s, ha="center", va="center", size=7, col=INK, weight="normal", gid=None, **kw):
     t = ax.text(xy[0], xy[1], s, ha=ha, va=va, fontsize=size, color=col, fontweight=weight, zorder=8,
                 linespacing=1.2, **kw)
     if gid:
@@ -97,19 +103,25 @@ def photo(ax, img, x, y, w=None, h=None, border=True):
 
 
 def on_photo_label(ax, xy, s, target, ha="left"):
-    """A small label inside a photo, on a dark chip, with a leader line to target (both in inches)."""
-    t = ax.text(xy[0], xy[1], s, ha=ha, va="center", fontsize=6.0, color="white", zorder=9,
-                bbox=dict(boxstyle="round,pad=0.18,rounding_size=0.05", facecolor=(0, 0, 0, 0.62), edgecolor="none"))
+    """A label inside a photo, on a dark chip; the white leader starts at the chip edge nearest the target."""
+    t = ax.text(xy[0], xy[1], s, ha=ha, va="center", fontsize=6.5, color="white", zorder=9,
+                bbox=dict(boxstyle="round,pad=0.18,rounding_size=0.05", facecolor=(0, 0, 0, 0.66), edgecolor="none"))
     t.set_gid("onphoto")
-    ln, = ax.plot([xy[0], target[0]], [xy[1], target[1]], color="white", linewidth=0.5, zorder=8.5)
+    fig = ax.figure
+    fig.canvas.draw()
+    bb = t.get_bbox_patch().get_window_extent(fig.canvas.get_renderer()).transformed(ax.transData.inverted())
+    cands = [(bb.x1, (bb.y0 + bb.y1) / 2), (bb.x0, (bb.y0 + bb.y1) / 2), ((bb.x0 + bb.x1) / 2, bb.y1),
+             ((bb.x0 + bb.x1) / 2, bb.y0)]
+    st = min(cands, key=lambda c: (c[0] - target[0]) ** 2 + (c[1] - target[1]) ** 2)
+    ln, = ax.plot([st[0], target[0]], [st[1], target[1]], color="white", linewidth=0.6, zorder=8.5)
     ln.set_gid("leader")
     d, = ax.plot(*target, marker="o", markersize=1.8, color="white", zorder=8.6)
     d.set_gid("leader")
 
 
 def tag(ax, xy, s="LoRA"):
-    t = ax.text(xy[0], xy[1], s, ha="center", va="center", fontsize=5.6, color="white", fontweight="bold", zorder=9,
-                bbox=dict(boxstyle="round,pad=0.16,rounding_size=0.04", facecolor=RED, edgecolor="none"))
+    t = ax.text(xy[0], xy[1], s, ha="center", va="center", fontsize=6.5, color="white", fontweight="bold", zorder=9,
+                bbox=dict(boxstyle="round,pad=0.16,rounding_size=0.04", facecolor=NEUT, edgecolor="none"))
     t.set_gid("tag")
     return t
 
@@ -123,8 +135,8 @@ def load(name, crop=None, grey=False):
 
 def badge(ax, xy, n):
     """Numbered marker of a contribution (red disc, white digit); the caption says what each number is."""
-    t = ax.text(xy[0], xy[1], str(n), ha="center", va="center", fontsize=5.8, color="white", fontweight="bold",
-                zorder=9, bbox=dict(boxstyle="circle,pad=0.18", facecolor=RED, edgecolor="none"))
+    t = ax.text(xy[0], xy[1], str(n), ha="center", va="center", fontsize=6.5, color="white", fontweight="bold",
+                zorder=9, bbox=dict(boxstyle="circle,pad=0.16", facecolor=NEUT, edgecolor="none"))
     t.set_gid("badge")
     return t
 
@@ -145,7 +157,7 @@ def snowflake(ax, c, r=0.05, col=BLUE):
 def flat_text_strip(ax, x, y, w, h, fc, s, col="white"):
     ax.add_patch(Rectangle((x, y), w, h, facecolor=fc, edgecolor="none", zorder=3))
     if s:
-        t = ax.text(x + w / 2, y + h / 2, s, ha="center", va="center", fontsize=5.2, color=col, zorder=8)
+        t = ax.text(x + w / 2, y + h / 2, s, ha="center", va="center", fontsize=6.5, color=col, zorder=8)
         t.set_gid("onstrip")
 
 
@@ -212,308 +224,303 @@ def save(fig, ax, name):
 US_CROP = (20, 0, 540, 480)       # drop the empty right margin of the 640 x 480 B-mode frame
 
 
-def fig_system():
-    """Overview in the style of robotic-ultrasound system figures: real rig, one real episode on its clock,
-    and the benchmark drawn with the frames it consumes. Red numbers mark the four contributions."""
-    W, H = FULL, 2.62
-    fig, ax = canvas(W, H)
-    head = lambda x, s: text(ax, (x, H - 0.02), s, ha="left", va="top", size=6.8, weight="bold")
+RES = REPO / "results"
+EP = 0            # sample episode 0 == pilot episode 0 (session S2), a test episode of the S1->S2 split
+SPLIT = "s1_to_s2"
 
-    # (a) recording: real third-person frame of the UR7e rig ------------------------------------------------
-    rig = load("tpv_rig.png", crop=(70, 0, 400, 470))
-    x0, y0, ph = 0.0, 0.06, 2.3
+
+def _scores(method):
+    d = pd.read_parquet(RES / "scores" / f"{method}__branch_view__{SPLIT}__seed0.parquet")
+    theta = json.loads((RES / "calibration" / f"{method}__branch_view__{SPLIT}__seed0.json").read_text())["theta"]
+    auroc = json.loads((RES / "metrics" / f"{method}__branch_view__{SPLIT}__seed0.json").read_text())["auroc"]
+    return d[d.episode == EP].sort_values("t"), theta, auroc
+
+
+def _macro(name):
+    mac = (REPO / "paper" / "generated" / "macros.tex").read_text()
+    return int(re.search(r"\\newcommand\{\\%s\}\{(\d+)\}" % name, mac).group(1))
+
+
+PHASE_NAME = {"probe_lifted": ("probe lifted", LIFT, INK), "wrong_vein": ("wrong vein", WRONG, "white"),
+              "slide_across": ("slide across", "#e2e2e2", INK), "scan_along": ("scan along", "#cfdcea", INK),
+              "follow_branches": ("follow", mix(POS, 0.45), INK), "both_branches": ("both", POS, "white")}
+
+
+def fig_system():
+    """Overview: the rig, one held-out pilot episode with the real scores of the clock and of LoRA GR00T-H, and
+    the benchmark protocol. Every curve and strip in (b) is data (pilot labels, results/scores, results/calibration)."""
+    W, H = FULL, 2.9
+    fig, ax = canvas(W, H)
+    head = lambda x, s: text(ax, (x, H - 0.02), s, ha="left", va="top", size=7.5, weight="bold")
+
+    # (a) rig -------------------------------------------------------------------------------------------------------
+    rig = load("tpv_rig.png", crop=(90, 0, 380, 470))
+    x0, y0, ph = 0.0, 0.06, 2.62
     pw, _ = photo(ax, rig, x0, y0, h=ph)
     sx, sy = pw / rig.shape[1], ph / rig.shape[0]
     P = lambda u, v: (x0 + u * sx, y0 + ph - v * sy)
-    on_photo_label(ax, P(235, 28), "UR7e", P(200, 80), ha="left")
-    on_photo_label(ax, P(8, 215), "wrist camera", P(105, 287), ha="left")
-    on_photo_label(ax, P(8, 330), "linear probe", P(140, 340), ha="left")
-    on_photo_label(ax, P(8, 448), "VATA 4-vein phantom", P(150, 400), ha="left")
+    on_photo_label(ax, P(150, 22), "UR7e arm", P(185, 70))
+    on_photo_label(ax, P(6, 205), "wrist camera", P(80, 285))
+    on_photo_label(ax, P(6, 345), "linear probe", P(118, 352))
+    on_photo_label(ax, P(118, 455), "VATA 4-vein phantom", P(150, 405))
     head(x0, "(a) Recording rig")
 
-    # (b) one real episode on its clock -------------------------------------------------------------------------
+    # (b) one held-out pilot episode on its clock --------------------------------------------------------------------
     bx = pw + 0.16
-    head(bx, "(b) One recorded episode")
-    lab_w = 0.34                                   # row labels on the left
-    tx0, tx1 = bx + lab_w, bx + lab_w + 2.25
-    sig = pd.read_csv(SRC / "ep0_signals.csv")
-    T = float(sig.t.max())
-    X = lambda t: tx0 + (tx1 - tx0) * t / T
-    frames = ((120, "no contact"), (375, "vein"), (472, "trunk"), (604, "two branches"), (750, "lifted"))
-    tw = 0.41
+    head(bx, "(b) A held-out pilot episode (S2)")
+    tx0 = bx + 0.66
+    tx1 = tx0 + 2.3
+    lab = pd.read_parquet(REPO / "data" / "labels" / "frames.parquet")
+    lab = lab[lab.episode == EP].sort_values("t")
+    T = float(lab.t.max()) + 1 / 30
+    X = lambda t: tx0 + (tx1 - tx0) * np.asarray(t) / T
+    # three real frames, evenly spaced; their times are marked on the time axis
+    frames = ((270, "trunk, one lumen"), (604, "both branches"), (780, "probe lifted"))
+    tw = 0.66
     th = tw * 480 / 520
-    ty = 1.66
+    gap = (tx1 - tx0 - 3 * tw) / 2
     for k, (fi, cap) in enumerate(frames):
-        cx_ = tx0 + tw / 2 + k * (tx1 - tx0 - tw) / 4
-        photo(ax, load(f"us_ep0_f{fi}.png", crop=US_CROP, grey=True), cx_ - tw / 2, ty, w=tw)
-        text(ax, (cx_, ty + th + 0.04), cap, va="bottom", size=5.6,
-             col=GREEN if fi == 604 else INK, weight="bold" if fi == 604 else "normal")
-        ax.plot([cx_, X(fi / 30)], [ty - 0.01, 1.47], color="#9a9a9a", linewidth=0.45, zorder=2)
-    text(ax, (bx, ty + th / 2), "B-mode", ha="left", size=5.6)
-    # contact force (real Fz, pressing is negative)
-    fa = fig.add_axes([tx0 / W, 1.1 / H, (tx1 - tx0) / W, 0.36 / H])
+        x = tx0 + k * (tw + gap)
+        photo(ax, load(f"us_ep0_f{fi}.png", crop=US_CROP, grey=True), x, 2.12, w=tw)
+        text(ax, (x + tw / 2, 2.07), f"{cap}, {fi / 30:.0f} s", va="top", size=6.5,
+             col=POS if fi == 604 else INK, weight="bold" if fi == 604 else "normal")
+    text(ax, (bx, 2.12 + th / 2), "B-mode", ha="left")
+    # contact force of the same recording (sample episode 0)
+    sig = pd.read_csv(SRC / "ep0_signals.csv")
+    fa = fig.add_axes([tx0 / W, 1.6 / H, (tx1 - tx0) / W, 0.3 / H])
     fa.plot(sig.t, -sig.fz, color=INK, linewidth=0.6)
-    fa.set_xlim(0, T); fa.set_ylim(-0.5, 9); fa.set_xticks([]); fa.set_yticks([]); fa.patch.set_alpha(0)
-    for sp_ in fa.spines.values():
-        sp_.set_linewidth(0.4); sp_.set_color("#9a9a9a")
-    text(ax, (bx, 1.28), "force", ha="left", size=5.6)
-    # annotated phase and the branch-view label (both are per-frame annotations of the dataset)
-    ph_ = sig.phase.fillna("lift")
-    runs = (ph_ != ph_.shift()).cumsum()
-    names = {"approach_and_contact": ("contact", "#8c8c8c"), "target_localisation": ("localise", "#6f97c2"), "sweep_scan": ("", "#3d6fa5"),
-             "view_acquisition": ("view", GREEN), "lift": ("lift", "#c4c4c4")}
-    for _, g in sig.assign(ph=ph_).groupby(runs):
-        nm, c = names.get(g.ph.iloc[0], ("", "#bbbbbb"))
-        x_a, x_b = X(g.t.iloc[0]), X(g.t.iloc[-1] + 1 / 30)
-        flat_text_strip(ax, x_a, 0.93, x_b - x_a - 0.008, 0.12, c, nm,
-                        col="white" if nm != "lift" else INK)
-    text(ax, (bx, 0.99), "phase", ha="left", size=5.6)
-    pos = sig.step.str.startswith("Keep both branches")
-    ax.add_patch(Rectangle((tx0, 0.77), tx1 - tx0, 0.11, facecolor="#ededed", edgecolor="none", zorder=3))
-    t_on, t_off = sig.t[pos].min(), sig.t[pos].max() + 1 / 30
-    flat_text_strip(ax, X(t_on), 0.77, X(t_off) - X(t_on), 0.11, GREEN, "positive")
-    text(ax, (bx, 0.825), "label", ha="left", size=5.6)
-    # the clock: time-only control
-    tt = np.linspace(0, T, 200)
-    ramp = 0.44 + 0.26 / (1 + np.exp(-(tt - 17) / 2.5))     # schematic: a score that only reads the clock
-    ax.plot(X(tt), ramp, color=INK, linewidth=0.8, linestyle=(0, (3, 1.5)), zorder=4)
-    text(ax, (X(0.6), 0.64), "time-only score, sees no image", ha="left", size=5.6, col=MUTED)
-    clock(ax, (bx + 0.09, 0.55), r=0.075)
-    badge(ax, (bx + 0.26, 0.55), 2)
-    ax.plot([tx0, tx1], [0.32, 0.32], color=INK, linewidth=0.6, zorder=4)
-    for tk in (0, 10, 20):
-        ax.plot([X(tk), X(tk)], [0.32, 0.28], color=INK, linewidth=0.6, zorder=4)
-        text(ax, (X(tk), 0.25), f"{tk} s", va="top", size=5.4)
+    fa.plot([T * 0.985, T * 0.985], [0.5, 5.5], color=INK, linewidth=1.0)        # 5 N scale bar
+    fa.set_xlim(0, T); fa.set_ylim(-0.5, 9); fa.axis("off")
+    text(ax, (tx1 + 0.04, 1.69), "5 N", ha="left", size=6.5)
+    text(ax, (bx, 1.75), "force", ha="left")
+    # phase (the paper's six-phase labels) and the branch-view label
+    runs = (lab.phase != lab.phase.shift()).cumsum()
+    for _, g in lab.groupby(runs):
+        nm, fc, tc = PHASE_NAME[g.phase.iloc[0]]
+        xa, xb = float(X(g.t.iloc[0])), float(X(g.t.iloc[-1] + 1 / 30))
+        flat_text_strip(ax, xa, 1.42, xb - xa - 0.006, 0.13, fc, nm if xb - xa > 0.2 else "", col=tc)
+    text(ax, (bx, 1.485), "phase", ha="left")
+    for _, g in lab.groupby((lab.branch_task != lab.branch_task.shift()).cumsum()):
+        if not g.branch_task.iloc[0]:
+            continue
+        for _, h in g.groupby((g.both_branches_visible | (g.phase == "follow_branches")).ne(
+                (g.both_branches_visible | (g.phase == "follow_branches")).shift()).cumsum()):
+            pos = bool(h.phase.isin(["follow_branches", "both_branches"]).iloc[0])
+            xa, xb = float(X(h.t.iloc[0])), float(X(h.t.iloc[-1] + 1 / 30))
+            flat_text_strip(ax, xa, 1.25, xb - xa - 0.006, 0.13, POS if pos else "#e4e4e4",
+                            "positive" if pos else "negative", col="white" if pos else INK)
+    text(ax, (bx, 1.315), "label", ha="left")
+    # real scores, each with its own training-session threshold; shaded where the detector fires
+    win = lab[lab.phase.isin(["follow_branches", "both_branches"])].t
+    rows = (("time_only_frac", CLOCK, "clock", 0.82), ("groot_lora", BLUE, "LoRA", 0.42))
+    for meth, col, nm, yb in rows:
+        d, theta, auroc = _scores(meth)
+        sa = fig.add_axes([tx0 / W, yb / H, (tx1 - tx0) / W, 0.3 / H])
+        sa.axvspan(win.min(), win.max() + 1 / 30, color=mix(POS, 0.8), lw=0)
+        sa.plot(d.t, d.score, color=col, linewidth=0.8)
+        lo, hi = min(d.score.min(), theta), max(d.score.max(), theta)
+        pad = 0.12 * (hi - lo)
+        sa.fill_between(d.t, lo - pad, hi + pad, where=d.score >= theta, color=col, alpha=0.18, lw=0, step="mid")
+        sa.axhline(theta, color=col, linewidth=0.6, linestyle=(0, (3, 2)))
+        sa.set_xlim(0, T); sa.set_ylim(lo - pad, hi + pad); sa.axis("off")
+        text(ax, (bx, yb + 0.23), nm, ha="left", col=col, weight="bold")
+        text(ax, (bx, yb + 0.06), f"AUROC {auroc:.2f}", ha="left", size=6.5, col=col)
+    text(ax, (tx1 + 0.04, 0.97), "$\\theta$", ha="left", col=CLOCK)
+    text(ax, (tx1 + 0.04, 0.57), "$\\theta$", ha="left", col=BLUE)
+    # time axis with the three frame times
+    ax.plot([tx0, tx1], [0.33, 0.33], color=INK, linewidth=0.6, zorder=4)
+    for tk in (0, 10, 20, 30):
+        if tk <= T:
+            ax.plot([X(tk), X(tk)], [0.33, 0.29], color=INK, linewidth=0.6, zorder=4)
+            text(ax, (float(X(tk)), 0.26), f"{tk} s", va="top", size=6.5)
+    for fi, _ in frames:
+        xm = float(X(fi / 30))
+        ax.add_patch(Polygon([(xm - 0.03, 0.38), (xm + 0.03, 0.38), (xm, 0.335)], closed=True, facecolor=INK,
+                             edgecolor="none", zorder=4))
 
-    # (c) benchmark ------------------------------------------------------------------------------------------------
-    cx = tx1 + 0.22
-    head(cx, "(c) Benchmark")
+    # (c) protocol ---------------------------------------------------------------------------------------------------
+    cx = tx1 + 0.3
+    head(cx, "(c) Benchmark protocol")
     cw = W - cx - 0.02
-    # sessions: S1 one episode, S2 seven; train on one, test on the other
-    sy0 = 1.99
-    import re
-    mac = (REPO / "paper" / "generated" / "macros.tex").read_text()
-    n_ep = {k: int(re.search(r"\\newcommand\{\\%s\}\{(\d+)\}" % k, mac).group(1)) for k in ("nSOneEp", "nSTwoEp")}
-    for k, (nm, n) in enumerate((("S1, day 1", n_ep["nSOneEp"]), ("S2, day 2", n_ep["nSTwoEp"]))):
-        x = cx + k * (cw / 2 + 0.03)
-        w = cw / 2 - 0.03
-        box(ax, x, sy0, w, 0.44, fc="white", ec="#9a9a9a")
-        text(ax, (x + 0.05, sy0 + 0.33), nm, ha="left", size=5.8, weight="bold")
+    sw = (cw - 0.1) / 2
+    for k, (nm, n) in enumerate((("S1, day 1", _macro("nSOneEp")), ("S2, day 2", _macro("nSTwoEp")))):
+        x = cx + k * (sw + 0.1)
+        box(ax, x, 2.3, sw, 0.42, fc="white", ec="#9a9a9a")
+        text(ax, (x + 0.06, 2.6), nm, ha="left", weight="bold")
         for j in range(n):
-            ax.add_patch(Rectangle((x + 0.05 + j * 0.135, sy0 + 0.06), 0.11, 0.14, facecolor="#4a4a4a",
-                                   edgecolor="none", zorder=3))
-    text(ax, (cx + cw / 2, sy0 - 0.08), "episodes; train on one session, test on the other", size=5.6)
-    badge(ax, (cx + cw - 0.08, sy0 + 0.33), 1)
-
-    # detectors: image path and clock path into the same head
-    ry = 1.38
+            ax.add_patch(Rectangle((x + 0.06 + j * 0.1, 2.37), 0.08, 0.13, facecolor="#7a7a7a", edgecolor="none",
+                                   zorder=3))
+    text(ax, (cx + 0.86, 2.2), "fit on one session, test on the other", size=6.5)
+    badge(ax, (cx + cw - 0.06, 2.2), 1)
+    # two detectors with the same head form, fitted separately
+    hx, hw = cx + 1.26, 0.44
     us = load("us_ep0_f604.png", crop=US_CROP, grey=True)
-    photo(ax, us, cx, ry - 0.17, h=0.34)
-    ex = cx + 0.48
-    arrow(ax, (cx + 0.38, ry), (ex, ry))
-    box(ax, ex, ry - 0.2, 0.78, 0.4, fc=BLUE_L, ec=BLUE)
-    text(ax, (ex + 0.39, ry + 0.06), "GR00T-H", size=6.0, weight="bold", col=BLUE_D)
-    text(ax, (ex + 0.39, ry - 0.1), "or a baseline", size=5.4)
-    tag(ax, (ex + 0.26, ry + 0.3))
-    badge(ax, (ex + 0.6, ry + 0.3), 3)
-    hx = ex + 0.78 + 0.22
-    box(ax, hx, ry - 0.5, 0.5, 0.7, fc="white", ec="#9a9a9a")
-    text(ax, (hx + 0.25, ry - 0.15), "same\nlogistic\nhead", size=5.6)
-    arrow(ax, (ex + 0.78, ry), (hx, ry))
-    text(ax, (ex + 0.89, ry + 0.09), "$\\phi_t$", size=6.0)
-    clock(ax, (cx + 0.19, ry - 0.42), r=0.075)
-    arrow(ax, (cx + 0.29, ry - 0.42), (hx, ry - 0.42))
-    text(ax, (ex + 0.39, ry - 0.34), "$t$ only", size=5.8)
-    ox = hx + 0.5
-    arrow(ax, (ox, ry - 0.15), (ox + 0.16, ry - 0.15))
-    text(ax, (ox + 0.18, ry - 0.15), "$p_t$", ha="left", size=6.2)
-
-    # evaluation: frame level and robot replay with the wrong-vein audit
-    ey = 0.06
-    fw = cw / 2 - 0.03
-    box(ax, cx, ey, fw, 0.66, fc="white", ec="#9a9a9a")
-    text(ax, (cx + 0.05, ey + 0.56), "Frame level", ha="left", size=5.8, weight="bold")
-    text(ax, (cx + 0.05, ey + 0.42), "AUROC, image vs\nclock, episode CIs,\n$\\theta$ from train session",
-         ha="left", va="top", size=5.4)
-    rx = cx + fw + 0.06
-    box(ax, rx, ey, fw, 0.66, fc="white", ec="#9a9a9a")
-    text(ax, (rx + 0.05, ey + 0.56), "Robot replay", ha="left", size=5.8, weight="bold")
-    wv = load("us_wrong_vein.png", crop=US_CROP, grey=True)
-    ww, wh = photo(ax, wv, rx + 0.05, ey + 0.06, h=0.38)
-    ax.plot([rx + 0.07, rx + 0.03 + ww], [ey + 0.08, ey + 0.42], color=RED, linewidth=1.0, zorder=6)
-    ax.plot([rx + 0.07, rx + 0.03 + ww], [ey + 0.42, ey + 0.08], color=RED, linewidth=1.0, zorder=6)
-    text(ax, (rx + ww + 0.1, ey + 0.3), "alarm on\nthe wrong\nvein?", ha="left", size=5.4)
-    badge(ax, (rx + fw - 0.1, ey + 0.56), 4)
-    arrow(ax, (ox + 0.08, ry - 0.24), (ox + 0.08, ey + 0.66), conn="arc3")
+    uw, _ = photo(ax, us, cx, 1.5, h=0.38)
+    box(ax, cx + uw + 0.1, 1.47, 0.55, 0.44, fc=BLUE_L, ec=BLUE)
+    text(ax, (cx + uw + 0.375, 1.69), "image\nencoder", col=BLUE_D)
+    arrow(ax, (cx + uw, 1.69), (cx + uw + 0.1, 1.69))
+    tag(ax, (cx + uw + 0.3, 2.0))
+    badge(ax, (cx + uw + 0.62, 2.0), 3)
+    box(ax, cx, 0.98, 1.0, 0.36, fc="white", ec=CLOCK, ls=(0, (3, 2)))
+    text(ax, (cx + 0.5, 1.16), "elapsed time,\nno image", col=CLOCK)
+    badge(ax, (cx + 1.08, 1.27), 2)
+    for yc, src in ((1.69, cx + uw + 0.65), (1.16, cx + 1.0)):
+        box(ax, hx, yc - 0.18, hw, 0.36, fc="white", ec="#9a9a9a")
+        text(ax, (hx + hw / 2, yc), "logistic\nhead")
+        arrow(ax, (src, yc), (hx, yc))
+        ax.plot([hx + hw, cx + cw - 0.05], [yc, yc], color=INK, linewidth=0.7, zorder=5)
+    text(ax, (hx - 0.1, 1.8), "$\\phi_t$", size=7)
+    bus = cx + cw - 0.05
+    ax.plot([bus, bus], [1.69, 0.84], color=INK, linewidth=0.7, zorder=5)
+    text(ax, (bus - 0.09, 1.45), "$p_t$", size=7)
+    text(ax, (cx, 0.86), "two heads: same form, fitted separately", ha="left", size=6.5, col=MUTED)
+    ew = (cw - 0.1) / 2
+    ax.plot([cx + ew / 2, bus], [0.72, 0.72], color=INK, linewidth=0.7, zorder=5)
+    ax.plot([bus, bus], [0.84, 0.72], color=INK, linewidth=0.7, zorder=5)
+    for k, (hd, body) in enumerate((("Frame level", "AUROC, AUPRC\nepisode CIs"),
+                                    ("Robot replay", "false alarms on\nthe wrong vein"))):
+        x = cx + k * (ew + 0.1)
+        arrow(ax, (x + ew / 2, 0.72), (x + ew / 2, 0.6))
+        box(ax, x, 0.06, ew, 0.54, fc="white", ec="#9a9a9a")
+        text(ax, (x + 0.06, 0.45), hd, ha="left", weight="bold")
+        text(ax, (x + 0.06, 0.34), body, ha="left", va="top", size=6.5)
+    badge(ax, (cx + cw - 0.1, 0.45), 4)
     save(fig, ax, "fig_system")
 
 
 def fig_task():
-    """The VATA 4-vein bifurcated phantom (own vector drawing, layout from the vendor's description) with the
-    two short-axis planes of the task, and real B-mode frames from those planes and from the wrong vein."""
+    """The VATA 4-vein phantom as a plan view (the Y fork) and a depth section at plane B, then real B-mode
+    frames under the three probe footprints A, B, C. Depths from the vendor description; layout not to scale."""
     W, H = COL, 2.62
     fig, ax = canvas(W, H)
-    C, S = np.cos(np.pi / 6), np.sin(np.pi / 6)
-    o, s = np.array([0.8, 2.19]), 0.28
-    P = lambda x, y, z: o + s * (x * np.array([C, -S]) + y * np.array([C, S]) + z * np.array([0.0, 1.0]))
-    L, Wd, D = 5.0, 2.8, 1.5                      # block length (along the veins), width, depth
-    tan, tan_d = "#c99a6e", "#9c7048"
-    face = lambda pts, fc, a, z: ax.add_patch(Polygon([P(*q) for q in pts], closed=True, facecolor=fc, alpha=a,
-                                                      edgecolor=tan_d, linewidth=0.5, zorder=z))
-    # back faces (bottom), then veins, then the visible faces translucent
-    face([(0, 0, -D), (L, 0, -D), (L, Wd, -D), (0, Wd, -D)], mix(tan, 0.5), 1.0, 1)
-    veins = [  # (y, depth z, radius, colour): superficial, wrong (mid, not bifurcated), target, deep
-        (0.4, -0.2, 0.09, "#7f8fa0"), (0.95, -0.38, 0.15, "#8a4f9e"), (None, -0.62, 0.19, BLUE_D),
-        (2.4, -1.0, 0.24, "#7f8fa0")]
-
-    def tube(pts, r, col, z):
-        xy = np.array([P(*q) for q in pts])
-        lw = r * s * 72 * 2
-        ax.plot(xy[:, 0], xy[:, 1], color=col, linewidth=lw, solid_capstyle="butt", zorder=z, alpha=0.95)
-        ax.plot(xy[:, 0], xy[:, 1] + 0.18 * r * s, color=mix(col, 0.55), linewidth=lw * 0.3,
-                solid_capstyle="butt", zorder=z + 0.01)
-
-    fork = 2.3
-    br = [(1.4, 0.13), (2.0, 0.13)]
-    for y, z, r, col in sorted(veins, key=lambda v: v[1]):
-        if y is None:
-            tube([(0, 1.7, z), (fork, 1.7, z)], r, col, 1.2)
-            for yb, rb in br:
-                tube([(fork, 1.7, z), (fork + 0.7, yb, z), (L, yb, z)], rb, col, 1.2)
-        else:
-            tube([(0, y, z), (L, y, z)], r, col, 1.2)
-    face([(0, 0, 0), (L, 0, 0), (L, Wd, 0), (0, Wd, 0)], tan, 0.3, 1.5)           # top skin
-    face([(0, 0, 0), (L, 0, 0), (L, 0, -D), (0, 0, -D)], tan, 0.5, 1.6)           # long side
-    face([(L, 0, 0), (L, Wd, 0), (L, Wd, -D), (L, 0, -D)], tan, 0.75, 1.6)        # end face
-    # cross-sections on the end face
-    for y, z, r, col in veins:
-        for yy, rr in ([(y, r)] if y is not None else br):
-            th_ = np.linspace(0, 2 * np.pi, 40)
-            ax.add_patch(Polygon([P(L, yy + rr * np.cos(a), z + rr * np.sin(a)) for a in th_], closed=True,
-                                 facecolor=col, edgecolor="none", zorder=1.7))
-    # short-axis imaging planes under a linear probe footprint
-    for xp, name, yc in ((1.1, "A", 1.7), (4.1, "B", 1.7)):
-        y_a, y_b = yc - 0.7, yc + 0.7
-        ax.add_patch(Polygon([P(xp, y_a, 0), P(xp, y_b, 0), P(xp, y_b, -1.15), P(xp, y_a, -1.15)], closed=True,
-                             facecolor=mix(BLUE, 0.55), alpha=0.5, edgecolor=BLUE_D, linewidth=0.5, zorder=1.8))
-        foot = np.array([P(xp, y_a, 0.02), P(xp, y_b, 0.02)])
-        ax.plot(foot[:, 0], foot[:, 1], color=INK, linewidth=2.2, solid_capstyle="butt", zorder=1.9)
-        q = P(xp, y_b, 0.02)
-        t_ = ax.text(q[0] + 0.08, q[1] + 0.06, name, ha="center", va="center", fontsize=7, color=BLUE_D,
-                     fontweight="bold", zorder=9,
-                     bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="none", alpha=0.85))
+    # plan view: x along the veins (0..150 mm), y across (0..100 mm)
+    px0, py0, k = 0.02, 1.36, 0.0112
+    Q = lambda x, y: (px0 + x * k, py0 + y * k)
+    box(ax, px0, py0, 150 * k, 100 * k, fc=mix(TISSUE, 0.2), ec="#b59a78", r=0.03)
+    tgt = "#24476e"
+    lw = lambda d: d * k * 72               # diameter (mm) -> linewidth (pt)
+    veins = [  # (y mm, diameter mm, depth mm, label above (+1) or below (-1))
+        (12, 2.5, 4, 1), (32, 5, 7.5, 1), (84, 6, 20, 1)]
+    for y, dia, dep, side in veins:
+        xy = np.array([Q(0, y), Q(150, y)])
+        ax.plot(xy[:, 0], xy[:, 1], color="#8a8a8a", linewidth=lw(dia), solid_capstyle="butt", zorder=3)
+        text(ax, Q(3, y + side * (dia / 2 + 6)), f"{dep:g} mm", ha="left", size=6.5)
+    trunk = np.array([Q(0, 56), Q(78, 56)])
+    ax.plot(trunk[:, 0], trunk[:, 1], color=tgt, linewidth=lw(7), solid_capstyle="butt", zorder=3)
+    for yb in (52.5, 59.5):
+        xy = np.array([Q(78, 56), Q(96, yb), Q(150, yb)])
+        ax.plot(xy[:, 0], xy[:, 1], color=tgt, linewidth=lw(4), solid_capstyle="butt", zorder=3.1)
+    text(ax, Q(3, 66.5), "target, 12 mm", ha="left", size=6.5, col=tgt, weight="bold")
+    # probe footprints (40 mm aperture, transverse to the vein); letters beside the upper end
+    for x, ya, yb, nm in ((62, 36, 76, "A"), (128, 36, 76, "B"), (104, 67, 99.5, "C")):
+        xy = np.array([Q(x, ya), Q(x, yb)])
+        ax.plot(xy[:, 0], xy[:, 1], color=INK, linewidth=2.6, solid_capstyle="butt", zorder=5)
+        ly = 44 if nm != "C" else 94
+        lx = x + 7 if nm != "C" else x + 8
+        t_ = ax.text(*Q(lx, ly), nm, ha="center", va="center", fontsize=7, color=INK, fontweight="bold", zorder=9)
         t_.set_gid("onstrip")
-    # vein labels with leaders, outside the block
-    def lead(target, xy, s_, col=INK):
-        t = text(ax, xy, s_, ha="right", size=5.6, col=col)
-        ln, = ax.plot([xy[0] + 0.03, target[0]], [xy[1], target[1]], color="#7a7a7a", linewidth=0.45, zorder=7)
-        ln.set_gid("leader")
-        d, = ax.plot(*target, marker="o", markersize=1.5, color=INK, zorder=7)
-        d.set_gid("leader")
-    lead(P(0, 1.7, -0.62), (0.72, 2.47), "target vein\n(bifurcates)", col=BLUE_D)
-    lead(P(0, 0.95, -0.38), (0.72, 2.28), "wrong vein", col="#8a4f9e")
-    lead(P(0, 0.4, -0.2), (0.72, 2.1), "superficial")
-    lead(P(0, 2.4, -1.0), (0.72, 1.88), "deep")
-    text(ax, (W - 0.02, H - 0.04), "VATA 4-vein phantom (drawn)", ha="right", va="top", size=5.6, col=MUTED)
+    text(ax, (px0 + 75 * k, py0 + 100 * k + 0.08), "plan view, probe footprints A, B, C", size=6.5, col=MUTED)
 
-    # real frames: A trunk, B branches, C wrong vein, and the phantom seen by the wrist camera
-    tiles = (("us_trunk.png", "A", "trunk\nnegative", True), ("us_branches.png", "B", "both branches\npositive", True),
-             ("us_wrong_vein.png", "C", "wrong vein\nnegative", True), ("wrist.png", "", "real phantom,\nwrist view", False))
-    tw, gap = 0.8, 0.043
-    for k, (f, nm, lab, grey) in enumerate(tiles):
-        img = load(f, crop=US_CROP if grey else (60, 40, 600, 480), grey=grey)
-        x = k * (tw + gap)
-        w, h = photo(ax, img, x, 0.27, w=tw)
-        if nm:
-            on = ax.text(x + 0.04, 0.27 + h - 0.04, nm, ha="left", va="top", fontsize=7, color="white",
-                         fontweight="bold", zorder=9)
-            on.set_gid("onphoto")
-        text(ax, (x + w / 2, 0.235), lab, va="top", size=5.6, col=GREEN if nm == "B" else INK)
+    # depth section at plane B: depth to scale, lateral spacing schematic
+    sx0, sw_ = 1.84, 1.46
+    dz = 0.031                                     # in per mm of depth
+    top = py0 + 100 * k
+    D = lambda d: top - d * dz
+    box(ax, sx0, D(30), sw_, 30 * dz, fc=mix(TISSUE, 0.2), ec="#b59a78", r=0.0)
+    for xr, dep, dia, col in ((0.12, 4, 2.5, "#8a8a8a"), (0.3, 7.5, 5, "#8a8a8a"), (0.53, 12, 4, tgt),
+                              (0.68, 12, 4, tgt), (0.88, 20, 6, "#8a8a8a")):
+        ax.add_patch(plt.Circle((sx0 + xr * sw_, D(dep)), dia / 2 * dz, facecolor=col, edgecolor="none", zorder=3))
+    for d_ in (0, 10, 20, 30):
+        ax.plot([sx0 - 0.04, sx0], [D(d_), D(d_)], color=INK, linewidth=0.5, zorder=4)
+    text(ax, (sx0 + sw_ / 2, top + 0.08), "section at B, depth 0–30 mm", size=6.5, col=MUTED)
+
+    # real frames under A, B, C with lumen markers
+    tiles = (("us_trunk.png", "A", "trunk, one lumen\nnegative", [(237, 128)], INK),
+             ("us_branches.png", "B", "both branches\npositive", [(245, 128), (360, 128)], POS),
+             ("us_wrong_vein.png", "C", "deep vein (wrong)\nnegative", [(310, 200)], WRONG))
+    tw, gap = (W - 0.08) / 3, 0.04
+    for i, (f, nm, lab_, tips, col) in enumerate(tiles):
+        img = load(f, crop=US_CROP, grey=True)
+        x = i * (tw + gap)
+        w, h = photo(ax, img, x, 0.3, w=tw)
+        if col != INK:
+            ax.add_patch(Rectangle((x, 0.3), w, h, fill=False, edgecolor=col, linewidth=1.4, zorder=3.6))
+        for u, v in tips:
+            cxp, cyp = x + u / 520 * w, 0.3 + h - v / 480 * h
+            ax.add_patch(Polygon([(cxp - 0.035, cyp + 0.07), (cxp + 0.035, cyp + 0.07), (cxp, cyp + 0.015)],
+                                 closed=True, facecolor="white", edgecolor="none", zorder=6))
+        on = ax.text(x + 0.05, 0.3 + h - 0.05, nm, ha="left", va="top", fontsize=7.5, color="white",
+                     fontweight="bold", zorder=9)
+        on.set_gid("onphoto")
+        text(ax, (x + w / 2, 0.26), lab_, va="top", size=7, col=col)
     save(fig, ax, "fig_task")
 
 
 def fig_groot():
-    """GR00T-H drawn the way the GR00T N1 paper draws it (inputs, System 2 VLM with image and text tokens,
-    System 1 DiT action head), with our detection probe added and the unused action path greyed out."""
-    W, H = FULL, 1.86
+    """Column-width view of how the GR00T-H feature is read: token sequence, causal attention mask, and the mean
+    over the language-model states of the ultrasound tokens. The action head is not drawn (caption)."""
+    W, H = COL, 2.3
     fig, ax = canvas(W, H)
-    GREY_T = "#9a9a9a"
-    # inputs
-    text(ax, (0.02, H - 0.03), "Image observation", ha="left", va="top", size=6.0, weight="bold")
-    ax.add_patch(Rectangle((0.02, 1.0), 0.48, 0.44, fill=False, edgecolor="#333333", linewidth=0.5, zorder=3.5))
-    on = ax.text(0.26, 1.22, "wrist slot:\nblack", ha="center", va="center", fontsize=5.4, color="white", zorder=9)
-    on.set_gid("onphoto")
-    ax.imshow(np.zeros((2, 2)), extent=[0.02, 0.5, 1.0, 1.44], cmap="gray", zorder=2.9)
-    us = load("us_branches.png", crop=US_CROP, grey=True)
-    photo(ax, us, 0.56, 1.0, h=0.44)
-    text(ax, (0.02, 0.86), "Language instruction", ha="left", va="center", size=6.0, weight="bold")
-    box(ax, 0.02, 0.5, 1.02, 0.26, fc="white", ec="#9a9a9a")
-    text(ax, (0.53, 0.63), "\u201cKeep both branches\nof vein in view.\u201d", size=5.6)
-    text(ax, (0.02, 0.36), "Robot state", ha="left", va="center", size=6.0, weight="bold", col=GREY_T)
-    box(ax, 0.02, 0.06, 1.02, 0.2, fc="white", ec=GREY_L, ls=(0, (3, 2)))
-    text(ax, (0.53, 0.16), "to the action head only", size=5.6, col=GREY_T)
-
-    # System 2: the vision-language backbone
-    s2x, s2w = 1.24, 3.66
-    box(ax, s2x, 0.36, s2w, 1.46, fc="#f5f7fa", ec="#7d8aa6", r=0.06)
-    text(ax, (s2x + 0.06, 1.71), "System 2: vision-language model (Cosmos-Reason2-2B)", ha="left", size=6.0,
-         weight="bold", col="#45526e")
-    box(ax, s2x + 0.12, 0.98, 0.78, 0.42, fc=BLUE_L, ec=BLUE)
-    text(ax, (s2x + 0.51, 1.19), "vision\nencoder", size=5.8)
-    tag(ax, (s2x + 0.51, 1.47))
-    box(ax, s2x + 0.12, 0.47, 0.78, 0.36, fc="white", ec="#9a9a9a")
-    text(ax, (s2x + 0.51, 0.65), "text\ntokenizer", size=5.8)
-    arrow(ax, (1.04, 1.22), (s2x + 0.12, 1.19))
-    arrow(ax, (1.04, 0.63), (s2x + 0.12, 0.65))
-    # tokens
-    tx = s2x + 1.06
-    groups = (("wrist", 4, "#3a3a3a"), ("ultrasound", 4, BLUE), ("text", 3, GREY_L))
-    x = tx
-    centers = {}
-    for nm, n, col in groups:
-        xs_ = x
-        for _ in range(n):
-            ax.add_patch(Rectangle((x, 0.98), 0.1, 0.15, facecolor=col, edgecolor="#333333", linewidth=0.4,
-                                   zorder=3))
-            x += 0.125
-        centers[nm] = (xs_ + x - 0.025) / 2
-        text(ax, (centers[nm], 0.9), nm, va="top", size=5.4, col=BLUE_D if col == BLUE else INK)
-        x += 0.05
-    arrow(ax, (s2x + 0.9, 1.19), (tx - 0.02, 1.08))
-    ax.plot([s2x + 0.9, centers["text"]], [0.65, 0.65], color=INK, linewidth=0.7, zorder=5)
-    arrow(ax, (centers["text"], 0.65), (centers["text"], 0.96))
-    text(ax, (tx + 0.02, 1.3), "64 tokens per image", ha="left", size=5.4, col=MUTED)
-    lx = x + 0.06
-    box(ax, lx, 0.98, 0.74, 0.42, fc="#e7e9ef", ec="#7d8aa6")
-    text(ax, (lx + 0.37, 1.19), "LLM, 16\nlayers, causal", size=5.8)
-    tag(ax, (lx + 0.37, 1.47), "LoRA Q,K,V,O")
-    arrow(ax, (x - 0.04, 1.06), (lx, 1.06))
-    snowflake(ax, (tx + 0.06, 0.47), r=0.055)
-    text(ax, (tx + 0.16, 0.47), "frozen regime: no LoRA", ha="left", size=5.4, col=BLUE)
-
-    # System 1: the action head, not used
-    s1x = s2x + s2w + 0.16
-    box(ax, s1x, 1.0, 0.94, 0.8, fc="white", ec=GREY_L, ls=(0, (3, 2)), r=0.06)
-    text(ax, (s1x + 0.47, 1.55), "System 1: DiT\naction head", size=5.8, col=GREY_T)
-    text(ax, (s1x + 0.47, 1.14), "not used", size=5.6, col=GREY_T)
-    ax.add_patch(FancyArrowPatch((lx + 0.74, 1.3), (s1x, 1.3), arrowstyle="-|>", mutation_scale=5.5, color=GREY_L,
-                                 linewidth=0.7, zorder=5, linestyle=(0, (3, 2))))
-
-    # ours: the detection probe on the ultrasound states
-    ox = s1x
-    box(ax, ox, 0.06, W - ox - 0.02, 0.8, fc=mix(RED, 0.92), ec=RED, ls=(0, (4, 2)), r=0.06)
-    text(ax, (ox + 0.06, 0.76), "Ours: branch-view probe", ha="left", size=6.0, weight="bold", col=RED)
-    box(ax, ox + 0.08, 0.17, 0.62, 0.46, fc="white", ec="#9a9a9a")
-    text(ax, (ox + 0.39, 0.4), "mean over\n64 ultra-\nsound states", size=5.5)
-    box(ax, ox + 0.92, 0.17, 0.52, 0.46, fc="white", ec="#9a9a9a")
-    text(ax, (ox + 1.18, 0.4), "logistic\nhead", size=5.6)
-    arrow(ax, (ox + 0.7, 0.4), (ox + 0.92, 0.4))
-    text(ax, (ox + 0.81, 0.5), "$\\phi_t$", size=5.8)
-    arrow(ax, (ox + 1.44, 0.4), (ox + 1.56, 0.4))
-    text(ax, (ox + 1.58, 0.4), "$p_t$", ha="left", size=6.2)
-    ax.plot([lx + 0.37, lx + 0.37], [0.98, 0.25], color=RED, linewidth=0.8, zorder=5)
-    arrow(ax, (lx + 0.37, 0.25), (ox + 0.08, 0.25), col=RED, lw=0.8)
-    text(ax, (lx + 0.31, 0.47), "ultrasound states only", ha="right", size=5.4, col=RED)
+    # inputs (bottom)
+    ax.imshow(np.zeros((2, 2)), extent=[0.04, 0.46, 0.06, 0.45], cmap="gray", vmin=0, vmax=1, zorder=3)
+    ax.add_patch(Rectangle((0.04, 0.06), 0.42, 0.39, fill=False, edgecolor="#333333", linewidth=0.5, zorder=3.5))
+    t_ = ax.text(0.25, 0.255, "wrist:\nblack", ha="center", va="center", fontsize=6.5, color="white", zorder=9)
+    t_.set_gid("onphoto")
+    photo(ax, load("us_branches.png", crop=US_CROP, grey=True), 0.52, 0.06, h=0.39)
+    box(ax, 1.0, 0.06, 1.1, 0.39, fc="white", ec="#9a9a9a")
+    text(ax, (1.55, 0.255), "\u201cKeep both branches\nof the vein in view.\u201d", size=6.5)
+    # vision encoder and tokenizer
+    box(ax, 0.04, 0.53, 0.9, 0.28, fc=BLUE_L, ec=BLUE)
+    text(ax, (0.34, 0.67), "vision\nencoder", col=BLUE_D)
+    tag(ax, (0.76, 0.67))
+    box(ax, 1.0, 0.53, 1.1, 0.28, fc="white", ec="#9a9a9a")
+    text(ax, (1.55, 0.67), "tokenizer")
+    for xa in (0.25, 0.73, 1.55):
+        arrow(ax, (xa, 0.45), (xa, 0.53))
+    # token row and output-state row
+    groups = (("W", 0.1, "#3a3a3a"), ("U", 0.52, BLUE), ("T", 1.18, GREY_L))
+    sq, pitch = 0.08, 0.1
+    xs = {}
+    for g, x0_, col in groups:
+        n = 4 if g != "T" else 6
+        xs[g] = (x0_, x0_ + (n - 1) * pitch + sq)
+        for j in range(n):
+            ax.add_patch(Rectangle((x0_ + j * pitch, 0.9), sq, sq, facecolor=col, edgecolor="#333333",
+                                   linewidth=0.4, zorder=3))
+            hl = g == "U"
+            ax.add_patch(Rectangle((x0_ + j * pitch, 1.62), sq, sq, facecolor=BLUE if hl else "#eeeeee",
+                                   edgecolor="#333333", linewidth=0.4, zorder=3))
+    for xa in (0.25, 0.73, 1.55):
+        arrow(ax, (xa, 0.81), (xa, 0.9))
+    text(ax, (2.15, 0.94), "tokens", ha="left", size=6.5, col=MUTED)
+    text(ax, (2.15, 1.66), "states", ha="left", size=6.5, col=MUTED)
+    box(ax, 0.04, 1.08, 2.06, 0.44, fc="#e7e9ef", ec="#7d8aa6")
+    text(ax, (0.12, 1.37), "language model, 16 layers", ha="left")
+    text(ax, (0.12, 1.2), "causal attention", ha="left", size=6.5, col=MUTED)
+    tag(ax, (1.66, 1.3), "LoRA on Q,K,V,O")
+    for xa in (0.25, 0.73, 1.55):
+        arrow(ax, (xa, 0.98), (xa, 1.08))
+        arrow(ax, (xa, 1.52), (xa, 1.62))
+    # bracket over the ultrasound states -> mean -> head
+    ua, ub = xs["U"]
+    ax.plot([ua, ua, ub, ub], [1.75, 1.79, 1.79, 1.75], color=BLUE_D, linewidth=0.7, zorder=4)
+    arrow(ax, ((ua + ub) / 2, 1.79), ((ua + ub) / 2, 1.92), col=BLUE_D)
+    box(ax, 0.04, 1.92, 2.06, 0.34, fc="white", ec=BLUE)
+    text(ax, (1.07, 2.09), "mean of the U states $\\rightarrow\\phi_t\\rightarrow$ logistic head",
+         size=6.5)
+    # causal mask: rows = query block, cols = key block
+    mx, my, c = 2.7, 0.9, 0.19
+    order = ("W", "U", "T")
+    for i, qn in enumerate(order):
+        for j, kn in enumerate(order):
+            on_ = j <= i
+            fc = (BLUE if qn == "U" else "#9a9a9a") if on_ else "white"
+            ax.add_patch(Rectangle((mx + j * c, my + (2 - i) * c), c, c, facecolor=fc, edgecolor="#555555",
+                                   linewidth=0.5, zorder=3))
+        text(ax, (mx - 0.07, my + (2 - i) * c + c / 2), qn, ha="right", size=6.5)
+        text(ax, (mx + i * c + c / 2, my + 3 * c + 0.07), qn, size=6.5)
+    text(ax, (mx + 1.5 * c, my - 0.08), "attention mask", va="top", size=6.5, col=MUTED)
+    text(ax, (mx + 1.5 * c, my - 0.22), "U sees W, not T", va="top", size=6.5, col=BLUE_D)
     save(fig, ax, "fig_groot")
 
 
