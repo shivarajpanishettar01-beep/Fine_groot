@@ -1,0 +1,896 @@
+t,fz,phase,step
+0.0,-0.35259563,approach_and_contact,Lower the probe onto the phantom surface.
+0.033333335,-0.36726585,approach_and_contact,Lower the probe onto the phantom surface.
+0.06666667,-0.26056814,approach_and_contact,Lower the probe onto the phantom surface.
+0.1,-0.36312476,approach_and_contact,Lower the probe onto the phantom surface.
+0.13333334,-0.33509856,approach_and_contact,Lower the probe onto the phantom surface.
+0.16666667,-0.28034478,approach_and_contact,Lower the probe onto the phantom surface.
+0.2,-0.4062031,approach_and_contact,Lower the probe onto the phantom surface.
+0.23333333,-0.32377994,approach_and_contact,Lower the probe onto the phantom surface.
+0.26666668,-0.32063457,approach_and_contact,Lower the probe onto the phantom surface.
+0.3,-0.26936904,approach_and_contact,Lower the probe onto the phantom surface.
+0.33333334,-0.38445005,approach_and_contact,Lower the probe onto the phantom surface.
+0.36666667,-0.32337153,approach_and_contact,Lower the probe onto the phantom surface.
+0.4,-0.25605568,approach_and_contact,Lower the probe onto the phantom surface.
+0.43333334,-0.30231094,approach_and_contact,Lower the probe onto the phantom surface.
+0.46666667,-0.42407438,approach_and_contact,Lower the probe onto the phantom surface.
+0.5,-0.33083263,approach_and_contact,Lower the probe onto the phantom surface.
+0.53333336,-0.28015712,approach_and_contact,Lower the probe onto the phantom surface.
+0.56666666,-0.44129765,approach_and_contact,Lower the probe onto the phantom surface.
+0.6,-0.18425474,approach_and_contact,Lower the probe onto the phantom surface.
+0.6333333,-0.23643164,approach_and_contact,Lower the probe onto the phantom surface.
+0.6666667,-0.2954943,approach_and_contact,Lower the probe onto the phantom surface.
+0.7,-0.28157672,approach_and_contact,Lower the probe onto the phantom surface.
+0.73333335,-0.16017608,approach_and_contact,Lower the probe onto the phantom surface.
+0.76666665,-0.10922578,approach_and_contact,Lower the probe onto the phantom surface.
+0.8,-0.31420255,approach_and_contact,Lower the probe onto the phantom surface.
+0.8333333,-0.23841284,approach_and_contact,Lower the probe onto the phantom surface.
+0.8666667,-0.20095874,approach_and_contact,Lower the probe onto the phantom surface.
+0.9,-0.34311482,approach_and_contact,Lower the probe onto the phantom surface.
+0.93333334,-0.26721135,approach_and_contact,Lower the probe onto the phantom surface.
+0.96666664,-0.4490714,approach_and_contact,Lower the probe onto the phantom surface.
+1.0,-0.3359936,approach_and_contact,Lower the probe onto the phantom surface.
+1.0333333,-0.4268123,approach_and_contact,Lower the probe onto the phantom surface.
+1.0666667,-0.4467286,approach_and_contact,Lower the probe onto the phantom surface.
+1.1,-0.5059502,approach_and_contact,Lower the probe onto the phantom surface.
+1.1333333,-0.42834488,approach_and_contact,Lower the probe onto the phantom surface.
+1.1666666,-0.52715385,approach_and_contact,Lower the probe onto the phantom surface.
+1.2,-0.49443173,approach_and_contact,Lower the probe onto the phantom surface.
+1.2333333,-0.40114856,approach_and_contact,Lower the probe onto the phantom surface.
+1.2666667,-0.4067736,approach_and_contact,Lower the probe onto the phantom surface.
+1.3,-0.40476334,approach_and_contact,Lower the probe onto the phantom surface.
+1.3333334,-0.43491566,approach_and_contact,Lower the probe onto the phantom surface.
+1.3666667,-0.37614623,approach_and_contact,Lower the probe onto the phantom surface.
+1.4,-0.5049452,approach_and_contact,Lower the probe onto the phantom surface.
+1.4333333,-0.5460666,approach_and_contact,Lower the probe onto the phantom surface.
+1.4666667,-0.4919961,approach_and_contact,Lower the probe onto the phantom surface.
+1.5,-0.5213611,approach_and_contact,Lower the probe onto the phantom surface.
+1.5333333,-0.42180586,approach_and_contact,Lower the probe onto the phantom surface.
+1.5666667,-0.5296656,approach_and_contact,Lower the probe onto the phantom surface.
+1.6,-0.50171876,approach_and_contact,Lower the probe onto the phantom surface.
+1.6333333,-0.5436251,approach_and_contact,Lower the probe onto the phantom surface.
+1.6666666,-0.49590036,approach_and_contact,Lower the probe onto the phantom surface.
+1.7,-0.6267222,approach_and_contact,Lower the probe onto the phantom surface.
+1.7333333,-0.36323115,approach_and_contact,Lower the probe onto the phantom surface.
+1.7666667,-0.5195826,approach_and_contact,Lower the probe onto the phantom surface.
+1.8,-0.40063664,approach_and_contact,Lower the probe onto the phantom surface.
+1.8333334,-0.48193562,approach_and_contact,Lower the probe onto the phantom surface.
+1.8666667,-0.50881875,approach_and_contact,Lower the probe onto the phantom surface.
+1.9,-0.4821463,approach_and_contact,Lower the probe onto the phantom surface.
+1.9333333,-0.457497,approach_and_contact,Lower the probe onto the phantom surface.
+1.9666667,-0.53600836,approach_and_contact,Lower the probe onto the phantom surface.
+2.0,-0.48301655,approach_and_contact,Lower the probe onto the phantom surface.
+2.0333333,-0.61303145,approach_and_contact,Lower the probe onto the phantom surface.
+2.0666666,-0.5363871,approach_and_contact,Lower the probe onto the phantom surface.
+2.1,-0.62559545,approach_and_contact,Lower the probe onto the phantom surface.
+2.1333334,-0.45142323,approach_and_contact,Lower the probe onto the phantom surface.
+2.1666667,-0.548519,approach_and_contact,Lower the probe onto the phantom surface.
+2.2,-0.5056968,approach_and_contact,Lower the probe onto the phantom surface.
+2.2333333,-0.60962987,approach_and_contact,Lower the probe onto the phantom surface.
+2.2666667,-0.56444424,approach_and_contact,Lower the probe onto the phantom surface.
+2.3,-0.5682795,approach_and_contact,Lower the probe onto the phantom surface.
+2.3333333,-0.505393,approach_and_contact,Lower the probe onto the phantom surface.
+2.3666666,-0.62048596,approach_and_contact,Lower the probe onto the phantom surface.
+2.4,-0.5516022,approach_and_contact,Lower the probe onto the phantom surface.
+2.4333334,-0.51709205,approach_and_contact,Lower the probe onto the phantom surface.
+2.4666667,-0.57849765,approach_and_contact,Lower the probe onto the phantom surface.
+2.5,-0.6558066,approach_and_contact,Lower the probe onto the phantom surface.
+2.5333333,-0.53494006,approach_and_contact,Lower the probe onto the phantom surface.
+2.5666666,-0.6352849,approach_and_contact,Lower the probe onto the phantom surface.
+2.6,-0.538671,approach_and_contact,Lower the probe onto the phantom surface.
+2.6333334,-0.56568444,approach_and_contact,Lower the probe onto the phantom surface.
+2.6666667,-0.6058188,approach_and_contact,Lower the probe onto the phantom surface.
+2.7,-0.6352597,approach_and_contact,Lower the probe onto the phantom surface.
+2.7333333,-0.59781545,approach_and_contact,Lower the probe onto the phantom surface.
+2.7666667,-0.577194,approach_and_contact,Lower the probe onto the phantom surface.
+2.8,-0.5072466,approach_and_contact,Lower the probe onto the phantom surface.
+2.8333333,-0.5906606,approach_and_contact,Lower the probe onto the phantom surface.
+2.8666666,-0.601254,approach_and_contact,Lower the probe onto the phantom surface.
+2.9,-0.5092012,approach_and_contact,Lower the probe onto the phantom surface.
+2.9333334,-0.56912273,approach_and_contact,Lower the probe onto the phantom surface.
+2.9666667,-0.59873796,approach_and_contact,Lower the probe onto the phantom surface.
+3.0,-0.53066367,approach_and_contact,Lower the probe onto the phantom surface.
+3.0333333,-0.59343874,approach_and_contact,Lower the probe onto the phantom surface.
+3.0666666,-0.5720611,approach_and_contact,Lower the probe onto the phantom surface.
+3.1,-0.44332707,approach_and_contact,Lower the probe onto the phantom surface.
+3.1333334,-0.6086425,approach_and_contact,Lower the probe onto the phantom surface.
+3.1666667,-0.60615075,approach_and_contact,Lower the probe onto the phantom surface.
+3.2,-0.6129805,approach_and_contact,Lower the probe onto the phantom surface.
+3.2333333,-0.5587302,approach_and_contact,Lower the probe onto the phantom surface.
+3.2666667,-0.5894112,approach_and_contact,Lower the probe onto the phantom surface.
+3.3,-0.6399123,approach_and_contact,Lower the probe onto the phantom surface.
+3.3333333,-0.6060481,approach_and_contact,Lower the probe onto the phantom surface.
+3.3666666,-0.65409577,approach_and_contact,Lower the probe onto the phantom surface.
+3.4,-0.75021034,approach_and_contact,Lower the probe onto the phantom surface.
+3.4333334,-0.7801736,approach_and_contact,Lower the probe onto the phantom surface.
+3.4666667,-0.6612724,approach_and_contact,Lower the probe onto the phantom surface.
+3.5,-0.7184681,approach_and_contact,Lower the probe onto the phantom surface.
+3.5333333,-0.8829908,approach_and_contact,Lower the probe onto the phantom surface.
+3.5666666,-0.794062,approach_and_contact,Lower the probe onto the phantom surface.
+3.6,-0.8666214,approach_and_contact,Lower the probe onto the phantom surface.
+3.6333334,-0.57390827,approach_and_contact,Lower the probe onto the phantom surface.
+3.6666667,-0.67189693,approach_and_contact,Lower the probe onto the phantom surface.
+3.7,-0.68057597,approach_and_contact,Lower the probe onto the phantom surface.
+3.7333333,-0.6040596,approach_and_contact,Lower the probe onto the phantom surface.
+3.7666667,-0.83987015,approach_and_contact,Lower the probe onto the phantom surface.
+3.8,-1.0045424,approach_and_contact,Lower the probe onto the phantom surface.
+3.8333333,-0.8226576,approach_and_contact,Lower the probe onto the phantom surface.
+3.8666666,-0.73892975,approach_and_contact,Lower the probe onto the phantom surface.
+3.9,-0.5071875,approach_and_contact,Lower the probe onto the phantom surface.
+3.9333334,-0.4854487,approach_and_contact,Lower the probe onto the phantom surface.
+3.9666667,-0.59545195,approach_and_contact,Lower the probe onto the phantom surface.
+4.0,-0.7431927,approach_and_contact,Lower the probe onto the phantom surface.
+4.0333333,-0.61060053,approach_and_contact,Lower the probe onto the phantom surface.
+4.0666666,-0.6632878,approach_and_contact,Lower the probe onto the phantom surface.
+4.1,-0.5788667,approach_and_contact,Lower the probe onto the phantom surface.
+4.133333,-0.6234389,approach_and_contact,Lower the probe onto the phantom surface.
+4.1666665,-0.6338398,approach_and_contact,Lower the probe onto the phantom surface.
+4.2,-0.8431821,approach_and_contact,Lower the probe onto the phantom surface.
+4.233333,-0.56929225,approach_and_contact,Lower the probe onto the phantom surface.
+4.266667,-0.6450246,approach_and_contact,Lower the probe onto the phantom surface.
+4.3,-0.7537727,approach_and_contact,Lower the probe onto the phantom surface.
+4.3333335,-0.75306046,approach_and_contact,Lower the probe onto the phantom surface.
+4.366667,-0.5802828,approach_and_contact,Lower the probe onto the phantom surface.
+4.4,-0.7214885,approach_and_contact,Lower the probe onto the phantom surface.
+4.4333334,-0.585799,approach_and_contact,Lower the probe onto the phantom surface.
+4.4666667,-0.6078609,approach_and_contact,Lower the probe onto the phantom surface.
+4.5,-0.5793383,approach_and_contact,Lower the probe onto the phantom surface.
+4.5333333,-0.6182249,approach_and_contact,Lower the probe onto the phantom surface.
+4.5666666,-0.6521378,approach_and_contact,Lower the probe onto the phantom surface.
+4.6,-0.80828637,approach_and_contact,Lower the probe onto the phantom surface.
+4.633333,-0.67892164,approach_and_contact,Lower the probe onto the phantom surface.
+4.6666665,-0.7297782,approach_and_contact,Lower the probe onto the phantom surface.
+4.7,-0.6104011,approach_and_contact,Lower the probe onto the phantom surface.
+4.733333,-0.6261113,approach_and_contact,Lower the probe onto the phantom surface.
+4.766667,-0.75528044,approach_and_contact,Lower the probe onto the phantom surface.
+4.8,-0.6162489,approach_and_contact,Lower the probe onto the phantom surface.
+4.8333335,-0.6062613,approach_and_contact,Lower the probe onto the phantom surface.
+4.866667,-0.75232106,approach_and_contact,Lower the probe onto the phantom surface.
+4.9,-0.66601473,approach_and_contact,Lower the probe onto the phantom surface.
+4.9333334,-0.6462466,approach_and_contact,Lower the probe onto the phantom surface.
+4.9666667,-0.58051556,approach_and_contact,Lower the probe onto the phantom surface.
+5.0,-0.60887986,approach_and_contact,Lower the probe onto the phantom surface.
+5.0333333,-0.53911173,approach_and_contact,Lower the probe onto the phantom surface.
+5.0666666,-0.722108,approach_and_contact,Lower the probe onto the phantom surface.
+5.1,-0.57802665,approach_and_contact,Lower the probe onto the phantom surface.
+5.133333,-0.6836366,approach_and_contact,Lower the probe onto the phantom surface.
+5.1666665,-0.5818738,approach_and_contact,Lower the probe onto the phantom surface.
+5.2,-0.5913959,approach_and_contact,Lower the probe onto the phantom surface.
+5.233333,-0.6970708,approach_and_contact,Lower the probe onto the phantom surface.
+5.266667,-0.59701186,approach_and_contact,Lower the probe onto the phantom surface.
+5.3,-0.6532625,approach_and_contact,Lower the probe onto the phantom surface.
+5.3333335,-0.6206141,approach_and_contact,Lower the probe onto the phantom surface.
+5.366667,-0.7246245,approach_and_contact,Lower the probe onto the phantom surface.
+5.4,-0.73344904,approach_and_contact,Lower the probe onto the phantom surface.
+5.4333334,-0.7847948,approach_and_contact,Lower the probe onto the phantom surface.
+5.4666667,-0.6312816,approach_and_contact,Lower the probe onto the phantom surface.
+5.5,-0.76707816,approach_and_contact,Lower the probe onto the phantom surface.
+5.5333333,-0.717908,approach_and_contact,Lower the probe onto the phantom surface.
+5.5666666,-0.8944469,approach_and_contact,Lower the probe onto the phantom surface.
+5.6,-0.8537926,approach_and_contact,Lower the probe onto the phantom surface.
+5.633333,-0.76802975,approach_and_contact,Lower the probe onto the phantom surface.
+5.6666665,-0.8886831,approach_and_contact,Lower the probe onto the phantom surface.
+5.7,-0.8305945,approach_and_contact,Lower the probe onto the phantom surface.
+5.733333,-0.8181893,approach_and_contact,Lower the probe onto the phantom surface.
+5.766667,-0.7494766,approach_and_contact,Lower the probe onto the phantom surface.
+5.8,-0.7679909,approach_and_contact,Lower the probe onto the phantom surface.
+5.8333335,-0.6900912,approach_and_contact,Lower the probe onto the phantom surface.
+5.866667,-0.7280238,approach_and_contact,Lower the probe onto the phantom surface.
+5.9,-0.5989727,approach_and_contact,Lower the probe onto the phantom surface.
+5.9333334,-0.590853,approach_and_contact,Lower the probe onto the phantom surface.
+5.9666667,-0.6425079,approach_and_contact,Lower the probe onto the phantom surface.
+6.0,-0.57304436,approach_and_contact,Lower the probe onto the phantom surface.
+6.0333333,-0.686319,approach_and_contact,Lower the probe onto the phantom surface.
+6.0666666,-0.63482654,approach_and_contact,Lower the probe onto the phantom surface.
+6.1,-0.36072925,approach_and_contact,Lower the probe onto the phantom surface.
+6.133333,-0.5295366,approach_and_contact,Lower the probe onto the phantom surface.
+6.1666665,-0.4994481,approach_and_contact,Lower the probe onto the phantom surface.
+6.2,-0.42164242,approach_and_contact,Lower the probe onto the phantom surface.
+6.233333,-0.46310535,approach_and_contact,Lower the probe onto the phantom surface.
+6.266667,-0.48766023,approach_and_contact,Lower the probe onto the phantom surface.
+6.3,-0.397281,approach_and_contact,Lower the probe onto the phantom surface.
+6.3333335,-0.49430865,approach_and_contact,Lower the probe onto the phantom surface.
+6.366667,-0.52690524,approach_and_contact,Lower the probe onto the phantom surface.
+6.4,-0.5175814,approach_and_contact,Lower the probe onto the phantom surface.
+6.4333334,-0.4179253,approach_and_contact,Lower the probe onto the phantom surface.
+6.4666667,-0.46528742,approach_and_contact,Lower the probe onto the phantom surface.
+6.5,-0.5754899,approach_and_contact,Lower the probe onto the phantom surface.
+6.5333333,-0.48654893,approach_and_contact,Lower the probe onto the phantom surface.
+6.5666666,-0.5178728,approach_and_contact,Lower the probe onto the phantom surface.
+6.6,-0.49011356,approach_and_contact,Lower the probe onto the phantom surface.
+6.633333,-0.58489424,approach_and_contact,Lower the probe onto the phantom surface.
+6.6666665,-0.61954045,approach_and_contact,Lower the probe onto the phantom surface.
+6.7,-0.5431386,approach_and_contact,Lower the probe onto the phantom surface.
+6.733333,-0.7614114,approach_and_contact,Lower the probe onto the phantom surface.
+6.766667,-0.70822096,approach_and_contact,Lower the probe onto the phantom surface.
+6.8,-0.7749739,approach_and_contact,Lower the probe onto the phantom surface.
+6.8333335,-0.8269691,approach_and_contact,Lower the probe onto the phantom surface.
+6.866667,-0.7524869,approach_and_contact,Lower the probe onto the phantom surface.
+6.9,-0.85607785,approach_and_contact,Lower the probe onto the phantom surface.
+6.9333334,-0.80307806,approach_and_contact,Lower the probe onto the phantom surface.
+6.9666667,-0.94071484,approach_and_contact,Lower the probe onto the phantom surface.
+7.0,-0.83885545,approach_and_contact,Lower the probe onto the phantom surface.
+7.0333333,-0.965406,approach_and_contact,Lower the probe onto the phantom surface.
+7.0666666,-0.94499844,approach_and_contact,Lower the probe onto the phantom surface.
+7.1,-0.9456017,approach_and_contact,Lower the probe onto the phantom surface.
+7.133333,-0.9820571,approach_and_contact,Lower the probe onto the phantom surface.
+7.1666665,-0.85157585,approach_and_contact,Lower the probe onto the phantom surface.
+7.2,-0.98752946,approach_and_contact,Lower the probe onto the phantom surface.
+7.233333,-1.0273045,approach_and_contact,Lower the probe onto the phantom surface.
+7.266667,-0.9881806,approach_and_contact,Lower the probe onto the phantom surface.
+7.3,-0.9169979,approach_and_contact,Lower the probe onto the phantom surface.
+7.3333335,-1.1213363,approach_and_contact,Lower the probe onto the phantom surface.
+7.366667,-0.96726245,approach_and_contact,Lower the probe onto the phantom surface.
+7.4,-0.9168111,approach_and_contact,Lower the probe onto the phantom surface.
+7.4333334,-0.84877664,approach_and_contact,Lower the probe onto the phantom surface.
+7.4666667,-0.90432,approach_and_contact,Lower the probe onto the phantom surface.
+7.5,-0.83137,approach_and_contact,Lower the probe onto the phantom surface.
+7.5333333,-0.8653095,approach_and_contact,Lower the probe onto the phantom surface.
+7.5666666,-0.838497,approach_and_contact,Lower the probe onto the phantom surface.
+7.6,-0.875052,approach_and_contact,Lower the probe onto the phantom surface.
+7.633333,-0.81889445,approach_and_contact,Lower the probe onto the phantom surface.
+7.6666665,-0.7423585,approach_and_contact,Lower the probe onto the phantom surface.
+7.7,-1.0024251,approach_and_contact,Lower the probe onto the phantom surface.
+7.733333,-0.94915295,approach_and_contact,Lower the probe onto the phantom surface.
+7.766667,-0.89958066,approach_and_contact,Lower the probe onto the phantom surface.
+7.8,-0.83072835,approach_and_contact,Lower the probe onto the phantom surface.
+7.8333335,-0.9181336,approach_and_contact,Lower the probe onto the phantom surface.
+7.866667,-0.7414791,approach_and_contact,Lower the probe onto the phantom surface.
+7.9,-0.78780586,approach_and_contact,Lower the probe onto the phantom surface.
+7.9333334,-0.84275746,approach_and_contact,Lower the probe onto the phantom surface.
+7.9666667,-0.9626388,approach_and_contact,Lower the probe onto the phantom surface.
+8.0,-0.9047559,approach_and_contact,Lower the probe onto the phantom surface.
+8.033334,-0.92830586,approach_and_contact,Lower the probe onto the phantom surface.
+8.066667,-0.9470124,approach_and_contact,Lower the probe onto the phantom surface.
+8.1,-0.9201193,approach_and_contact,Lower the probe onto the phantom surface.
+8.133333,-0.74400634,approach_and_contact,Lower the probe onto the phantom surface.
+8.166667,-0.87145036,approach_and_contact,Lower the probe onto the phantom surface.
+8.2,-0.7919897,approach_and_contact,Lower the probe onto the phantom surface.
+8.233334,-0.84371525,approach_and_contact,Lower the probe onto the phantom surface.
+8.266666,-0.8996191,approach_and_contact,Lower the probe onto the phantom surface.
+8.3,-1.0134739,approach_and_contact,Lower the probe onto the phantom surface.
+8.333333,-0.99669003,approach_and_contact,Lower the probe onto the phantom surface.
+8.366667,-0.8922756,approach_and_contact,Lower the probe onto the phantom surface.
+8.4,-0.9045236,approach_and_contact,Lower the probe onto the phantom surface.
+8.433333,-0.92277604,approach_and_contact,Lower the probe onto the phantom surface.
+8.466666,-1.1295607,approach_and_contact,Lower the probe onto the phantom surface.
+8.5,-1.250052,approach_and_contact,Lower the probe onto the phantom surface.
+8.533334,-1.6030421,approach_and_contact,Lower the probe onto the phantom surface.
+8.566667,-2.0032816,approach_and_contact,Keep vein centred in the transverse view.
+8.6,-2.364813,approach_and_contact,Keep vein centred in the transverse view.
+8.633333,-2.7789948,approach_and_contact,Keep vein centred in the transverse view.
+8.666667,-3.0132854,approach_and_contact,Keep vein centred in the transverse view.
+8.7,-3.5100424,approach_and_contact,Keep vein centred in the transverse view.
+8.733334,-3.8566673,approach_and_contact,Keep vein centred in the transverse view.
+8.766666,-4.0916514,approach_and_contact,Keep vein centred in the transverse view.
+8.8,-4.363674,approach_and_contact,Keep vein centred in the transverse view.
+8.833333,-4.60365,approach_and_contact,Keep vein centred in the transverse view.
+8.866667,-4.7870245,approach_and_contact,Keep vein centred in the transverse view.
+8.9,-5.0248933,approach_and_contact,Keep vein centred in the transverse view.
+8.933333,-5.1745706,approach_and_contact,Keep vein centred in the transverse view.
+8.966666,-5.3075814,approach_and_contact,Keep vein centred in the transverse view.
+9.0,-5.5308986,approach_and_contact,Keep vein centred in the transverse view.
+9.033334,-5.7235994,approach_and_contact,Keep vein centred in the transverse view.
+9.066667,-5.694131,approach_and_contact,Keep vein centred in the transverse view.
+9.1,-5.9086766,target_localisation,Keep vein centred in the transverse view.
+9.133333,-6.008051,target_localisation,Keep vein centred in the transverse view.
+9.166667,-6.199043,target_localisation,Keep vein centred in the transverse view.
+9.2,-6.374447,target_localisation,Keep vein centred in the transverse view.
+9.233334,-6.28266,target_localisation,Keep vein centred in the transverse view.
+9.266666,-6.407085,target_localisation,Keep vein centred in the transverse view.
+9.3,-6.484518,target_localisation,Keep vein centred in the transverse view.
+9.333333,-6.4118447,target_localisation,Keep vein centred in the transverse view.
+9.366667,-6.567863,target_localisation,Keep vein centred in the transverse view.
+9.4,-6.6673665,target_localisation,Keep vein centred in the transverse view.
+9.433333,-6.6222706,target_localisation,Keep vein centred in the transverse view.
+9.466666,-6.6742744,target_localisation,Keep vein centred in the transverse view.
+9.5,-6.600865,target_localisation,Keep vein centred in the transverse view.
+9.533334,-6.656192,target_localisation,Keep vein centred in the transverse view.
+9.566667,-6.7755165,target_localisation,Keep vein centred in the transverse view.
+9.6,-6.877174,target_localisation,Keep vein centred in the transverse view.
+9.633333,-6.826707,target_localisation,Keep vein centred in the transverse view.
+9.666667,-6.8646035,target_localisation,Keep vein centred in the transverse view.
+9.7,-6.9285984,target_localisation,Keep vein centred in the transverse view.
+9.733334,-6.862823,target_localisation,Keep vein centred in the transverse view.
+9.766666,-6.844564,target_localisation,Keep vein centred in the transverse view.
+9.8,-7.020673,target_localisation,Keep vein centred in the transverse view.
+9.833333,-6.8480306,target_localisation,Keep vein centred in the transverse view.
+9.866667,-6.7630024,target_localisation,Keep vein centred in the transverse view.
+9.9,-6.7246203,target_localisation,Keep vein centred in the transverse view.
+9.933333,-6.919766,target_localisation,Keep vein centred in the transverse view.
+9.966666,-6.896117,target_localisation,Keep vein centred in the transverse view.
+10.0,-6.8419495,target_localisation,Keep vein centred in the transverse view.
+10.033334,-6.9174256,target_localisation,Keep vein centred in the transverse view.
+10.066667,-6.994024,target_localisation,Keep vein centred in the transverse view.
+10.1,-6.8925114,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.133333,-6.965804,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.166667,-6.9396386,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.2,-7.0037723,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.233334,-6.9457746,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.266666,-7.0299172,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.3,-6.970087,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.333333,-7.1213584,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.366667,-7.1605825,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.4,-7.349588,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.433333,-7.089691,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.466666,-7.068474,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.5,-6.836062,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.533334,-6.7280903,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.566667,-6.6411066,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.6,-6.7188373,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.633333,-6.658498,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.666667,-6.7389374,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.7,-6.5779834,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.733334,-6.63167,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.766666,-6.6508703,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.8,-6.587965,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.833333,-6.602945,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.866667,-6.6141434,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.9,-6.6706223,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.933333,-6.511482,target_localisation,Scan along vein toward the trunk in the transverse view.
+10.966666,-6.5393257,target_localisation,Scan along vein toward the trunk in the transverse view.
+11.0,-6.5654387,target_localisation,Scan along vein toward the trunk in the transverse view.
+11.033334,-6.6064367,target_localisation,Scan along vein toward the trunk in the transverse view.
+11.066667,-6.5746937,target_localisation,Scan along vein toward the trunk in the transverse view.
+11.1,-6.5935297,target_localisation,Scan along vein toward the trunk in the transverse view.
+11.133333,-6.506498,target_localisation,Scan along vein toward the trunk in the transverse view.
+11.166667,-6.685652,target_localisation,Scan along vein toward the trunk in the transverse view.
+11.2,-6.7127814,target_localisation,Keep vein centred in the transverse view.
+11.233334,-6.718091,target_localisation,Keep vein centred in the transverse view.
+11.266666,-6.883208,target_localisation,Keep vein centred in the transverse view.
+11.3,-7.0278697,target_localisation,Keep vein centred in the transverse view.
+11.333333,-7.1606226,target_localisation,Keep vein centred in the transverse view.
+11.366667,-7.1279287,target_localisation,Keep vein centred in the transverse view.
+11.4,-7.3586626,target_localisation,Keep vein centred in the transverse view.
+11.433333,-7.1068635,target_localisation,Keep vein centred in the transverse view.
+11.466666,-7.1821876,target_localisation,Keep vein centred in the transverse view.
+11.5,-7.1477547,target_localisation,Keep vein centred in the transverse view.
+11.533334,-7.115751,target_localisation,Keep vein centred in the transverse view.
+11.566667,-7.0410886,target_localisation,Keep vein centred in the transverse view.
+11.6,-7.208305,target_localisation,Keep vein centred in the transverse view.
+11.633333,-7.113372,target_localisation,Keep vein centred in the transverse view.
+11.666667,-7.078115,target_localisation,Keep vein centred in the transverse view.
+11.7,-7.0465245,target_localisation,Keep vein centred in the transverse view.
+11.733334,-6.992444,target_localisation,Keep vein centred in the transverse view.
+11.766666,-6.9086227,target_localisation,Keep vein centred in the transverse view.
+11.8,-6.9800434,target_localisation,Keep vein centred in the transverse view.
+11.833333,-7.046259,target_localisation,Keep vein centred in the transverse view.
+11.866667,-7.027763,target_localisation,Keep vein centred in the transverse view.
+11.9,-7.051663,target_localisation,Keep vein centred in the transverse view.
+11.933333,-6.9246316,target_localisation,Keep vein centred in the transverse view.
+11.966666,-6.8396893,target_localisation,Keep vein centred in the transverse view.
+12.0,-6.8046627,target_localisation,Keep vein centred in the transverse view.
+12.033334,-6.667844,target_localisation,Keep vein centred in the transverse view.
+12.066667,-6.7610097,target_localisation,Keep vein centred in the transverse view.
+12.1,-6.7867026,target_localisation,Keep vein centred in the transverse view.
+12.133333,-6.7170997,target_localisation,Keep vein centred in the transverse view.
+12.166667,-6.8504486,target_localisation,Keep vein centred in the transverse view.
+12.2,-6.8015094,target_localisation,Keep vein centred in the transverse view.
+12.233334,-6.9554343,target_localisation,Keep vein centred in the transverse view.
+12.266666,-6.862542,target_localisation,Keep vein centred in the transverse view.
+12.3,-6.87929,target_localisation,Keep vein centred in the transverse view.
+12.333333,-6.8779526,target_localisation,Keep vein centred in the transverse view.
+12.366667,-6.936068,target_localisation,Keep vein centred in the transverse view.
+12.4,-6.944974,target_localisation,Keep vein centred in the transverse view.
+12.433333,-6.984231,target_localisation,Keep vein centred in the transverse view.
+12.466666,-7.1348257,target_localisation,Keep vein centred in the transverse view.
+12.5,-7.2482266,target_localisation,Keep vein centred in the transverse view.
+12.533334,-7.1976953,target_localisation,Keep vein centred in the transverse view.
+12.566667,-7.2326093,target_localisation,Keep vein centred in the transverse view.
+12.6,-7.131391,target_localisation,Keep vein centred in the transverse view.
+12.633333,-7.075278,target_localisation,Keep vein centred in the transverse view.
+12.666667,-7.050752,target_localisation,Keep vein centred in the transverse view.
+12.7,-7.059796,target_localisation,Keep vein centred in the transverse view.
+12.733334,-7.221533,target_localisation,Keep vein centred in the transverse view.
+12.766666,-7.2150927,target_localisation,Keep vein centred in the transverse view.
+12.8,-7.3631105,target_localisation,Keep vein centred in the transverse view.
+12.833333,-7.24181,target_localisation,Keep vein centred in the transverse view.
+12.866667,-7.285556,target_localisation,Keep vein centred in the transverse view.
+12.9,-7.258855,target_localisation,Keep vein centred in the transverse view.
+12.933333,-7.211055,target_localisation,Keep vein centred in the transverse view.
+12.966666,-7.207285,target_localisation,Keep vein centred in the transverse view.
+13.0,-7.0978928,target_localisation,Keep vein centred in the transverse view.
+13.033334,-7.084534,target_localisation,Keep vein centred in the transverse view.
+13.066667,-7.0848117,target_localisation,Keep vein centred in the transverse view.
+13.1,-7.0940747,target_localisation,Keep vein centred in the transverse view.
+13.133333,-7.1558313,target_localisation,Keep vein centred in the transverse view.
+13.166667,-7.1304574,target_localisation,Keep vein centred in the transverse view.
+13.2,-7.161192,target_localisation,Keep vein centred in the transverse view.
+13.233334,-7.0016265,target_localisation,Keep vein centred in the transverse view.
+13.266666,-7.136322,target_localisation,Keep vein centred in the transverse view.
+13.3,-7.1865835,target_localisation,Keep vein centred in the transverse view.
+13.333333,-7.095198,target_localisation,Keep vein centred in the transverse view.
+13.366667,-7.035689,target_localisation,Keep vein centred in the transverse view.
+13.4,-7.030331,target_localisation,Keep vein centred in the transverse view.
+13.433333,-6.947436,target_localisation,Keep vein centred in the transverse view.
+13.466666,-6.9487753,target_localisation,Keep vein centred in the transverse view.
+13.5,-6.952527,target_localisation,Keep vein centred in the transverse view.
+13.533334,-6.960492,target_localisation,Keep vein centred in the transverse view.
+13.566667,-6.8642883,target_localisation,Keep vein centred in the transverse view.
+13.6,-6.85737,target_localisation,Keep vein centred in the transverse view.
+13.633333,-6.867836,target_localisation,Keep vein centred in the transverse view.
+13.666667,-6.8263044,target_localisation,Keep vein centred in the transverse view.
+13.7,-6.866323,target_localisation,Keep vein centred in the transverse view.
+13.733334,-6.9396915,target_localisation,Keep vein centred in the transverse view.
+13.766666,-6.984988,target_localisation,Keep vein centred in the transverse view.
+13.8,-6.9883957,target_localisation,Keep vein centred in the transverse view.
+13.833333,-7.041786,target_localisation,Keep vein centred in the transverse view.
+13.866667,-6.9860425,target_localisation,Keep vein centred in the transverse view.
+13.9,-7.120607,target_localisation,Keep vein centred in the transverse view.
+13.933333,-6.955604,target_localisation,Keep vein centred in the transverse view.
+13.966666,-6.887454,target_localisation,Keep vein centred in the transverse view.
+14.0,-6.8054338,target_localisation,Keep vein centred in the transverse view.
+14.033334,-6.8845654,target_localisation,Keep vein centred in the transverse view.
+14.066667,-6.895097,target_localisation,Keep vein centred in the transverse view.
+14.1,-6.930399,target_localisation,Keep vein centred in the transverse view.
+14.133333,-6.973641,target_localisation,Keep vein centred in the transverse view.
+14.166667,-6.950121,target_localisation,Keep vein centred in the transverse view.
+14.2,-6.9970217,target_localisation,Keep vein centred in the transverse view.
+14.233334,-6.8903522,target_localisation,Keep vein centred in the transverse view.
+14.266666,-6.8906817,target_localisation,Keep vein centred in the transverse view.
+14.3,-6.8719172,target_localisation,Keep vein centred in the transverse view.
+14.333333,-6.81821,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.366667,-6.8718624,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.4,-6.90448,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.433333,-6.892446,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.466666,-6.8145423,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.5,-6.91148,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.533334,-6.845385,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.566667,-6.814392,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.6,-6.915185,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.633333,-6.88222,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.666667,-6.8584394,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.7,-7.068047,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.733334,-7.089774,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.766666,-7.0874367,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.8,-7.2436256,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.833333,-7.293785,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.866667,-7.330958,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.9,-7.284205,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.933333,-7.291328,target_localisation,Scan along vein toward the trunk in the transverse view.
+14.966666,-7.366594,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.0,-7.224946,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.033334,-7.095549,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.066667,-7.2283134,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.1,-7.3633847,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.133333,-7.381038,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.166667,-7.3414917,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.2,-7.3629904,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.233334,-7.328303,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.266666,-7.4224443,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.3,-7.341941,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.333333,-7.3611994,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.366667,-7.291986,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.4,-7.4383507,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.433333,-7.3117776,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.466666,-7.2513347,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.5,-7.552567,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.533334,-7.398668,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.566667,-7.2240844,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.6,-7.2837725,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.633333,-7.299928,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.666667,-7.2424946,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.7,-7.238892,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.733334,-7.312307,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.766666,-7.2952194,target_localisation,Scan along vein toward the trunk in the transverse view.
+15.8,-7.2781563,sweep_scan,Scan along vein toward the trunk in the transverse view.
+15.833333,-7.330036,sweep_scan,Scan along vein toward the trunk in the transverse view.
+15.866667,-7.1393013,sweep_scan,Scan along vein toward the trunk in the transverse view.
+15.9,-7.0630035,sweep_scan,Scan along vein toward the trunk in the transverse view.
+15.933333,-6.9717603,sweep_scan,Scan along vein toward the trunk in the transverse view.
+15.966666,-6.846145,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.0,-6.72985,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.033333,-6.7657094,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.066668,-6.7812915,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.1,-6.8361363,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.133333,-6.9185543,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.166666,-6.772832,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.2,-6.788969,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.233334,-6.617994,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.266666,-6.6058335,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.3,-6.6168995,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.333334,-6.712778,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.366667,-6.4794135,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.4,-6.611153,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.433332,-6.5337677,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.466667,-6.607366,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.5,-6.4057875,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.533333,-6.547699,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.566668,-6.454176,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.6,-6.4969335,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.633333,-6.4880977,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.666666,-6.5251584,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.7,-6.579397,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.733334,-6.543216,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.766666,-6.4907866,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.8,-6.561419,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.833334,-6.6205196,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.866667,-6.685166,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.9,-6.65811,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.933332,-6.6746907,sweep_scan,Scan along vein toward the trunk in the transverse view.
+16.966667,-6.7469664,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.0,-6.6635113,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.033333,-6.8229027,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.066668,-6.836876,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.1,-6.779992,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.133333,-6.761821,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.166666,-6.7325244,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.2,-6.697977,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.233334,-6.7920265,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.266666,-6.7441,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.3,-6.9228106,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.333334,-6.8598046,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.366667,-6.92437,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.4,-6.998324,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.433332,-6.8954816,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.466667,-6.8745337,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.5,-6.708325,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.533333,-6.906589,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.566668,-6.8422666,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.6,-6.784342,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.633333,-6.7779818,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.666666,-6.823574,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.7,-6.981997,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.733334,-6.8312316,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.766666,-6.959305,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.8,-7.0861335,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.833334,-7.075376,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.866667,-7.1232567,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.9,-7.108351,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.933332,-7.005007,sweep_scan,Scan along vein toward the trunk in the transverse view.
+17.966667,-6.9892793,sweep_scan,Scan along vein toward the trunk in the transverse view.
+18.0,-6.9752684,sweep_scan,Scan along vein toward the trunk in the transverse view.
+18.033333,-6.7616143,sweep_scan,Scan along vein toward the trunk in the transverse view.
+18.066668,-6.824352,sweep_scan,Scan along vein toward the trunk in the transverse view.
+18.1,-6.915039,sweep_scan,Scan along vein toward the trunk in the transverse view.
+18.133333,-6.7613187,sweep_scan,Scan along vein toward the trunk in the transverse view.
+18.166666,-6.8333263,sweep_scan,Scan along vein toward the trunk in the transverse view.
+18.2,-6.728229,sweep_scan,Scan along vein toward the trunk in the transverse view.
+18.233334,-6.8723063,view_acquisition,Keep both branches of vein in view.
+18.266666,-6.7919145,view_acquisition,Keep both branches of vein in view.
+18.3,-6.951329,view_acquisition,Keep both branches of vein in view.
+18.333334,-7.00511,view_acquisition,Keep both branches of vein in view.
+18.366667,-6.931292,view_acquisition,Keep both branches of vein in view.
+18.4,-6.8648996,view_acquisition,Keep both branches of vein in view.
+18.433332,-6.81282,view_acquisition,Keep both branches of vein in view.
+18.466667,-6.826768,view_acquisition,Keep both branches of vein in view.
+18.5,-6.754209,view_acquisition,Keep both branches of vein in view.
+18.533333,-6.8820477,view_acquisition,Keep both branches of vein in view.
+18.566668,-6.824074,view_acquisition,Keep both branches of vein in view.
+18.6,-6.897115,view_acquisition,Keep both branches of vein in view.
+18.633333,-6.858619,view_acquisition,Keep both branches of vein in view.
+18.666666,-6.8128686,view_acquisition,Keep both branches of vein in view.
+18.7,-6.870308,view_acquisition,Keep both branches of vein in view.
+18.733334,-6.8733935,view_acquisition,Keep both branches of vein in view.
+18.766666,-6.8615413,view_acquisition,Keep both branches of vein in view.
+18.8,-6.849828,view_acquisition,Keep both branches of vein in view.
+18.833334,-6.8777485,view_acquisition,Keep both branches of vein in view.
+18.866667,-6.778762,view_acquisition,Keep both branches of vein in view.
+18.9,-6.8813686,view_acquisition,Keep both branches of vein in view.
+18.933332,-6.9864,view_acquisition,Keep both branches of vein in view.
+18.966667,-6.8748946,view_acquisition,Keep both branches of vein in view.
+19.0,-7.014916,view_acquisition,Keep both branches of vein in view.
+19.033333,-6.970109,view_acquisition,Keep both branches of vein in view.
+19.066668,-7.019817,view_acquisition,Keep both branches of vein in view.
+19.1,-6.94476,view_acquisition,Keep both branches of vein in view.
+19.133333,-6.894664,view_acquisition,Keep both branches of vein in view.
+19.166666,-6.924467,view_acquisition,Keep both branches of vein in view.
+19.2,-6.9357758,view_acquisition,Keep both branches of vein in view.
+19.233334,-6.92863,view_acquisition,Keep both branches of vein in view.
+19.266666,-6.8482475,view_acquisition,Keep both branches of vein in view.
+19.3,-6.926918,view_acquisition,Keep both branches of vein in view.
+19.333334,-6.944936,view_acquisition,Keep both branches of vein in view.
+19.366667,-6.9405375,view_acquisition,Keep both branches of vein in view.
+19.4,-7.0199013,view_acquisition,Keep both branches of vein in view.
+19.433332,-6.9875116,view_acquisition,Keep both branches of vein in view.
+19.466667,-7.003008,view_acquisition,Keep both branches of vein in view.
+19.5,-6.9830327,view_acquisition,Keep both branches of vein in view.
+19.533333,-6.830333,view_acquisition,Keep both branches of vein in view.
+19.566668,-6.9860487,view_acquisition,Keep both branches of vein in view.
+19.6,-7.0683637,view_acquisition,Keep both branches of vein in view.
+19.633333,-6.966755,view_acquisition,Keep both branches of vein in view.
+19.666666,-6.9089866,view_acquisition,Keep both branches of vein in view.
+19.7,-7.0926414,view_acquisition,Keep both branches of vein in view.
+19.733334,-7.0484066,view_acquisition,Keep both branches of vein in view.
+19.766666,-6.925709,view_acquisition,Keep both branches of vein in view.
+19.8,-6.9936495,view_acquisition,Keep both branches of vein in view.
+19.833334,-6.9730635,view_acquisition,Keep both branches of vein in view.
+19.866667,-6.952267,view_acquisition,Keep both branches of vein in view.
+19.9,-6.9608855,view_acquisition,Keep both branches of vein in view.
+19.933332,-6.939536,view_acquisition,Keep both branches of vein in view.
+19.966667,-6.9334702,view_acquisition,Keep both branches of vein in view.
+20.0,-6.935837,view_acquisition,Keep both branches of vein in view.
+20.033333,-6.8905134,view_acquisition,Keep both branches of vein in view.
+20.066668,-6.9330006,view_acquisition,Keep both branches of vein in view.
+20.1,-6.8774757,view_acquisition,Keep both branches of vein in view.
+20.133333,-6.9320574,view_acquisition,Keep both branches of vein in view.
+20.166666,-6.9874043,view_acquisition,Keep both branches of vein in view.
+20.2,-7.1066256,view_acquisition,Keep both branches of vein in view.
+20.233334,-6.9129214,view_acquisition,Keep both branches of vein in view.
+20.266666,-7.022454,view_acquisition,Keep both branches of vein in view.
+20.3,-7.139769,view_acquisition,Keep both branches of vein in view.
+20.333334,-7.046332,view_acquisition,Keep both branches of vein in view.
+20.366667,-7.0513744,view_acquisition,Keep both branches of vein in view.
+20.4,-7.020589,view_acquisition,Keep both branches of vein in view.
+20.433332,-6.986393,view_acquisition,Keep both branches of vein in view.
+20.466667,-6.994047,view_acquisition,Keep both branches of vein in view.
+20.5,-7.011572,view_acquisition,Keep both branches of vein in view.
+20.533333,-7.016752,view_acquisition,Keep both branches of vein in view.
+20.566668,-6.924372,view_acquisition,Keep both branches of vein in view.
+20.6,-7.0309653,view_acquisition,Keep both branches of vein in view.
+20.633333,-7.048831,view_acquisition,Keep both branches of vein in view.
+20.666666,-7.032058,view_acquisition,Keep both branches of vein in view.
+20.7,-6.960726,view_acquisition,Keep both branches of vein in view.
+20.733334,-6.971256,view_acquisition,Keep both branches of vein in view.
+20.766666,-6.998086,view_acquisition,Keep both branches of vein in view.
+20.8,-7.00303,view_acquisition,Keep both branches of vein in view.
+20.833334,-7.0825233,view_acquisition,Keep both branches of vein in view.
+20.866667,-6.97152,view_acquisition,Keep both branches of vein in view.
+20.9,-7.0842505,view_acquisition,Keep both branches of vein in view.
+20.933332,-7.084096,view_acquisition,Keep both branches of vein in view.
+20.966667,-7.009793,view_acquisition,Keep both branches of vein in view.
+21.0,-7.01269,view_acquisition,Keep both branches of vein in view.
+21.033333,-7.0620666,view_acquisition,Keep both branches of vein in view.
+21.066668,-7.047007,view_acquisition,Keep both branches of vein in view.
+21.1,-7.0936394,view_acquisition,Keep both branches of vein in view.
+21.133333,-7.042095,view_acquisition,Keep both branches of vein in view.
+21.166666,-7.1122293,view_acquisition,Keep both branches of vein in view.
+21.2,-7.1006746,view_acquisition,Keep both branches of vein in view.
+21.233334,-7.067894,view_acquisition,Keep both branches of vein in view.
+21.266666,-6.976365,view_acquisition,Keep both branches of vein in view.
+21.3,-6.9975348,view_acquisition,Keep both branches of vein in view.
+21.333334,-7.071785,view_acquisition,Keep both branches of vein in view.
+21.366667,-7.0527964,view_acquisition,Keep both branches of vein in view.
+21.4,-7.009457,view_acquisition,Keep both branches of vein in view.
+21.433332,-7.0253587,view_acquisition,Keep both branches of vein in view.
+21.466667,-6.987025,view_acquisition,Keep both branches of vein in view.
+21.5,-7.01914,view_acquisition,Keep both branches of vein in view.
+21.533333,-6.993942,view_acquisition,Keep both branches of vein in view.
+21.566668,-7.0541863,view_acquisition,Keep both branches of vein in view.
+21.6,-6.912859,view_acquisition,Keep both branches of vein in view.
+21.633333,-6.7686825,view_acquisition,Keep both branches of vein in view.
+21.666666,-6.1826234,view_acquisition,Keep both branches of vein in view.
+21.7,-5.563852,view_acquisition,Keep both branches of vein in view.
+21.733334,-4.9009852,view_acquisition,Keep both branches of vein in view.
+21.766666,-4.283465,view_acquisition,Keep both branches of vein in view.
+21.8,-3.7086153,view_acquisition,Keep both branches of vein in view.
+21.833334,-3.097991,view_acquisition,Keep both branches of vein in view.
+21.866667,-2.477679,view_acquisition,Keep both branches of vein in view.
+21.9,-1.8608499,view_acquisition,Keep both branches of vein in view.
+21.933332,-1.4943163,view_acquisition,Keep both branches of vein in view.
+21.966667,-1.1194724,view_acquisition,Keep both branches of vein in view.
+22.0,-0.86498076,,Keep both branches of vein in view.
+22.033333,-0.7527212,,Keep both branches of vein in view.
+22.066668,-0.7310968,,Lift the probe off the phantom.
+22.1,-0.6332716,,Lift the probe off the phantom.
+22.133333,-0.6197413,,Lift the probe off the phantom.
+22.166666,-0.72886294,,Lift the probe off the phantom.
+22.2,-0.79023945,,Lift the probe off the phantom.
+22.233334,-0.65756094,,Lift the probe off the phantom.
+22.266666,-0.7515098,,Lift the probe off the phantom.
+22.3,-0.680768,,Lift the probe off the phantom.
+22.333334,-0.76234305,,Lift the probe off the phantom.
+22.366667,-0.7353348,,Lift the probe off the phantom.
+22.4,-0.77436596,,Lift the probe off the phantom.
+22.433332,-0.5903354,,Lift the probe off the phantom.
+22.466667,-0.67524236,,Lift the probe off the phantom.
+22.5,-0.7733077,,Lift the probe off the phantom.
+22.533333,-0.7488595,,Lift the probe off the phantom.
+22.566668,-0.7157571,,Lift the probe off the phantom.
+22.6,-0.61230296,,Lift the probe off the phantom.
+22.633333,-0.71956235,,Lift the probe off the phantom.
+22.666666,-0.71023726,,Lift the probe off the phantom.
+22.7,-0.94070745,,Lift the probe off the phantom.
+22.733334,-0.68083113,,Lift the probe off the phantom.
+22.766666,-0.7693629,,Lift the probe off the phantom.
+22.8,-0.6751098,,Lift the probe off the phantom.
+22.833334,-0.6683327,,Lift the probe off the phantom.
+22.866667,-0.68877715,,Lift the probe off the phantom.
+22.9,-0.64355946,,Lift the probe off the phantom.
+22.933332,-0.67221004,,Lift the probe off the phantom.
+22.966667,-0.7523537,,Lift the probe off the phantom.
+23.0,-0.622003,,Lift the probe off the phantom.
+23.033333,-0.66106576,,Lift the probe off the phantom.
+23.066668,-0.73030937,,Lift the probe off the phantom.
+23.1,-0.6889854,,Lift the probe off the phantom.
+23.133333,-0.71685904,,Lift the probe off the phantom.
+23.166666,-0.7279337,,Lift the probe off the phantom.
+23.2,-0.6823297,,Lift the probe off the phantom.
+23.233334,-0.6855737,,Lift the probe off the phantom.
+23.266666,-0.6183242,,Lift the probe off the phantom.
+23.3,-0.5898039,,Lift the probe off the phantom.
+23.333334,-0.7033757,,Lift the probe off the phantom.
+23.366667,-0.739497,,Lift the probe off the phantom.
+23.4,-0.64747965,,Lift the probe off the phantom.
+23.433332,-0.75112575,,Lift the probe off the phantom.
+23.466667,-0.7419944,,Lift the probe off the phantom.
+23.5,-0.6078556,,Lift the probe off the phantom.
+23.533333,-0.75225663,,Lift the probe off the phantom.
+23.566668,-0.5718132,,Lift the probe off the phantom.
+23.6,-0.6817937,,Lift the probe off the phantom.
+23.633333,-0.66488683,,Lift the probe off the phantom.
+23.666666,-0.6579786,,Lift the probe off the phantom.
+23.7,-0.7000212,,Lift the probe off the phantom.
+23.733334,-0.7687812,,Lift the probe off the phantom.
+23.766666,-0.74321765,,Lift the probe off the phantom.
+23.8,-0.6583486,,Lift the probe off the phantom.
+23.833334,-0.74182546,,Lift the probe off the phantom.
+23.866667,-0.69045275,,Lift the probe off the phantom.
+23.9,-0.69714314,,Lift the probe off the phantom.
+23.933332,-0.59068334,,Lift the probe off the phantom.
+23.966667,-0.62104374,,Lift the probe off the phantom.
+24.0,-0.63460475,,Lift the probe off the phantom.
+24.033333,-0.6160169,,Lift the probe off the phantom.
+24.066668,-0.6702664,,Lift the probe off the phantom.
+24.1,-0.5330579,,Lift the probe off the phantom.
+24.133333,-0.5956274,,Lift the probe off the phantom.
+24.166666,-0.64859545,,Lift the probe off the phantom.
+24.2,-0.586737,,Lift the probe off the phantom.
+24.233334,-0.6967641,,Lift the probe off the phantom.
+24.266666,-0.62006485,,Lift the probe off the phantom.
+24.3,-0.5852212,,Lift the probe off the phantom.
+24.333334,-0.68911296,,Lift the probe off the phantom.
+24.366667,-0.7052673,,Lift the probe off the phantom.
+24.4,-0.6592679,,Lift the probe off the phantom.
+24.433332,-0.5668238,,Lift the probe off the phantom.
+24.466667,-0.6362928,,Lift the probe off the phantom.
+24.5,-0.7997507,,Lift the probe off the phantom.
+24.533333,-0.47209066,,Lift the probe off the phantom.
+24.566668,-0.70188385,,Lift the probe off the phantom.
+24.6,-0.6494192,,Lift the probe off the phantom.
+24.633333,-0.6728527,,Lift the probe off the phantom.
+24.666666,-0.6213402,,Lift the probe off the phantom.
+24.7,-0.7294675,,Lift the probe off the phantom.
+24.733334,-0.6091678,,Lift the probe off the phantom.
+24.766666,-0.70769376,,Lift the probe off the phantom.
+24.8,-0.6690716,,Lift the probe off the phantom.
+24.833334,-0.6243471,,Lift the probe off the phantom.
+24.866667,-0.65103203,,Lift the probe off the phantom.
+24.9,-0.6601294,,Lift the probe off the phantom.
+24.933332,-0.6377524,,Lift the probe off the phantom.
+24.966667,-0.5988206,,Lift the probe off the phantom.
+25.0,-0.69328296,,Lift the probe off the phantom.
+25.033333,-0.6936356,,Lift the probe off the phantom.
+25.066668,-0.6185701,,Lift the probe off the phantom.
+25.1,-0.6260444,,Lift the probe off the phantom.
+25.133333,-0.5315958,,Lift the probe off the phantom.
+25.166666,-0.6630587,,Lift the probe off the phantom.
+25.2,-0.6931246,,Lift the probe off the phantom.
+25.233334,-0.6565081,,Lift the probe off the phantom.
+25.266666,-0.60506976,,Lift the probe off the phantom.
+25.3,-0.60004145,,Lift the probe off the phantom.
+25.333334,-0.5022041,,Lift the probe off the phantom.
+25.366667,-0.66010195,,Lift the probe off the phantom.
+25.4,-0.56778395,,Lift the probe off the phantom.
+25.433332,-0.6693805,,Lift the probe off the phantom.
+25.466667,-0.63412625,,Lift the probe off the phantom.
+25.5,-0.600771,,Lift the probe off the phantom.
+25.533333,-0.60211337,,Lift the probe off the phantom.
+25.566668,-0.6537599,,Lift the probe off the phantom.
+25.6,-0.50822085,,Lift the probe off the phantom.
+25.633333,-0.5782648,,Lift the probe off the phantom.
+25.666666,-0.62359613,,Lift the probe off the phantom.
+25.7,-0.6032107,,Lift the probe off the phantom.
+25.733334,-0.636524,,Lift the probe off the phantom.
+25.766666,-0.64518285,,Lift the probe off the phantom.
+25.8,-0.5613199,,Lift the probe off the phantom.
+25.833334,-0.69802284,,Lift the probe off the phantom.
+25.866667,-0.6157539,,Lift the probe off the phantom.
+25.9,-0.56567997,,Lift the probe off the phantom.
+25.933332,-0.66250104,,Lift the probe off the phantom.
+25.966667,-0.64141184,,Lift the probe off the phantom.
+26.0,-0.65293217,,Lift the probe off the phantom.
+26.033333,-0.6613574,,Lift the probe off the phantom.
+26.066668,-0.6676196,,Lift the probe off the phantom.
+26.1,-0.6944861,,Lift the probe off the phantom.
+26.133333,-0.57951057,,Lift the probe off the phantom.
+26.166666,-0.6141083,,Lift the probe off the phantom.
+26.2,-0.6592961,,Lift the probe off the phantom.
+26.233334,-0.6327484,,Lift the probe off the phantom.
+26.266666,-0.68748134,,Lift the probe off the phantom.
+26.3,-0.66369796,,Lift the probe off the phantom.
+26.333334,-0.531057,,Lift the probe off the phantom.
+26.366667,-0.6088862,,Lift the probe off the phantom.
+26.4,-0.59025115,,Lift the probe off the phantom.
+26.433332,-0.6369339,,Lift the probe off the phantom.
+26.466667,-0.65841085,,Lift the probe off the phantom.
+26.5,-0.660106,,Lift the probe off the phantom.
+26.533333,-0.6798085,,Lift the probe off the phantom.
+26.566668,-0.63700086,,Lift the probe off the phantom.
+26.6,-0.63519555,,Lift the probe off the phantom.
+26.633333,-0.7025216,,Lift the probe off the phantom.
+26.666666,-0.5522033,,Lift the probe off the phantom.
+26.7,-0.7752833,,Lift the probe off the phantom.
+26.733334,-0.65530473,,Lift the probe off the phantom.
+26.766666,-0.65502083,,Lift the probe off the phantom.
+26.8,-0.6709265,,Lift the probe off the phantom.
+26.833334,-0.57853043,,Lift the probe off the phantom.
+26.866667,-0.6522798,,Lift the probe off the phantom.
+26.9,-0.6403822,,Lift the probe off the phantom.
+26.933332,-0.612712,,Lift the probe off the phantom.
+26.966667,-0.70294887,,Lift the probe off the phantom.
+27.0,-0.6573171,,Lift the probe off the phantom.
+27.033333,-0.6214511,,Lift the probe off the phantom.
+27.066668,-0.62434584,,Lift the probe off the phantom.
+27.1,-0.61790836,,Lift the probe off the phantom.
+27.133333,-0.5030568,,Lift the probe off the phantom.
+27.166666,-0.5099189,,Lift the probe off the phantom.
+27.2,-0.58997923,,Lift the probe off the phantom.
+27.233334,-0.5618796,,Lift the probe off the phantom.
+27.266666,-0.5736423,,Lift the probe off the phantom.
+27.3,-0.7496268,,Lift the probe off the phantom.
+27.333334,-0.5294662,,Lift the probe off the phantom.
+27.366667,-0.61969054,,Lift the probe off the phantom.
+27.4,-0.561628,,Lift the probe off the phantom.
+27.433332,-0.5333947,,Lift the probe off the phantom.
+27.466667,-0.55486256,,Lift the probe off the phantom.
+27.5,-0.6060833,,Lift the probe off the phantom.
+27.533333,-0.64602494,,Lift the probe off the phantom.
+27.566668,-0.5109186,,Lift the probe off the phantom.
+27.6,-0.6457639,,Lift the probe off the phantom.
+27.633333,-0.5565763,,Lift the probe off the phantom.
+27.666666,-0.6209708,,Lift the probe off the phantom.
+27.7,-0.48912033,,Lift the probe off the phantom.
+27.733334,-0.56659406,,Lift the probe off the phantom.
+27.766666,-0.58698356,,Lift the probe off the phantom.
+27.8,-0.5902925,,Lift the probe off the phantom.
+27.833334,-0.65657324,,Lift the probe off the phantom.
+27.866667,-0.43399552,,Lift the probe off the phantom.
+27.9,-0.5181804,,Lift the probe off the phantom.
+27.933332,-0.7367033,,Lift the probe off the phantom.
+27.966667,-0.5570197,,Lift the probe off the phantom.
+28.0,-0.55068946,,Lift the probe off the phantom.
+28.033333,-0.5129145,,Lift the probe off the phantom.
+28.066668,-0.62395585,,Lift the probe off the phantom.
+28.1,-0.5249171,,Lift the probe off the phantom.
+28.133333,-0.49518508,,Lift the probe off the phantom.
+28.166666,-0.5158306,,Lift the probe off the phantom.
+28.2,-0.5850837,,Lift the probe off the phantom.
+28.233334,-0.63109195,,Lift the probe off the phantom.
+28.266666,-0.51250184,,Lift the probe off the phantom.
+28.3,-0.50320673,,Lift the probe off the phantom.
+28.333334,-0.53137124,,Lift the probe off the phantom.
+28.366667,-0.54360884,,Lift the probe off the phantom.
+28.4,-0.6090943,,Lift the probe off the phantom.
+28.433332,-0.5704941,,Lift the probe off the phantom.
+28.466667,-0.5378508,,Lift the probe off the phantom.
+28.5,-0.70531404,,Lift the probe off the phantom.
+28.533333,-0.5591719,,Lift the probe off the phantom.
+28.566668,-0.60269356,,Lift the probe off the phantom.
+28.6,-0.5063525,,Lift the probe off the phantom.
+28.633333,-0.4520805,,Lift the probe off the phantom.
+28.666666,-0.50783557,,Lift the probe off the phantom.
+28.7,-0.58564407,,Lift the probe off the phantom.
+28.733334,-0.53445077,,Lift the probe off the phantom.
+28.766666,-0.44326067,,Lift the probe off the phantom.
+28.8,-0.5014332,,Lift the probe off the phantom.
+28.833334,-0.45122516,,Lift the probe off the phantom.
+28.866667,-0.5091616,,Lift the probe off the phantom.
+28.9,-0.4174759,,Lift the probe off the phantom.
+28.933332,-0.37951556,,Lift the probe off the phantom.
+28.966667,-0.455204,,Lift the probe off the phantom.
+29.0,-0.45701638,,Lift the probe off the phantom.
+29.033333,-0.5456142,,Lift the probe off the phantom.
+29.066668,-0.54062533,,Lift the probe off the phantom.
+29.1,-0.6483339,,Lift the probe off the phantom.
+29.133333,-0.4559997,,Lift the probe off the phantom.
+29.166666,-0.49170095,,Lift the probe off the phantom.
+29.2,-0.49876016,,Lift the probe off the phantom.
+29.233334,-0.6337642,,Lift the probe off the phantom.
+29.266666,-0.40424725,,Lift the probe off the phantom.
+29.3,-0.5439833,,Lift the probe off the phantom.
+29.333334,-0.46731585,,Lift the probe off the phantom.
+29.366667,-0.42189187,,Lift the probe off the phantom.
+29.4,-0.48529604,,Lift the probe off the phantom.
+29.433332,-0.5441612,,Lift the probe off the phantom.
+29.466667,-0.36852545,,Lift the probe off the phantom.
+29.5,-0.53188515,,Lift the probe off the phantom.
+29.533333,-0.4316016,,Lift the probe off the phantom.
+29.566668,-0.49400154,,Lift the probe off the phantom.
+29.6,-0.52730507,,Lift the probe off the phantom.
+29.633333,-0.49647486,,Lift the probe off the phantom.
+29.666666,-0.5015461,,Lift the probe off the phantom.
+29.7,-0.44359156,,Lift the probe off the phantom.
+29.733334,-0.38369894,,Lift the probe off the phantom.
+29.766666,-0.5665867,,Lift the probe off the phantom.
+29.8,-0.6018519,,Lift the probe off the phantom.

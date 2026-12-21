@@ -4,8 +4,6 @@
 %% Red [TBD: ...] marks are either main-study (v2 dataset) results or citations still to be added.
 \documentclass[sigconf]{acmart}
 
-\usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,calc}
 \usepackage{xcolor}
 \newcommand{\TBD}[1]{\textcolor{red}{[TBD: \detokenize{#1}]}}
 \input{generated/macros}
@@ -188,13 +186,32 @@ small.
 \section{Benchmark}
 \label{sec:method}
 
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_system}
+  \caption{The complete system. (a) Recording platform: a UR7e arm holds the linear probe transverse to the vein of a
+  VATA 4-vein vascular-access phantom; a wrist camera is mounted on the probe holder. (b) The streams recorded at the
+  same instant of one episode: short-axis B-mode (here both branches in view), the wrist-camera image, the contact
+  force along the probe axis, and the per-frame scan phase (grey: approach and contact; light and mid blue: target
+  localisation and sweep; green: view acquisition). (c) The benchmark: every encoder is followed by the same logistic
+  head and the same threshold rule fixed on the training session; the time-only control enters the same head without an
+  image; detections are scored per frame and by offline replay. All images are real frames from the released sample of
+  the recordings.}
+  \Description{Left: photograph of a robot arm holding an ultrasound probe on a skin-coloured phantom block. Middle: an
+  ultrasound image with two dark lumens, a camera view of the phantom from the probe, a force trace with a plateau
+  during contact and a coloured phase strip. Right: boxes for split, encoder, shared head and threshold, a dashed box for
+  the time-only control, and two evaluation boxes.}
+  \label{fig:system}
+\end{figure*}
+
 \subsection{Clinical task and labels}
 \label{sec:tasks}
 
 All scans are acquired in the short-axis (transverse) view, in which a vein appears as an anechoic, compressible
 lumen bounded by an echogenic wall. The \textbf{primary task} is branch-view detection: for each B-mode frame, decide
 whether both branches of the bifurcated vein are visible as separate lumens. This is an anatomical claim, and it is the
-claim a scanning robot would rely on when it localises the bifurcation before puncture-site selection. The
+claim a scanning robot would rely on when it localises the bifurcation before puncture-site selection
+(Figure~\ref{fig:task}). The
 \textbf{secondary task} is vessel identity: decide whether the probe is on the bifurcated vein or on one of the
 non-bifurcated veins of the phantom, the situation that leads to wrong-vessel targeting. The source study warned that
 vessel identity may be signalled by the depth of the phantom vessels rather than by their anatomy, so every
@@ -210,11 +227,23 @@ replay and as hard negatives. A strict variant, in which only frames where the o
 positive, is reported as an ablation. The vessel-identity task contains all frames on any vein and is positive on the
 bifurcated vein. The phase is also the auxiliary training target of the LoRA objective.
 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/fig_task}
+  \caption{The branch-view task. Left: short-axis imaging planes across a venous bifurcation (sketch). Right: real
+  B-mode frames from the two kinds of plane, chosen by their per-frame step description: (A) scanning along the trunk,
+  one lumen, a negative; (B) both branches visible as separate anechoic lumens, a positive.}
+  \Description{Left: a Y-shaped vessel on a block with two translucent vertical planes, one across the trunk and one
+  across the two branches. Right: two ultrasound images, the first with one dark lumen, the second with two adjacent
+  dark lumens.}
+  \label{fig:task}
+\end{figure}
+
 \subsection{Pilot data}
 \label{sec:data}
 
 The pilot data were recorded by teleoperation on a UR7e robot carrying a Telemed MPRO-L40S linear-array probe
-(12~MHz, 40~mm imaging depth, 128 beams) in force-controlled contact with a vascular-access phantom that contains a
+(12~MHz, 40~mm imaging depth, 128 beams) in force-controlled contact with a VATA 4-vein vascular-access phantom, which contains a
 bifurcated vein and non-bifurcated veins. B-mode images were streamed at 27.4~Hz; the labelled dataset is resampled to
 \fps~frames per second. It contains \nEpisodes{} episodes (\nFrames{} frames, mean duration \epDuration~s) recorded in
 two sessions on consecutive days: session S1 contributes \nSOneEp{} episodes and session S2 contributes \nSTwoEp{}. The
@@ -253,7 +282,7 @@ randomised view timing.
 
 \paragraph{Shared encoder interface and head.}
 Every detector consists of an encoder that maps a frame to a pooled feature vector and a head that maps the vector to a
-probability (Figure~\ref{fig:arch}). All encoders implement the same interface, and all rows of the main comparison use
+probability (Figure~\ref{fig:system}c). All encoders implement the same interface, and all rows of the main comparison use
 the same head: standardisation followed by L2-regularised logistic regression with $C=1$, the head of the source study,
 fixed before any held-out number was seen. Encoders that need training are trained without access to the test session
 unless stated otherwise.
@@ -274,15 +303,7 @@ than 1~s are merged.
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[x=0.72cm,y=1.6cm,>=Stealth,font=\scriptsize]
-\fill[green!15] (5.2,0) rectangle (7.6,1); \node at (6.4,1.09) {human view window};
-\draw[->] (0,0) -- (10.4,0) node[right]{$t$}; \draw[->] (0,0) -- (0,1.12) node[above]{$p_t$};
-\draw[dashed] (0,0.6) -- (10.2,0.6) node[right]{$\theta$};
-\draw[thick, red!70!black] plot[smooth] coordinates {(0,0.1) (1,0.15) (2,0.68) (2.4,0.62) (2.7,0.66) (3.2,0.3) (4.5,0.25) (5.4,0.7) (6.5,0.8) (7.5,0.65) (8,0.3) (10,0.2)};
-\fill[gray!25, opacity=0.6] (1.85,0) rectangle (2.85,1); \node at (2.35,0.92) {1\,s refractory};
-\draw[thick] (1.85,0) -- (1.85,1); \node at (1.85,-0.1) {false detection};
-\draw[thick, green!45!black] (5.35,0) -- (5.35,1); \node[green!45!black] at (5.9,-0.1) {true detection};
-\end{tikzpicture}
+\includegraphics[width=\columnwidth]{figures/fig_rule}
 \caption{Detection rule. A detection fires when the score $p_t$ crosses the threshold $\theta$ from below, at most
 once per 1~s refractory window. It is true if it lies within $\pm1$~s of a human view onset. The curve is
 illustrative; real timelines are shown in Figure~\ref{fig:timelines}.}
@@ -312,30 +333,25 @@ began, is causal and is used for replay.
 \subsection{Encoders}
 \label{sec:encoders}
 
-\begin{figure}[t]
-\centering
-\begin{tikzpicture}[node distance=3mm, box/.style={draw, rounded corners=2pt, align=center, font=\scriptsize,
-  minimum height=8mm, inner sep=2pt}, >=Stealth]
-\node[box] (img) {B-mode\\frame};
-\node[box, right=of img] (enc) {Encoder\\{\tiny GR00T-H (frozen /}\\{\tiny LoRA / full / action-FT),}\\{\tiny ACT, DP, CNN, \dots}};
-\node[box, right=of enc] (pool) {Pooled\\feature\\$\phi_t$};
-\node[box, right=of pool] (head) {Shared\\logistic\\head};
-\node[box, right=of head] (rule) {$\theta$ from\\training\\session};
-\draw[->] (img) -- (enc); \draw[->] (enc) -- (pool); \draw[->] (pool) -- (head);
-\draw[->] (head) -- node[above, font=\tiny]{$p_t$} (rule);
-\end{tikzpicture}
-\caption{Every detector shares one structure: an encoder produces a pooled feature per frame, one shared head turns it
-into a probability, and a threshold fixed on the training session turns probabilities into detections. There is no
-action decoder and no stopping branch.}
-\Description{Block diagram: B-mode frame to encoder to pooled feature to shared logistic head to a threshold block.}
-\label{fig:arch}
-\end{figure}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_groot}
+  \caption{How the GR00T-H feature is taken. The wrist slot receives a black frame, so the ultrasound tokens cannot
+  absorb probe position from the external camera. The ultrasound image yields 64 tokens that pass the 16 kept
+  language-model layers under causal attention; the feature $\phi_t$ is the mean of their hidden states. Because the
+  instruction follows the image tokens, it cannot change $\phi_t$. LoRA adapters (red) sit on the attention of both
+  transformers; the action head is not used.}
+  \Description{Flow from a black wrist image and an ultrasound image into a vision encoder, a row of token squares
+  (wrist, ultrasound, text), a language-model block and a mean-pooling block that outputs the feature vector.}
+  \label{fig:groot}
+\end{figure*}
 
 \paragraph{GR00T-H.}
 GR00T-H~\cite{groot_h_checkpoint} couples the Cosmos-Reason2-2B vision-language backbone (a Qwen3-VL model truncated
 to 16 language layers) with a diffusion-transformer action head. Each camera image yields 64 visual tokens. Our feature
 is the backbone output, the representation that the action head reads, averaged over the 64 tokens of the ultrasound
-image (2{,}048 dimensions). The GR00T-H pipeline also has a wrist-camera slot. Because the ultrasound tokens follow the
+image (2{,}048 dimensions; Figure~\ref{fig:groot}). The GR00T-H pipeline also has a wrist-camera slot. Because the ultrasound tokens follow the
 wrist tokens and attend to them under causal attention, a real wrist image would let the feature encode where the probe
 sits on the phantom surface without any sonographic anatomy. We therefore feed a black frame in the wrist slot for every
 GR00T-H row of the main comparison and report the effect of the wrist image as an ablation. For the same reason, a
@@ -548,7 +564,9 @@ and episode durations must vary. The pilot S2 session fails all four: its within
 
 \paragraph{v2 dataset.}
 A new dataset has been recorded and labelled under this protocol (\TBD{number of sessions and episodes}), with
-episodes of 15 to 45~s. Together with the pilot recordings it forms the two held-out blocks of the main benchmark.
+episodes of 15 to 45~s. Every frame carries a step description, a scan phase, a gesture (slide, compress,
+decompress), a status (nominal, failure, recovery) and a failure class such as loss of the target view
+(Figure~\ref{fig:system}b). Together with the pilot recordings it forms the two held-out blocks of the main benchmark.
 Table~\ref{tab:main} will be filled by the same scripts that produced every table above, without any change to the
 head, threshold rule or metrics.
 

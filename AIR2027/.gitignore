@@ -27,3 +27,6 @@ paper/*.zip
 .DS_Store
 .vscode/
 .idea/
+
+# figure previews written by scripts/make_architecture_figures.py
+paper/figures/*.png
