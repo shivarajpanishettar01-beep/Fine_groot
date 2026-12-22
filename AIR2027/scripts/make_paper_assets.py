@@ -13,6 +13,7 @@ from __future__ import annotations
 import _bootstrap  # noqa: F401
 import figstyle as S
 import json
+import re
 from pathlib import Path
 
 import matplotlib
@@ -61,6 +62,12 @@ def metric(m: str, task: str, split: str) -> dict:
     return read_json(RESULTS / "metrics" / f"{score_name(m, task, split)}.json")
 
 
+def word(n: int) -> str:
+    """Counts up to ten in words, as in running text."""
+    w = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+    return w[n] if n < len(w) else str(n)
+
+
 def f2(v: float) -> str:
     return "--" if v is None or (isinstance(v, float) and np.isnan(v)) else f"{v:.2f}"
 
@@ -74,6 +81,7 @@ def macros(lab: pd.DataFrame) -> None:
          r"\newcommand{\ST}[3]{\@ifundefined{st@#1@#2@#3}{\TBD{#1/#2/#3}}{\csname st@#1@#2@#3\endcsname}}"]
 
     def d(name: str, val: str) -> None:
+        val = re.sub(r"(?<![-\w])-(?=\d)", r"$-$", val)      # typographic minus, not a hyphen
         L.append(rf"\expandafter\def\csname {name}\endcsname{{{val}}}")
 
     for m in T1_ROWS + ["groot_frozen_us", "groot_frozen_all", "groot_frozen_wrist", "groot_frozen_us_mlp"] + AFT["us"] + AFT["all"]:
@@ -117,10 +125,10 @@ def macros(lab: pd.DataFrame) -> None:
     ex = read_json(RESULTS / "exact_tests.json")
     for o, r in ex["lora_vs"].items():
         d(f"st@{o}@branch_view@p", f"{r['p']:.3f}")
-        d(f"st@{o}@branch_view@pholm", f"{r['p_holm']:.2f}")
+        d(f"st@{o}@branch_view@pholm", f"{r['p_holm']:.3f}")
         d(f"st@{o}@branch_view@minp", f"{r['min_p']:.3f}")
     for o, r in ex["time_only_vs"].items():
-        d(f"tp@{o}@p", f"{r['p']:.3f}" if r["p"] < 0.1 else f"{r['p']:.2f}")
+        d(f"tp@{o}@p", f"{r['p']:.3f}")
     for m, w in ex["within_episode"].items():
         d(f"we@{m}@mean", f2(w["mean"]))
         for e, v in w["per_episode"].items():
@@ -128,10 +136,10 @@ def macros(lab: pd.DataFrame) -> None:
     # counts
     eps = lab.groupby("episode")
     L += [r"\makeatother",
-          rf"\newcommand{{\nEpisodes}}{{{lab['episode'].nunique()}}}",
+          rf"\newcommand{{\nEpisodes}}{{{word(lab['episode'].nunique())}}}",
           rf"\newcommand{{\nFrames}}{{{len(lab):,}}}".replace(",", "{,}"),
-          rf"\newcommand{{\nSOneEp}}{{{lab.loc[lab.session == 'session_20261124', 'episode'].nunique()}}}",
-          rf"\newcommand{{\nSTwoEp}}{{{lab.loc[lab.session == 'session_20261125', 'episode'].nunique()}}}",
+          rf"\newcommand{{\nSOneEp}}{{{word(lab.loc[lab.session == 'session_20261124', 'episode'].nunique())}}}",
+          rf"\newcommand{{\nSTwoEp}}{{{word(lab.loc[lab.session == 'session_20261125', 'episode'].nunique())}}}",
           rf"\newcommand{{\fps}}{{{30}}}",
           rf"\newcommand{{\epDuration}}{{{eps['t'].max().mean():.1f}}}"]
     for task, key in (("branch_view", "Branch"), ("vein_identity", "Vein")):
@@ -140,7 +148,7 @@ def macros(lab: pd.DataFrame) -> None:
             x = t[t.session == s]
             L += [rf"\newcommand{{\n{key}{tag}}}{{{len(x):,}}}".replace(",", "{,}"),
                   rf"\newcommand{{\n{key}{tag}Pos}}{{{int(x.label.sum()):,}}}".replace(",", "{,}"),
-                  rf"\newcommand{{\n{key}{tag}Ep}}{{{x.episode.nunique()}}}"]
+                  rf"\newcommand{{\n{key}{tag}Ep}}{{{word(x.episode.nunique())}}}"]
     win = view_windows(lab)
     on = [w[0][0] for w in win.values() if w]
     L += [rf"\newcommand{{\onsetMin}}{{{min(on):.1f}}}", rf"\newcommand{{\onsetMax}}{{{max(on):.1f}}}",
@@ -154,7 +162,7 @@ def macros(lab: pd.DataFrame) -> None:
     L += [rf"\newcommand{{\loraFp}}{{{len(fp['groot_lora'])}}}",
           rf"\newcommand{{\loraFpLifted}}{{{fp['groot_lora'].count('probe_lifted')}}}",
           rf"\newcommand{{\loraFpWrong}}{{{fp['groot_lora'].count('wrong_vein')}}}",
-          rf"\newcommand{{\nImgDet}}{{{len(fp)}}}", rf"\newcommand{{\nonTargetAll}}{{{n_all}}}",
+          rf"\newcommand{{\nImgDet}}{{{word(len(fp))}}}", rf"\newcommand{{\nonTargetAll}}{{{word(n_all)}}}",
           rf"\newcommand{{\nImgDetWrong}}{{{sum('wrong_vein' in v for v in fp.values())}}}"]
     # A score already above theta on frame 0 counts as an event; separate those from crossings during the scan.
     first = {m: _replay_split(m) for m in ROBOT_ROWS}
@@ -163,7 +171,7 @@ def macros(lab: pd.DataFrame) -> None:
         L.append(rf"\expandafter\def\csname rb@{m}@s1_to_s2@nfirst\endcsname{{{v['first']}}}")
         L.append(rf"\expandafter\def\csname rb@{m}@s1_to_s2@spec\endcsname{{{f2(v['spec'])}}}")
     th = load_threshold(score_name("groot_lora", "branch_view", "s1_to_s2"))["theta"]
-    L += [rf"\newcommand{{\nImgFirst}}{{{sum(first[m]['first'] == first[m]['n'] for m in fp)}}}",
+    L += [rf"\newcommand{{\nImgFirst}}{{{word(sum(first[m]['first'] == first[m]['n'] for m in fp))}}}",
           rf"\newcommand{{\loraTheta}}{{{th:.4f}}}",
           rf"\newcommand{{\loraFpLater}}{{{len(fp['groot_lora']) - first['groot_lora']['first']}}}"]
     fa = [r for r in read_json(RESULTS / "faithfulness.json")["rows"] if r["task"] == "branch_view"]
@@ -183,9 +191,9 @@ def macros(lab: pd.DataFrame) -> None:
     floor = min(r["min_p"] for r in tv.values())
     L += [r"\newcommand{\TP}[1]{\csname tp@#1@p\endcsname}", r"\newcommand{\WE}[2]{\csname we@#1@#2\endcsname}",
           rf"\newcommand{{\minP}}{{{floor:.3f}}}",
-          rf"\newcommand{{\nClockFloor}}{{{sum(r['p'] <= floor for r in tv.values())}}}",
-          rf"\newcommand{{\clockHolmMin}}{{{min(r['p_holm'] for r in tv.values()):.2f}}}",
-          rf"\newcommand{{\loraHolmMin}}{{{min(r['p_holm'] for r in ex['lora_vs'].values()):.2f}}}"]
+          rf"\newcommand{{\nClockFloor}}{{{word(sum(r['p'] <= floor for r in tv.values()))}}}",
+          rf"\newcommand{{\clockHolmMin}}{{{min(r['p_holm'] for r in tv.values()):.3f}}}",
+          rf"\newcommand{{\loraHolmMin}}{{{min(r['p_holm'] for r in ex['lora_vs'].values()):.3f}}}"]
     GEN.mkdir(parents=True, exist_ok=True)
     (GEN / "macros.tex").write_text("\n".join(L) + "\n")
 
@@ -258,7 +266,7 @@ def tables() -> None:
                   f"\\RB{{{m}}}{{s1_to_s2}}{{wvfplate}} & \\RB{{{m}}}{{s1_to_s2}}{{spec}} & "
                   f"\\RB{{{m}}}{{s1_to_s2}}{{fpmin}} & \\RB{{{m}}}{{s1_to_s2}}{{ttd}} & \\RB{{{m}}}{{s1_to_s2}}{{stab}} \\\\")
     (GEN / "tab_robot.tex").write_text("\n".join([
-        r"\begin{table}[t]", r"\caption{Robot-level detection by offline replay of the recorded S2 episodes (S1$\to$S2, "
+        r"\begin{table}[t]", r"\caption{Detection in offline replay of the recorded S2 episodes (S1$\to$S2, "
         r"branch view). Success: target episodes with at least one true detection. NT-FP: non-target episodes "
         r"(the branch view never appears) with at least one false detection; Later: the same count without detections on "
         r"the first frame. Spec.: specificity reached on S2 at $\theta$, which was chosen for 0.90 on S1. FP/min: false detections per minute "
@@ -314,10 +322,10 @@ def tables() -> None:
     keep = [r for r in fa if r["split"] == "s1_to_s2" and r["task"] == "branch_view"]
     fr = [f"{r['row'].replace('_', r'\_')} & {r['auroc']:.4f} & {r['reference']:.4f} \\\\" for r in keep]
     (GEN / "tab_faith.tex").write_text("\n".join([
-        r"\begin{table}[t]", r"\caption{Faithfulness check: the source study's branch-view results, re-scored with "
-        r"this code base on the source study's cached features (S1$\to$S2 shown; all \faithRows{} rows across both "
+        r"\begin{table}[t]", r"\caption{Reproduction check: the branch-view results of our earlier study, re-scored with  "
+        r"the present code on that study's cached features (S1$\to$S2 shown; all \faithRows{} rows across both "
         r"directions agree within \faithMaxDiff{} AUROC).}", r"\label{tab:faith}", r"\small",
-        r"\setlength{\tabcolsep}{3pt}", r"\begin{tabular}{lcc}", r"\toprule", r"Row & This work & Source \\",
+        r"\setlength{\tabcolsep}{3pt}", r"\begin{tabular}{lcc}", r"\toprule", r"Row & This work & Earlier study \\",
         r"\midrule", *fr, r"\bottomrule", r"\end{tabular}", r"\end{table}", ""]))
 
 
