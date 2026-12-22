@@ -444,6 +444,23 @@ all against the same control value of \R{time_only_frac}{branch_view}{s1_to_s2}{
 well below 0.5. An AUROC below chance on a held-out session means that the image cue the head learned on S1 is reversed
 on S2: what distinguished positive frames in the single training episode is, in the new session, more typical of
 negative frames. Figure~\ref{fig:roc} shows the corresponding curves.
+Figure~\ref{fig:episode} shows why on one held-out episode. The time-only score is a straight ramp in elapsed time, yet
+because the branch view comes late in the scan it ranks the positive frames above the negative ones; the LoRA GR00T-H
+score is high on positive and negative frames alike and stays above its threshold throughout.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/fig_episode}
+  \caption{One held-out pilot episode (episode~0 of S2, S1$\to$S2 split). Top: annotated scan phase and branch-view
+  label (frames outside the task are blank). Below: the scores of the time-only control and of LoRA-adapted GR00T-H,
+  both fitted on S1, each on its own scale; dashed: the threshold $\theta$ set on S1; shaded: the positive segment.
+  The number on the right is the AUROC within this episode. Pooled over S2 the two detectors reach
+  \R{time_only_elapsed}{branch_view}{s1_to_s2}{auroc} and \R{groot_lora}{branch_view}{s1_to_s2}{auroc}.}
+  \Description{Two strips at the top show the scan phase and the label over about 30 seconds. Below, a purple line
+  rises steadily from left to right and reaches its dashed threshold at the end of the shaded positive segment. A blue
+  line stays near the top on both negative and positive frames, far above its dashed threshold.}
+  \label{fig:episode}
+\end{figure}
 
 \begin{figure*}[t]
   \centering
@@ -661,6 +678,7 @@ v2 dataset recorded under it make that test possible on data in which timing can
 \bibliography{references}
 
 %% =====================================================================================================================
+\clearpage
 \appendix
 %% If AIR 2027 does not allow appendices, move this section to the supplementary material (companion PDF).
 \section{Full reproduction of the source study}

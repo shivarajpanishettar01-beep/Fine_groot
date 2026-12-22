@@ -250,7 +250,8 @@ def _text_clashes(fig, name):
     """Plain-axes figures: no two texts (labels, tick labels, titles) may overlap."""
     fig.canvas.draw()
     r = fig.canvas.get_renderer()
-    ts = [t for a in fig.axes for t in (a.texts + a.get_xticklabels() + a.get_yticklabels() + [a.title, a.xaxis.label])
+    ts = [t for a in fig.axes for t in (a.texts + ((a.get_xticklabels() + a.get_yticklabels()) if a.axison else [])
+                                          + [a.title, a.xaxis.label])
           if t.get_visible() and t.get_text().strip()] + [t for t in fig.texts if t.get_text().strip()]
     bbs = [t.get_window_extent(r) for t in ts]
     bad = [f"'{ts[i].get_text()[:24]}' x '{ts[j].get_text()[:24]}'" for i in range(len(ts))
@@ -578,6 +579,75 @@ def fig_rule():
     print("wrote", FIG / "fig_rule.pdf")
 
 
+def fig_episode():
+    """Results figure: one held-out pilot episode (S2 ep 0) on a shared time axis. Phase and label strips, then the
+    real scores of the time-only control and of LoRA GR00T-H, each with its training-session threshold."""
+    lab = pd.read_parquet(REPO / "data" / "labels" / "frames.parquet")
+    lab = lab[(lab.episode == EP) & (lab.session == lab.session.max())].sort_values("t")
+    T = float(lab.t.max()) + 1 / 30
+    fig = plt.figure(figsize=(COL, 2.05))
+    gs = fig.add_gridspec(4, 1, height_ratios=[0.16, 0.16, 1, 1], hspace=0.28, left=0.27, right=0.8, top=0.97,
+                          bottom=0.15)
+    axs = [fig.add_subplot(gs[i]) for i in range(4)]
+    pos_phase = ["follow_branches", "both_branches"]
+    win = lab[lab.phase.isin(pos_phase)].t
+    w0, w1 = win.min(), win.max() + 1 / 30
+
+    def strip(a, segs, name):
+        a.set_xlim(0, T); a.set_ylim(0, 1); a.set_axis_off()
+        for t0, t1, fc, s_, tc in segs:
+            a.add_patch(Rectangle((t0, 0), t1 - t0, 1, facecolor=fc, edgecolor="white", linewidth=0.8))
+            if s_ and t1 - t0 > 2.5:
+                a.text((t0 + t1) / 2, 0.5, s_, ha="center", va="center", fontsize=6.5, color=tc)
+        a.text(-0.03, 0.5, name, transform=a.transAxes, ha="right", va="center", fontsize=7, color=INK)
+
+    runs = (lab.phase != lab.phase.shift()).cumsum()
+    strip(axs[0], [(g.t.iloc[0], g.t.iloc[-1] + 1 / 30, *PHASE_NAME[g.phase.iloc[0]][1:2],
+                    PHASE_NAME[g.phase.iloc[0]][0], PHASE_NAME[g.phase.iloc[0]][2]) for _, g in lab.groupby(runs)],
+          "phase")
+    task = lab[lab.branch_task]
+    pos = task.phase.isin(pos_phase)
+    strip(axs[1], [(g.t.iloc[0], g.t.iloc[-1] + 1 / 30, POS if p_ else "#e4e4e4", "pos." if p_ else "negative",
+                    "white" if p_ else INK)
+                   for _, g in task.groupby((pos != pos.shift()).cumsum()) for p_ in [bool(g.phase.isin(pos_phase).iloc[0])]],
+          "label")
+
+    def auc(y, sc):
+        r = sc.rank(); n1 = int(y.sum()); n0 = len(y) - n1
+        return (r[y == 1].sum() - n1 * (n1 + 1) / 2) / (n1 * n0)
+
+    for a, (meth, col, nm) in zip(axs[2:], (("time_only_elapsed", CLOCK, "time-only\ncontrol"),
+                                            ("groot_lora", BLUE, "LoRA\nGR00T-H"))):
+        d, theta, auroc = _scores(meth)
+        a.set_xlim(0, T)
+        a.axvspan(w0, w1, color=mix(POS, 0.82), lw=0, zorder=0)
+        a.plot(d.t, d.score, color=col, linewidth=0.9)
+        a.axhline(theta, color=col, linewidth=0.6, linestyle=(0, (3, 2)))
+        lo, hi = min(d.score.min(), theta), max(d.score.max(), theta)
+        a.set_ylim(lo - 0.1 * (hi - lo), hi + 0.1 * (hi - lo))
+        a.set_yticks([theta]); a.set_yticklabels(["$\\theta$"])
+        a.tick_params(labelsize=6.5, width=0.5, length=2, pad=1.5, colors=INK)
+        for sp in ("top", "right"):
+            a.spines[sp].set_visible(False)
+        for sp in ("left", "bottom"):
+            a.spines[sp].set_linewidth(0.5)
+        a.text(-0.2, 0.5, nm, transform=a.transAxes, ha="right", va="center", fontsize=7, color=col,
+               fontweight="bold")
+        a.text(1.02, 0.62, f"{auc(d.label, d.score):.2f}", transform=a.transAxes, ha="left", va="center",
+               fontsize=7, color=col)
+        a.text(1.02, 0.3, "ep. AUROC", transform=a.transAxes, ha="left", va="center", fontsize=6.5, color=MUTED)
+    axs[2].set_xticks([])
+    axs[2].spines["bottom"].set_visible(False)
+    axs[3].set_xticks([0, 10, 20, 30][: 3 + (T >= 30)])
+    axs[3].set_xlabel("time in episode (s)", fontsize=7, labelpad=1.5)
+    _text_clashes(fig, "fig_episode")
+    fig.savefig(FIG / "fig_episode.pdf")
+    fig.savefig(FIG / "fig_episode.png", dpi=220)
+    plt.close(fig)
+    (FIG / "fig_episode_FAILED.png").unlink(missing_ok=True)
+    print("wrote", FIG / "fig_episode.pdf")
+
+
 if __name__ == "__main__":
     for f in ("tpv_rig.png", "wrist.png", "us_trunk.png", "us_branches.png", "ep0_signals.csv"):
         if not (SRC / f).exists():
@@ -586,3 +656,4 @@ if __name__ == "__main__":
     fig_task()
     fig_groot()
     fig_rule()
+    fig_episode()
