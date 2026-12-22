@@ -26,6 +26,7 @@ from bifdet import methods as M
 from bifdet.data.labels import PHASES, task_frames, view_windows
 from bifdet.data.splits import named_split
 from bifdet.detection.calibrate import load_threshold
+from bifdet.detection.rule import Event, match_events
 from bifdet.utils.io import LABELS, REPO, RESULTS, SCORES, read_json, require, score_name
 
 PAPER = REPO / "paper"
@@ -133,6 +134,17 @@ def macros(lab: pd.DataFrame) -> None:
     on = [w[0][0] for w in win.values() if w]
     L += [rf"\newcommand{{\onsetMin}}{{{min(on):.1f}}}", rf"\newcommand{{\onsetMax}}{{{max(on):.1f}}}",
           rf"\newcommand{{\liftedShare}}{{{100 * (lab.phase == 'probe_lifted').mean():.0f}}}"]
+    # Where the false detections fall (S1->S2, event times without the matched true ones).
+    fp = {m: _false_phases(lab, m) for m in ("groot_lora", "pixels", "raw_cnn", "bifurc_like", "act_encoder",
+                                             "diffusion_encoder", "groot_frozen_bmode", "groot_full")}
+    per = {m: pd.read_parquet(RESULTS / "robot" / f"{score_name(m, 'branch_view', 's1_to_s2')}__episodes.parquet")
+           for m in fp}
+    n_all = sum(bool((d.loc[~d.target, "n_fp"] > 0).all()) for d in per.values())
+    L += [rf"\newcommand{{\loraFp}}{{{len(fp['groot_lora'])}}}",
+          rf"\newcommand{{\loraFpLifted}}{{{fp['groot_lora'].count('probe_lifted')}}}",
+          rf"\newcommand{{\loraFpWrong}}{{{fp['groot_lora'].count('wrong_vein')}}}",
+          rf"\newcommand{{\nImgDet}}{{{len(fp)}}}", rf"\newcommand{{\nonTargetAll}}{{{n_all}}}",
+          rf"\newcommand{{\nImgDetWrong}}{{{sum('wrong_vein' in v for v in fp.values())}}}"]
     fa = [r for r in read_json(RESULTS / "faithfulness.json")["rows"] if r["task"] == "branch_view"]
     L += [rf"\newcommand{{\faithRows}}{{{len(fa)}}}",
           rf"\newcommand{{\faithMaxDiff}}{{{max(abs(r['diff']) for r in fa):.4f}}}"]
@@ -149,6 +161,20 @@ def macros(lab: pd.DataFrame) -> None:
 
 
 # ----------------------------------------------------------------------------------------------- tables
+def _false_phases(lab: pd.DataFrame, m: str) -> list[str]:
+    """Scan phase at each false detection in the S1->S2 replay."""
+    per = pd.read_parquet(require(RESULTS / "robot" / f"{score_name(m, 'branch_view', 's1_to_s2')}__episodes.parquet"))
+    win, out = view_windows(lab), []
+    for r in per.itertuples():
+        g = lab[lab.episode == r.episode]
+        ev = [Event(float(t), i, 1.0) for i, t in enumerate(r.event_times)]
+        fps = [e.t for e in match_events(ev, [a for a, _ in win.get(int(r.episode), [])]).fp]
+        if len(fps) != r.n_fp:
+            raise RuntimeError(f"{m}, episode {r.episode}: {len(fps)} false detections, results say {r.n_fp}")
+        out += [g.phase.iloc[int((g.t - t).abs().argmin())] for t in fps]
+    return out
+
+
 def tables() -> None:
     def cell(m, task, sp, ci=True):  # type: ignore[no-untyped-def]
         r = metric(m, task, sp)
@@ -191,12 +217,12 @@ def tables() -> None:
                   f"\\RB{{{m}}}{{s1_to_s2}}{{fpmin}} & \\RB{{{m}}}{{s1_to_s2}}{{ttd}} & \\RB{{{m}}}{{s1_to_s2}}{{stab}} \\\\")
     (GEN / "tab_robot.tex").write_text("\n".join([
         r"\begin{table}[t]", r"\caption{Robot-level detection by offline replay of the recorded S2 episodes (S1$\to$S2, "
-        r"branch view). Success: target episodes with at least one true detection. WV-FP: non-target episodes "
+        r"branch view). Success: target episodes with at least one true detection. NT-FP: non-target episodes "
         r"(the branch view never appears) with at least one false detection. FP/min: false detections per minute "
         r"of search time. TTD: mean time from the human view onset to the first true detection (s). Stab.: share of "
         r"frames inside the human view windows scored above threshold.}", r"\label{tab:robot}", r"\small",
         r"\setlength{\tabcolsep}{3pt}", r"\begin{tabular}{lccccc}", r"\toprule",
-        r"Method & Success & WV-FP & FP/min & TTD & Stab. \\", r"\midrule", *rr, r"\bottomrule", r"\end{tabular}",
+        r"Method & Success & NT-FP & FP/min & TTD & Stab. \\", r"\midrule", *rr, r"\bottomrule", r"\end{tabular}",
         r"\end{table}", ""]))
 
     abl = [("Encoder adaptation", None), ("\\quad frozen", "groot_frozen_bmode", "branch_view"),

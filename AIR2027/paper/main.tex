@@ -36,19 +36,19 @@ short-axis view before choosing a puncture site. A scanning robot needs the same
 vision-language-action (VLA) models trained on robotic ultrasound demonstrations are an attractive basis for it. We
 show that such claims are easy to overstate. In teleoperated recordings the target view tends to appear at a
 characteristic time in each episode, so a detector can look accurate without reading the B-mode image at all. We
-introduce a session-held-out benchmark for per-frame bifurcation-view detection in which every encoder, from a
+test per-frame bifurcation-view detection on held-out recording sessions. Every encoder, from a
 raw-pixel network and a classical lumen-segmentation pipeline to the GR00T-H VLA under frozen, LoRA, full and action
 fine-tuning and the encoders of ACT and Diffusion Policy, shares one head, one threshold rule fixed on the training
-session, episode-level uncertainty, and a mandatory control that sees only elapsed time. On pilot recordings from a
+session and episode-level uncertainty, and is compared with a control that sees only time. On pilot recordings from a
 vascular-access phantom scanned by a UR7e robot, the time-only control reaches a branch-view AUROC of
 \R{time_only_frac}{branch_view}{s1_to_s2}{auroc} on the held-out session, whereas the best image-based detector, a
 BIFURC-like classical pipeline, reaches \R{bifurc_like}{branch_view}{s1_to_s2}{auroc} and LoRA-adapted GR00T-H reaches
 \R{groot_lora}{branch_view}{s1_to_s2}{auroc} (paired permutation $p=\ST{time_only_frac}{branch_view}{p}$). Image
-features that separate the view on unseen episodes of a known session fail on a new session, and offline replay shows
-frequent false detections on the wrong vein. On the pilot, apparent branch-view detection is therefore explained by
-timing. We release the benchmark, an exact reproduction of the source study, and a capture
-protocol with same-day quality gates that decorrelates view timing from elapsed time, together with a dataset recorded
-under it.
+features that separate the view on unseen episodes of a known session fail on a new session, and in offline
+replay most of them raise false alarms in every episode that never shows the branch view. On the pilot, no detector
+therefore shows that it recognises the bifurcation rather than the session or the timing. We
+contribute this test, the evidence from it, and a capture protocol with same-day quality gates that decorrelates view
+timing from elapsed time, together with a dataset recorded under it.
 \end{abstract}
 
 \begin{CCSXML}
@@ -113,23 +113,27 @@ a view head on fine-tuned GR00T-H features scored a branch-view AUROC of 0.18 on
 given only the frame's position in its episode scored 0.87. A detector that cannot beat such a control has not been
 shown to recognise anatomy.
 
-This paper turns that observation into a controlled benchmark and applies it to image, policy, VLA and classical
-detectors. Our contributions are:
+Comparing a detector with a clock is not new in itself: recent audits of robot failure monitors do
+so~\cite{li2026egooddball}. What has not been tested, to our knowledge, is whether detectors of an anatomical landmark
+in robotic ultrasound, including the features of a VLA, pass that comparison when the recording session changes. This
+paper runs that test for the venous bifurcation. Our contributions are:
 \begin{itemize}
-  \item A \textbf{benchmark protocol} for per-frame bifurcation-view detection in which every encoder is paired with
-  the same head, the same threshold rule fixed on the training session and the same session-held-out split, with
-  episode-level confidence intervals, paired permutation tests, robot-level metrics from offline replay including a
-  wrong-vein false-positive audit, and a mandatory time-only control (Section~\ref{sec:method}).
-  \item A \textbf{faithful reproduction} of the source study: all \faithRows{} of its view-head results are reproduced
-  to within \faithMaxDiff{} AUROC, which validates labels, splits and features before any new claim
-  (Section~\ref{sec:faith}).
-  \item \textbf{Evidence that the temporal confound dominates the pilot recordings}: no image-based detector,
-  including GR00T-H under four adaptation regimes and the encoders of ACT and Diffusion Policy, approaches the
-  time-only control on branch view, and detectors that work on unseen episodes of a known session fail on a new
-  session (Section~\ref{sec:results}).
-  \item A \textbf{capture protocol with same-day quality gates} that breaks the confound by design, and a dataset
-  recorded and labelled under it (Section~\ref{sec:protocol}).
+  \item \textbf{A controlled test of bifurcation-view detection in robotic ultrasound.} Image networks, policy
+  encoders, a classical lumen-segmentation pipeline and GR00T-H under four adaptation regimes share one head, one
+  threshold rule and one session-held-out split, and are compared with a detector that sees only time, frame by frame
+  and in robot-level replay (Section~\ref{sec:method}).
+  \item \textbf{Evidence that within-session accuracy does not carry over to a new session.} On unseen episodes of a
+  known session, raw pixels and GR00T-H features reach AUROCs of \DG{groot_lora}{same} to \DG{pixels}{same} and beat
+  the time-only control (\DG{time_only_frac}{same}); on a new session (mean of both directions) they fall to
+  \DG{groot_frozen_bmode}{new} to \DG{pixels}{new}, below the control (\DG{time_only_frac}{new}). In replay, \nonTargetAll{} of the \nImgDet{} image-based
+  detectors raise a false alarm in every episode that never shows the branch view (Section~\ref{sec:results}).
+  \item \textbf{A capture protocol that removes the timing cue}, with four quality gates that are checked on the day of
+  recording and that the pilot fails, and a dataset recorded under it for the decisive test
+  (Section~\ref{sec:protocol}).
 \end{itemize}
+The evidence comes from a pilot of ten episodes on one phantom, and we treat it as such. Before any new result, we
+verify that our code reproduces the \faithRows{} view-head results of the earlier study to within \faithMaxDiff{} AUROC
+(Section~\ref{sec:faith}).
 
 %% =====================================================================================================================
 \section{Related Work}
@@ -140,8 +144,15 @@ Shortcut learning~\cite{geirhos2020shortcut} describes decision rules that succe
 change of conditions. Zech et al.~\cite{zech2018confound} showed that pneumonia detectors on chest radiographs partly
 identified the hospital rather than the disease, and Kapoor and Narayanan~\cite{kapoor2023leakage} catalogue the forms
 of leakage that inflate reported performance; the REFORMS checklist~\cite{kapoor2024reforms} recommends designs that
-expose them. Our time-only control, session-held-out split and threshold fixed on the training session apply these
-recommendations to robotic ultrasound.
+expose them. Elapsed time is one such shortcut, and it has recently been studied in robot learning. EgoOddball~\cite{li2026egooddball}
+passes a sensor-free clock through the calibration and alarm rule of robot failure monitors and finds that it matches
+or exceeds a published monitor on four of five tasks. Zhang and An~\cite{zhang2026clock} show that memory-augmented VLA
+policies can count elapsed time as task progress, and Bhardwaj et al.~\cite{bhardwaj2026progress} read normalised task
+progress from the features of $\pi_{0.5}$ with a linear probe, so a head on VLA features may have access to timing even
+when no clock is given. We take the clock control from this line of work and do not claim it as new. The setting differs:
+these studies score the outcome or progress of a manipulation episode, whereas we ask whether an anatomical view is
+visible in each frame, where the shortcut is the time at which the view appears within a scan, and we also change the
+recording session between training and test.
 
 \paragraph{Robotic ultrasound.}
 Autonomous robotic ultrasound has been reviewed by Jiang et al.~\cite{jiang_rus_survey}. Early learning-based systems
@@ -151,12 +162,16 @@ segmentation front end and a simulation-trained policy~\cite{bi2022vesnet}. Imag
 structures was demonstrated by Jiang et al.~\cite{jiang_tubular}. More recent work learns scanning behaviour from
 demonstrations: UltraBot~\cite{jiang2025ultrabot} trains on a large expert dataset for carotid scanning,
 UltraDP~\cite{chen2025ultradp} adapts Diffusion Policy~\cite{diffusion_policy} with force-aware guidance, and
-UltraHiT~\cite{wang2026ultrahit} uses a hierarchical transformer for the internal carotid artery. These systems report
+UltraHiT~\cite{wang2026ultrahit} uses a hierarchical transformer for the internal carotid artery.
+US-VLA~\cite{zhang2026usvla} adds an ultrasound encoder to a VLA and acquires five abdominal standard planes with a UR7e
+arm. These systems report
 task success on their own anatomy and protocols; none isolates a per-frame view detector.
 
 \paragraph{Vascular access and bifurcations.}
-BIFURC~\cite{morales2024bifurc} identifies femoral bifurcations in ultrasound for robotic cannulation by combining
-expert knowledge with a learned model, evaluated on a phantom and in pigs. AURA-CVC~\cite{raina2026aura} builds an
+BIFURC~\cite{morales2024bifurc} locates femoral bifurcations for robotic cannulation by segmenting vessels, tracking
+them across probe poses and finding where the tracks meet; it reports the localisation error on a phantom and in six
+pigs. AI-GUIDE~\cite{brattain2021aiguide}, a handheld device for femoral access, instead relies on image classification
+to detect bifurcations, as described in~\cite{morales2024bifurc}. AURA-CVC~\cite{raina2026aura} builds an
 end-to-end robotic central venous catheterisation pipeline that scans, segments and reconstructs vessels before needle
 insertion, and Koskinopoulou et al.~\cite{koskinopoulou2023dual} combine ultrasound with bioimpedance in a dual-arm
 venous-access system. Carotid bifurcations have also been segmented in tracked free-hand ultrasound for biomechanical
@@ -167,9 +182,10 @@ lumen segmentation followed by skeleton branch points, as a classical baseline o
 
 \paragraph{View and plane detection.}
 Standard-plane detection in fetal ultrasound, exemplified by SonoNet~\cite{baumgartner2017sononet}, is the closest
-diagnostic analogue of our task: a network decides per frame whether a clinically defined view is present. These works
-evaluate on large free-hand datasets in which acquisition timing is not controlled, and the risk that the label
-follows the course of the examination is rarely tested.
+diagnostic analogue of our task: a network decides per frame whether a clinically defined view is present. In obstetric
+blind sweeps, where the probe follows a fixed protocol, the task is the same frame-level
+classification~\cite{zhao2026anatoproto}; that study splits by case and reports no baseline that sees only the frame's
+position in the sweep, so how much of the label follows the course of the sweep is not known.
 
 \paragraph{Vision-language-action models and visuomotor policies.}
 VLA models such as RT-2~\cite{rt2}, OpenVLA~\cite{openvla}, Octo~\cite{octo}, $\pi_0$~\cite{pi0} and GR00T
@@ -213,7 +229,7 @@ lumen bounded by an echogenic wall. The task is branch-view detection: for each 
 whether both branches of the bifurcated vein are visible as separate lumens. This is an anatomical claim, and it is the
 claim a scanning robot would rely on when it localises the bifurcation before puncture-site selection
 (Figure~\ref{fig:task}). Frames on the non-bifurcated veins are not part of the task; they enter only the
-robot-level replay, where a detection on them counts as a wrong-vein false alarm.
+robot-level replay, where a detection on them counts as a false alarm.
 
 Labels come from a step description written for every frame of each episode, parsed into one of six scan phases:
 \emph{probe lifted} (lowering or lifting the probe, no stable acoustic contact), \emph{wrong vein}, \emph{slide across}
@@ -320,8 +336,8 @@ obtained by resampling whole episodes~\cite{efron1993bootstrap} (2{,}000 resampl
 with a paired permutation test that swaps their scores within randomly chosen episodes (5{,}000 permutations). At
 robot level, every frame of every test episode, including frames outside the task, is replayed through the detector in
 temporal order, as it would be during a live scan. We report detection success (target episodes with at least one true
-detection), the wrong-vein false-positive rate (non-target episodes with at least one false detection, the event that
-would send a robot towards the wrong vessel), false detections per minute of search time, the time from the human onset
+detection), the non-target false-positive rate (NT-FP: episodes that never show the branch view but contain at least one
+false detection), false detections per minute of search time, the time from the human onset
 to the first true detection, and detection stability (the share of frames inside the human view windows scored above
 $\theta$).
 
@@ -502,7 +518,7 @@ control. This is the signature of session-specific shortcuts: within a session t
 the gain and TGC settings and the operator's routine are shared between training and test episodes, and image features
 can exploit them. An evaluation that split episodes rather than sessions would have reported a working detector.
 
-\subsection{Robot-level replay and wrong-vein audit}
+\subsection{Robot-level replay}
 \label{sec:results-robot}
 
 \input{generated/tab_robot}
@@ -518,8 +534,12 @@ one indicate that a detector is above threshold for most of the view window, but
 being above threshold for most of the episode. Figure~\ref{fig:timelines} illustrates this: in the non-target episode
 and in the missed episode, the LoRA score rises soon after the probe makes acoustic contact and stays high whether or
 not the branches are in view, and in the episode with a true detection the score is also high for several seconds
-before the view begins. The wrong-vein audit thus exposes a failure that frame-level AUROC alone would hide, and that
-in a clinical workflow would correspond to localising the bifurcation on the wrong vessel.
+before the view begins. The scan phase at each false detection locates the failure. Of the \loraFp{} false detections of LoRA-adapted
+GR00T-H, \loraFpLifted{} fall while the probe is lifted or settling and \loraFpWrong{} on a wrong vein; \nImgDetWrong{}
+of the \nImgDet{} image-based detectors fire at least once on a wrong vein. A detection fires only when the score crosses
+the threshold from below, so a detector that is already above threshold on reaching a wrong vein is not counted there.
+Replay thus exposes a failure that frame-level AUROC hides: the detectors raise an alarm before the probe has
+acoustic contact, on frames that the frame-level task excludes.
 
 \begin{figure}[t]
   \centering
@@ -585,14 +605,14 @@ head, threshold rule or metrics.
 
 \begin{table}[t]
 \caption{Main benchmark on the v2 dataset (protocol of Section~\ref{sec:protocol}): branch-view AUROC on the held-out
-block in each direction, and wrong-vein false-positive rate (WV-FP) in replay. To be filled from the same scripts once
+block in each direction, and non-target false-positive rate (NT-FP) in replay. To be filled from the same scripts once
 the benchmark has been run.}
 \label{tab:main}
 \small
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{lccc}
 \toprule
-Method & A$\to$B & B$\to$A & WV-FP \\
+Method & A$\to$B & B$\to$A & NT-FP \\
 \midrule
 Time-only control & \TBD{} & \TBD{} & \TBD{} \\
 BIFURC-like classical & \TBD{} & \TBD{} & \TBD{} \\
@@ -608,12 +628,13 @@ GR00T-H, frozen & \TBD{} & \TBD{} & \TBD{} \\
 
 \paragraph{What the pilot shows.}
 The pilot answers a narrower question than the one that motivated the work, but it answers it clearly. On data recorded
-as teleoperated demonstrations are usually recorded, apparent bifurcation-view detection is explained by timing: a model
-that sees no image ranks frames better than every image-based detector we evaluated, including a VLA adapted with a
-detection objective, and image-based detectors that appear to work on unseen episodes of a known session fail on a new
-one. Three elements of the benchmark were necessary to see this: the time-only control in every table, the
-session-held-out split, and the wrong-vein replay. Removing any one of them would have produced a favourable but
-misleading result.
+as teleoperated demonstrations are usually recorded, no detector shows that it recognises the bifurcation. Trained on S1
+and tested on S2, a model that sees no image ranks frames better than every image-based detector we evaluated, including
+a VLA adapted with a detection objective, and image-based detectors that appear to work on unseen episodes of a known
+session fail on a new one. The three elements of the test each show a different part of this. The time-only control
+shows how much of the label timing alone predicts, the session-held-out split shows that the image features rely on the
+session, and replay shows false alarms on frames that the frame-level task leaves out. With an episode split alone, the
+same detectors would have looked accurate.
 
 \paragraph{Clinical implications.}
 For a robot that is meant to localise a venous bifurcation before puncture-site selection, a detector that follows the
@@ -622,7 +643,7 @@ fires when the scan has lasted long enough, whether the probe is over the target
 errors grow as soon as a scan deviates from the rehearsed routine, which is exactly when a clinician would want
 assistance \TBD{cite: variability of clinical scans / difficult venous access}. Before a learned view detector is
 trusted in such a workflow, it should be shown to beat a time-only control on a held-out session and to keep the
-wrong-vein false-positive rate low in replay. On the same recordings, frozen GR00T-H does separate frames on the
+false-positive rate low in replay, on non-target veins and without acoustic contact. On the same recordings, frozen GR00T-H does separate frames on the
 bifurcated vein from frames on the other veins (AUROC \R{groot_frozen_bmode}{vein_identity}{s1_to_s2}{auroc} against
 \R{time_only_frac}{vein_identity}{s1_to_s2}{auroc} for the time-only control), but the phantom's veins lie at different
 depths, so this probably reflects lumen depth rather than branching anatomy and would need a depth-matched phantom to
@@ -630,9 +651,9 @@ test.
 
 \paragraph{The v2 dataset.}
 The benchmark is designed so that both possible outcomes on the v2 dataset are informative. If LoRA-adapted GR00T-H
-exceeds the time-only control on branch view across blocks with $p<0.05$ in a paired test, keeps the wrong-vein
+exceeds the time-only control on branch view across blocks with $p<0.05$ in a paired test, keeps the non-target
 false-positive rate low in replay and exceeds the BIFURC-like pipeline, VLA features carry branch-view information that
-transfers across sessions. If the time-only control still wins or the wrong-vein rate stays high, the pilot's
+transfers across sessions. If the time-only control still wins or the non-target rate stays high, the pilot's
 conclusion is confirmed on data in which timing cannot explain the label.
 
 \paragraph{Limitations and future work.}
@@ -651,20 +672,21 @@ remain to be studied.
 \section{Conclusion}
 \label{sec:conclusion}
 
-We introduced a controlled, session-held-out benchmark for per-frame venous bifurcation-view detection in robotic
-ultrasound and used it to compare a vision-language-action model under four adaptation regimes with policy encoders,
-image networks and a classical lumen-segmentation pipeline, all through one shared head and one threshold rule, after
-reproducing the source study exactly. On the pilot recordings, a detector that sees only elapsed time outperforms every
+We ran a controlled, session-held-out test of per-frame venous bifurcation-view detection in robotic
+ultrasound and compared a vision-language-action model under four adaptation regimes with policy encoders,
+image networks and a classical lumen-segmentation pipeline, all through one shared head and one threshold rule.
+Trained on the first pilot session and tested on the second, a detector that sees only time outperforms every
 image-based detector on branch view, image features that succeed on unseen episodes of a known session fail on a new
-session, and replay shows frequent false detections on the wrong vein. The principal lesson is methodological: a
+session, and replay shows false alarms in episodes that never show the branch view. The principal lesson is methodological: a
 per-frame view detector trained on demonstration recordings should be judged against a time-only control, on a held-out
-session, and with a wrong-vein false-positive audit, before it is used to guide a needle. The capture protocol and the
+session, and in replay over whole episodes, before it is used to guide a needle. The capture protocol and the
 v2 dataset recorded under it make that test possible on data in which timing cannot explain the label.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
 
 %% =====================================================================================================================
+\clearpage
 \appendix
 %% If AIR 2027 does not allow appendices, move this section to the supplementary material (companion PDF).
 \section{Full reproduction of the source study}

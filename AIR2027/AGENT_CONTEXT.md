@@ -100,7 +100,9 @@ Permutation tests: paired, by episode.
 
 Frame-level metrics: AUROC, AUPRC, sens@spec0.90, sens@spec0.95, ECE.
 Robot-level metrics (offline replay over real recorded episodes):
-  episode detection success, wrong-vein false-positive rate, FP/min,
+  episode detection success, wrong-vein false-positive rate (printed in the
+  paper as NT-FP, non-target episodes with a false detection: episodes 1 and 3
+  have no wrong-vein frames, and LoRA never fires on a wrong vein), FP/min,
   time-to-detection from human view onset, detection stability.
 
 ## The end goal
