@@ -134,12 +134,12 @@ def results_table() -> str:
 
 def key_numbers() -> dict[str, str]:
     g = lambda meth, task, sp="s1_to_s2": read_json(RESULTS / "metrics" / f"{score_name(meth, task, sp)}.json")["auroc"]  # noqa: E731
-    st = read_json(RESULTS / "stats" / "groot_lora__vs__time_only_frac__branch_view__s1_to_s2.json")
+    st = read_json(RESULTS / "exact_tests.json")["lora_vs"]["time_only_frac"]
     deg = read_json(RESULTS / "degradation.json")["groot_frozen_bmode"]
     fa = read_json(RESULTS / "faithfulness.json")
     return {
         "time": f"{g('time_only_frac', 'branch_view'):.2f}", "lora": f"{g('groot_lora', 'branch_view'):.2f}",
-        "best_img": f"{max(g(x, 'branch_view') for x, _ in ROWS[1:]):.2f}", "p": f"{st['p']:.3f}",
+        "best_img": f"{max(g(x, 'branch_view') for x, _ in ROWS[1:]):.2f}", "p": f"{st['p']:.3f}", "p_holm": f"{st['p_holm']:.2f}",
         "vein_frozen": f"{g('groot_frozen_bmode', 'vein_identity'):.2f}", "vein_time": f"{g('time_only_frac', 'vein_identity'):.2f}",
         "same": f"{deg['other_episode_same_session']:.2f}", "new": f"{deg['new_session_mean']:.2f}",
         "faith_rows": str(len(fa["rows"])), "faith_diff": f"{max(abs(r['diff']) for r in fa['rows']):.4f}",
@@ -164,7 +164,7 @@ def main() -> int:
     readme = fill(readme, "headline", (
         f"> On the pilot data, a detector that **sees no image at all** (only how long the episode has been running) "
         f"reaches a branch-view AUROC of **{k['time']}** on a held-out session. The best image-based detector reaches "
-        f"{k['best_img']}, and GR00T-H adapted with LoRA reaches {k['lora']} (paired permutation p = {k['p']}). "
+        f"{k['best_img']}, and GR00T-H adapted with LoRA reaches {k['lora']} (exact paired permutation p = {k['p']}, {k['p_holm']} after correction for seven comparisons). "
         f"On the secondary task, recognising the bifurcated vein, frozen GR00T-H features reach {k['vein_frozen']} "
         f"against {k['vein_time']} for the time-only control."))
     readme = fill(readme, "shortcut", (

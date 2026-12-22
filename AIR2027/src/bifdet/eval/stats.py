@@ -59,6 +59,8 @@ def permutation_test(scores_a: np.ndarray, scores_b: np.ndarray, labels: np.ndar
     Each permutation swaps the two methods' scores in a random half of the episodes. Statistic = metric(A) -
     metric(B) on the pooled frames. Two-sided p = (1 + #|perm| >= |obs|) / (1 + n). Scores must be on comparable
     scales (both probabilities); rank-based AUROC needs only that within an episode, not across.
+    Swapping every episode only flips the sign, so the smallest attainable p is about 2 / 2^episodes. The paper's
+    branch-view p-values enumerate all swaps instead (scripts/run_exact_tests.py).
     """
     a, b = np.asarray(scores_a, float), np.asarray(scores_b, float)
     y, e = np.asarray(labels).astype(int), np.asarray(episodes)
@@ -77,4 +79,4 @@ def permutation_test(scores_a: np.ndarray, scores_b: np.ndarray, labels: np.ndar
         if abs(metric_fn(y, aa) - metric_fn(y, bb)) >= abs(obs) - 1e-12:
             more += 1
     return {"delta": float(obs), "p": float((1 + more) / (1 + n)), "n_perm": n, "n_episodes": int(len(ids)),
-            "min_p_possible": float(1 / (1 + min(n, 2 ** len(ids))))}
+            "min_p_possible": float(max(2 / 2 ** len(ids), 1 / (1 + n)))}

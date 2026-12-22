@@ -113,7 +113,18 @@ def macros(lab: pd.DataFrame) -> None:
             d(f"st@{o}@{task}@ci", f"[{r['delta_auroc_ci'][0]:+.2f}, {r['delta_auroc_ci'][1]:+.2f}]")
             d(f"st@{o}@{task}@dauprc", f"{r['delta_auprc']:+.2f}")
             d(f"st@{o}@{task}@p", f"{r['p']:.3f}")
-            d(f"st@{o}@{task}@minp", f"{r['min_p_possible']:.3f}")
+    # exact tests replace the sampled p-values for branch view (scripts/run_exact_tests.py)
+    ex = read_json(RESULTS / "exact_tests.json")
+    for o, r in ex["lora_vs"].items():
+        d(f"st@{o}@branch_view@p", f"{r['p']:.3f}")
+        d(f"st@{o}@branch_view@pholm", f"{r['p_holm']:.2f}")
+        d(f"st@{o}@branch_view@minp", f"{r['min_p']:.3f}")
+    for o, r in ex["time_only_vs"].items():
+        d(f"tp@{o}@p", f"{r['p']:.3f}" if r["p"] < 0.1 else f"{r['p']:.2f}")
+    for m, w in ex["within_episode"].items():
+        d(f"we@{m}@mean", f2(w["mean"]))
+        for e, v in w["per_episode"].items():
+            d(f"we@{m}@{e}", f2(v))
     # counts
     eps = lab.groupby("episode")
     L += [r"\makeatother",
@@ -145,6 +156,16 @@ def macros(lab: pd.DataFrame) -> None:
           rf"\newcommand{{\loraFpWrong}}{{{fp['groot_lora'].count('wrong_vein')}}}",
           rf"\newcommand{{\nImgDet}}{{{len(fp)}}}", rf"\newcommand{{\nonTargetAll}}{{{n_all}}}",
           rf"\newcommand{{\nImgDetWrong}}{{{sum('wrong_vein' in v for v in fp.values())}}}"]
+    # A score already above theta on frame 0 counts as an event; separate those from crossings during the scan.
+    first = {m: _replay_split(m) for m in ROBOT_ROWS}
+    for m, v in first.items():
+        L.append(rf"\expandafter\def\csname rb@{m}@s1_to_s2@wvfplate\endcsname{{{v['nt_late']}/{v['nt']}}}")
+        L.append(rf"\expandafter\def\csname rb@{m}@s1_to_s2@nfirst\endcsname{{{v['first']}}}")
+        L.append(rf"\expandafter\def\csname rb@{m}@s1_to_s2@spec\endcsname{{{f2(v['spec'])}}}")
+    th = load_threshold(score_name("groot_lora", "branch_view", "s1_to_s2"))["theta"]
+    L += [rf"\newcommand{{\nImgFirst}}{{{sum(first[m]['first'] == first[m]['n'] for m in fp)}}}",
+          rf"\newcommand{{\loraTheta}}{{{th:.4f}}}",
+          rf"\newcommand{{\loraFpLater}}{{{len(fp['groot_lora']) - first['groot_lora']['first']}}}"]
     fa = [r for r in read_json(RESULTS / "faithfulness.json")["rows"] if r["task"] == "branch_view"]
     L += [rf"\newcommand{{\faithRows}}{{{len(fa)}}}",
           rf"\newcommand{{\faithMaxDiff}}{{{max(abs(r['diff']) for r in fa):.4f}}}"]
@@ -155,7 +176,16 @@ def macros(lab: pd.DataFrame) -> None:
     for m, v in deg.items():
         L.append(rf"\expandafter\def\csname dg@{m}@same\endcsname{{{v['other_episode_same_session']:.2f}}}")
         L.append(rf"\expandafter\def\csname dg@{m}@new\endcsname{{{v['new_session_mean']:.2f}}}")
+        for tag, x in zip(("fwd", "rev"), v["new_session"]):
+            L.append(rf"\expandafter\def\csname dg@{m}@{tag}\endcsname{{{x:.2f}}}")
     L.append(r"\newcommand{\DG}[2]{\csname dg@#1@#2\endcsname}")
+    tv = ex["time_only_vs"]
+    floor = min(r["min_p"] for r in tv.values())
+    L += [r"\newcommand{\TP}[1]{\csname tp@#1@p\endcsname}", r"\newcommand{\WE}[2]{\csname we@#1@#2\endcsname}",
+          rf"\newcommand{{\minP}}{{{floor:.3f}}}",
+          rf"\newcommand{{\nClockFloor}}{{{sum(r['p'] <= floor for r in tv.values())}}}",
+          rf"\newcommand{{\clockHolmMin}}{{{min(r['p_holm'] for r in tv.values()):.2f}}}",
+          rf"\newcommand{{\loraHolmMin}}{{{min(r['p_holm'] for r in ex['lora_vs'].values()):.2f}}}"]
     GEN.mkdir(parents=True, exist_ok=True)
     (GEN / "macros.tex").write_text("\n".join(L) + "\n")
 
@@ -173,6 +203,17 @@ def _false_phases(lab: pd.DataFrame, m: str) -> list[str]:
             raise RuntimeError(f"{m}, episode {r.episode}: {len(fps)} false detections, results say {r.n_fp}")
         out += [g.phase.iloc[int((g.t - t).abs().argmin())] for t in fps]
     return out
+
+
+def _replay_split(m: str) -> dict[str, float]:
+    """S1->S2 replay: episodes that fire on frame 0, non-target episodes that fire later, specificity reached on S2."""
+    stem = score_name(m, "branch_view", "s1_to_s2")
+    per = pd.read_parquet(require(RESULTS / "robot" / f"{stem}__episodes.parquet"))
+    theta = load_threshold(stem)["theta"]
+    sc = pd.read_parquet(require(SCORES / f"{stem}.parquet"))
+    late = [any(t > 0 for t in r.event_times) for r in per.itertuples() if not r.target]
+    return {"n": len(per), "first": sum(len(r.event_times) > 0 and r.event_times[0] == 0 for r in per.itertuples()),
+            "nt": len(late), "nt_late": sum(late), "spec": float((sc.loc[sc.label == 0, "score"] < theta).mean())}
 
 
 def tables() -> None:
@@ -214,15 +255,17 @@ def tables() -> None:
     for m in ROBOT_ROWS:
         name = r"\textbf{" + NAMES[m] + "}" if m == "groot_lora" else NAMES[m]
         rr.append(f"{name} & \\RB{{{m}}}{{s1_to_s2}}{{success}} & \\RB{{{m}}}{{s1_to_s2}}{{wvfp}} & "
+                  f"\\RB{{{m}}}{{s1_to_s2}}{{wvfplate}} & \\RB{{{m}}}{{s1_to_s2}}{{spec}} & "
                   f"\\RB{{{m}}}{{s1_to_s2}}{{fpmin}} & \\RB{{{m}}}{{s1_to_s2}}{{ttd}} & \\RB{{{m}}}{{s1_to_s2}}{{stab}} \\\\")
     (GEN / "tab_robot.tex").write_text("\n".join([
         r"\begin{table}[t]", r"\caption{Robot-level detection by offline replay of the recorded S2 episodes (S1$\to$S2, "
         r"branch view). Success: target episodes with at least one true detection. NT-FP: non-target episodes "
-        r"(the branch view never appears) with at least one false detection. FP/min: false detections per minute "
+        r"(the branch view never appears) with at least one false detection; Later: the same count without detections on "
+        r"the first frame. Spec.: specificity reached on S2 at $\theta$, which was chosen for 0.90 on S1. FP/min: false detections per minute "
         r"of search time. TTD: mean time from the human view onset to the first true detection (s). Stab.: share of "
-        r"frames inside the human view windows scored above threshold.}", r"\label{tab:robot}", r"\small",
-        r"\setlength{\tabcolsep}{3pt}", r"\begin{tabular}{lccccc}", r"\toprule",
-        r"Method & Success & NT-FP & FP/min & TTD & Stab. \\", r"\midrule", *rr, r"\bottomrule", r"\end{tabular}",
+        r"frames inside the human view windows scored above threshold.}", r"\label{tab:robot}", r"\scriptsize",
+        r"\setlength{\tabcolsep}{2pt}", r"\begin{tabular}{lccccccc}", r"\toprule",
+        r"Method & Success & NT-FP & Later & Spec. & FP/min & TTD & Stab. \\", r"\midrule", *rr, r"\bottomrule", r"\end{tabular}",
         r"\end{table}", ""]))
 
     abl = [("Encoder adaptation", None), ("\\quad frozen", "groot_frozen_bmode", "branch_view"),
@@ -256,14 +299,15 @@ def tables() -> None:
 
     sr = []
     for o in STAT_OTHERS:
-        sr.append(f"{NAMES[o]} & \\ST{{{o}}}{{branch_view}}{{dauroc}} & \\ST{{{o}}}{{branch_view}}{{ci}} & "
-                  f"\\ST{{{o}}}{{branch_view}}{{dauprc}} & \\ST{{{o}}}{{branch_view}}{{p}} \\\\")
+        sr.append(f"{NAMES[o]} & " + " & ".join(f"\\ST{{{o}}}{{branch_view}}{{{k}}}" for k in ("dauroc", "ci", "p", "pholm"))
+                  + r" \\")
     (GEN / "tab_stats.tex").write_text("\n".join([
-        r"\begin{table}[t]", r"\caption{Paired permutation tests by episode (5{,}000 permutations): LoRA GR00T-H minus "
-        r"each comparison row on the same S2 test frames, branch view, S1$\to$S2. With seven test episodes the "
-        r"smallest attainable two-sided $p$ is \ST{time_only_frac}{branch_view}{minp}. Intervals: 95\% episode bootstrap "
-        r"of the AUROC difference.}", r"\label{tab:stats}", r"\footnotesize", r"\setlength{\tabcolsep}{3pt}",
-        r"\begin{tabular}{lcccc}", r"\toprule", r"Comparison & $\Delta$AUROC & 95\% CI & $\Delta$AUPRC & $p$ \\",
+        r"\begin{table}[t]", r"\caption{Paired permutation tests by episode, with all swaps enumerated: LoRA GR00T-H "
+        r"minus each comparison row on the same S2 test frames, branch view, S1$\to$S2. With seven test episodes the "
+        r"smallest attainable two-sided $p$ is \minP. $p_\mathrm{Holm}$: corrected for the seven comparisons. Intervals: "
+        r"95\% episode bootstrap of the AUROC difference, uncorrected.}", r"\label{tab:stats}", r"\footnotesize",
+        r"\setlength{\tabcolsep}{3pt}", r"\begin{tabular}{lcccc}", r"\toprule",
+        r"Comparison & $\Delta$AUROC & 95\% CI & $p$ & $p_\mathrm{Holm}$ \\",
         r"\midrule", *sr, r"\bottomrule", r"\end{tabular}", r"\end{table}", ""]))
 
     fa = read_json(RESULTS / "faithfulness.json")["rows"]
@@ -472,7 +516,7 @@ def fig_timelines(lab: pd.DataFrame, method: str = "groot_lora") -> None:
 
 
 def fig_degradation() -> None:
-    """Paired values, one row per method: known session (open) to new session (filled)."""
+    """One row per method on the same S2 frames: trained in S2 (open) to trained in S1 (filled); cross: S2->S1."""
     deg = read_json(RESULTS / "degradation.json")
     order = [m for m in ("time_only_frac", "pixels", "bifurc_like", "groot_frozen_bmode", "groot_action_ft_s43_us",
                          "groot_lora") if m in deg]
@@ -484,10 +528,11 @@ def fig_degradation() -> None:
     a = fig.add_axes([0.31, 0.19, 0.66, 0.68])
     a.axvline(0.5, color=S.INK, lw=0.5, ls=(0, (1, 2)), zorder=0)
     for i, m in enumerate(order):
-        same, new, c = deg[m]["other_episode_same_session"], deg[m]["new_session_mean"], colour.get(m, "#6f6f6f")
+        same, (new, rev), c = deg[m]["other_episode_same_session"], deg[m]["new_session"], colour.get(m, "#6f6f6f")
         a.plot([same, new], [i, i], color=c, lw=0.8, zorder=1)
         a.plot([same], [i], "o", ms=4.2, mfc="white", mec=c, mew=0.9, zorder=2)
         a.plot([new], [i], "o", ms=4.2, mfc=c, mec=c, mew=0.9, zorder=2)
+        a.plot([rev], [i], "x", ms=3.6, color=c, mew=0.8, zorder=3)
     a.set_yticks(range(len(order)), [lbl[m] for m in order])
     for t, m in zip(a.get_yticklabels(), order):
         t.set_color(colour.get(m, S.INK))
@@ -497,8 +542,9 @@ def fig_degradation() -> None:
     a.set_xlim(0, 1)
     a.set_xticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "0.25", "0.5", "0.75", "1"])
     a.set_xlabel("branch-view AUROC")
-    for x, fill, s in ((0.02, False, "known session"), (0.42, True, "new session")):
-        a.plot([x], [1.09], "o", ms=4.2, mfc="#6f6f6f" if fill else "white", mec="#6f6f6f", mew=0.9,
+    for x, mk, face, s in ((-0.36, "o", "white", "S2, unseen episode"), (0.17, "o", "#6f6f6f", r"S1$\to$S2"),
+                           (0.52, "x", "#6f6f6f", r"S2$\to$S1 (one episode)")):
+        a.plot([x], [1.09], mk, ms=4.2 if mk == "o" else 3.6, mfc=face, mec="#6f6f6f", mew=0.9,
                transform=a.transAxes, clip_on=False)
         a.text(x + 0.03, 1.085, s, transform=a.transAxes, ha="left", va="center", fontsize=6.5)
     S.save(fig, FIG / "fig_degradation.pdf")

@@ -79,8 +79,9 @@ a different head but more training episodes and sessions in which these factors 
 \input{../generated/tab_stats}
 
 The permutation tests (\cref{tab:stats}) compare LoRA-adapted GR00T-H with every other row on identical frames. The only
-difference distinguishable from zero at the 0.05 level is the one against the time-only control: LoRA trails it by
-\ST{time_only_frac}{branch_view}{dauroc} AUROC \ST{time_only_frac}{branch_view}{ci}, $p = \ST{time_only_frac}{branch_view}{p}$.
+difference below the 0.05 level before correction for multiple comparisons is the one against the time-only control: LoRA trails it by
+\ST{time_only_frac}{branch_view}{dauroc} AUROC \ST{time_only_frac}{branch_view}{ci}, $p = \ST{time_only_frac}{branch_view}{p}$,
+or \loraHolmMin{} after Holm correction.
 Against frozen GR00T-H, the detection objective gains \ST{groot_frozen_bmode}{branch_view}{dauroc}
 ($p = \ST{groot_frozen_bmode}{branch_view}{p}$), a shift in the right direction that seven test episodes cannot confirm.
 

@@ -1,21 +1,21 @@
 \begin{table}[t]
-\caption{Robot-level detection by offline replay of the recorded S2 episodes (S1$\to$S2, branch view). Success: target episodes with at least one true detection. NT-FP: non-target episodes (the branch view never appears) with at least one false detection. FP/min: false detections per minute of search time. TTD: mean time from the human view onset to the first true detection (s). Stab.: share of frames inside the human view windows scored above threshold.}
+\caption{Robot-level detection by offline replay of the recorded S2 episodes (S1$\to$S2, branch view). Success: target episodes with at least one true detection. NT-FP: non-target episodes (the branch view never appears) with at least one false detection; Later: the same count without detections on the first frame. Spec.: specificity reached on S2 at $\theta$, which was chosen for 0.90 on S1. FP/min: false detections per minute of search time. TTD: mean time from the human view onset to the first true detection (s). Stab.: share of frames inside the human view windows scored above threshold.}
 \label{tab:robot}
-\small
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{lccccc}
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lccccccc}
 \toprule
-Method & Success & NT-FP & FP/min & TTD & Stab. \\
+Method & Success & NT-FP & Later & Spec. & FP/min & TTD & Stab. \\
 \midrule
-Time-only (elapsed s) & \RB{time_only_elapsed}{s1_to_s2}{success} & \RB{time_only_elapsed}{s1_to_s2}{wvfp} & \RB{time_only_elapsed}{s1_to_s2}{fpmin} & \RB{time_only_elapsed}{s1_to_s2}{ttd} & \RB{time_only_elapsed}{s1_to_s2}{stab} \\
-Raw pixels + LR & \RB{pixels}{s1_to_s2}{success} & \RB{pixels}{s1_to_s2}{wvfp} & \RB{pixels}{s1_to_s2}{fpmin} & \RB{pixels}{s1_to_s2}{ttd} & \RB{pixels}{s1_to_s2}{stab} \\
-Raw-pixel CNN & \RB{raw_cnn}{s1_to_s2}{success} & \RB{raw_cnn}{s1_to_s2}{wvfp} & \RB{raw_cnn}{s1_to_s2}{fpmin} & \RB{raw_cnn}{s1_to_s2}{ttd} & \RB{raw_cnn}{s1_to_s2}{stab} \\
-BIFURC-like classical & \RB{bifurc_like}{s1_to_s2}{success} & \RB{bifurc_like}{s1_to_s2}{wvfp} & \RB{bifurc_like}{s1_to_s2}{fpmin} & \RB{bifurc_like}{s1_to_s2}{ttd} & \RB{bifurc_like}{s1_to_s2}{stab} \\
-ACT encoder & \RB{act_encoder}{s1_to_s2}{success} & \RB{act_encoder}{s1_to_s2}{wvfp} & \RB{act_encoder}{s1_to_s2}{fpmin} & \RB{act_encoder}{s1_to_s2}{ttd} & \RB{act_encoder}{s1_to_s2}{stab} \\
-Diffusion Policy encoder & \RB{diffusion_encoder}{s1_to_s2}{success} & \RB{diffusion_encoder}{s1_to_s2}{wvfp} & \RB{diffusion_encoder}{s1_to_s2}{fpmin} & \RB{diffusion_encoder}{s1_to_s2}{ttd} & \RB{diffusion_encoder}{s1_to_s2}{stab} \\
-GR00T-H, frozen & \RB{groot_frozen_bmode}{s1_to_s2}{success} & \RB{groot_frozen_bmode}{s1_to_s2}{wvfp} & \RB{groot_frozen_bmode}{s1_to_s2}{fpmin} & \RB{groot_frozen_bmode}{s1_to_s2}{ttd} & \RB{groot_frozen_bmode}{s1_to_s2}{stab} \\
-\textbf{GR00T-H, LoRA (ours)} & \RB{groot_lora}{s1_to_s2}{success} & \RB{groot_lora}{s1_to_s2}{wvfp} & \RB{groot_lora}{s1_to_s2}{fpmin} & \RB{groot_lora}{s1_to_s2}{ttd} & \RB{groot_lora}{s1_to_s2}{stab} \\
-GR00T-H, full fine-tune & \RB{groot_full}{s1_to_s2}{success} & \RB{groot_full}{s1_to_s2}{wvfp} & \RB{groot_full}{s1_to_s2}{fpmin} & \RB{groot_full}{s1_to_s2}{ttd} & \RB{groot_full}{s1_to_s2}{stab} \\
+Time-only (elapsed s) & \RB{time_only_elapsed}{s1_to_s2}{success} & \RB{time_only_elapsed}{s1_to_s2}{wvfp} & \RB{time_only_elapsed}{s1_to_s2}{wvfplate} & \RB{time_only_elapsed}{s1_to_s2}{spec} & \RB{time_only_elapsed}{s1_to_s2}{fpmin} & \RB{time_only_elapsed}{s1_to_s2}{ttd} & \RB{time_only_elapsed}{s1_to_s2}{stab} \\
+Raw pixels + LR & \RB{pixels}{s1_to_s2}{success} & \RB{pixels}{s1_to_s2}{wvfp} & \RB{pixels}{s1_to_s2}{wvfplate} & \RB{pixels}{s1_to_s2}{spec} & \RB{pixels}{s1_to_s2}{fpmin} & \RB{pixels}{s1_to_s2}{ttd} & \RB{pixels}{s1_to_s2}{stab} \\
+Raw-pixel CNN & \RB{raw_cnn}{s1_to_s2}{success} & \RB{raw_cnn}{s1_to_s2}{wvfp} & \RB{raw_cnn}{s1_to_s2}{wvfplate} & \RB{raw_cnn}{s1_to_s2}{spec} & \RB{raw_cnn}{s1_to_s2}{fpmin} & \RB{raw_cnn}{s1_to_s2}{ttd} & \RB{raw_cnn}{s1_to_s2}{stab} \\
+BIFURC-like classical & \RB{bifurc_like}{s1_to_s2}{success} & \RB{bifurc_like}{s1_to_s2}{wvfp} & \RB{bifurc_like}{s1_to_s2}{wvfplate} & \RB{bifurc_like}{s1_to_s2}{spec} & \RB{bifurc_like}{s1_to_s2}{fpmin} & \RB{bifurc_like}{s1_to_s2}{ttd} & \RB{bifurc_like}{s1_to_s2}{stab} \\
+ACT encoder & \RB{act_encoder}{s1_to_s2}{success} & \RB{act_encoder}{s1_to_s2}{wvfp} & \RB{act_encoder}{s1_to_s2}{wvfplate} & \RB{act_encoder}{s1_to_s2}{spec} & \RB{act_encoder}{s1_to_s2}{fpmin} & \RB{act_encoder}{s1_to_s2}{ttd} & \RB{act_encoder}{s1_to_s2}{stab} \\
+Diffusion Policy encoder & \RB{diffusion_encoder}{s1_to_s2}{success} & \RB{diffusion_encoder}{s1_to_s2}{wvfp} & \RB{diffusion_encoder}{s1_to_s2}{wvfplate} & \RB{diffusion_encoder}{s1_to_s2}{spec} & \RB{diffusion_encoder}{s1_to_s2}{fpmin} & \RB{diffusion_encoder}{s1_to_s2}{ttd} & \RB{diffusion_encoder}{s1_to_s2}{stab} \\
+GR00T-H, frozen & \RB{groot_frozen_bmode}{s1_to_s2}{success} & \RB{groot_frozen_bmode}{s1_to_s2}{wvfp} & \RB{groot_frozen_bmode}{s1_to_s2}{wvfplate} & \RB{groot_frozen_bmode}{s1_to_s2}{spec} & \RB{groot_frozen_bmode}{s1_to_s2}{fpmin} & \RB{groot_frozen_bmode}{s1_to_s2}{ttd} & \RB{groot_frozen_bmode}{s1_to_s2}{stab} \\
+\textbf{GR00T-H, LoRA (ours)} & \RB{groot_lora}{s1_to_s2}{success} & \RB{groot_lora}{s1_to_s2}{wvfp} & \RB{groot_lora}{s1_to_s2}{wvfplate} & \RB{groot_lora}{s1_to_s2}{spec} & \RB{groot_lora}{s1_to_s2}{fpmin} & \RB{groot_lora}{s1_to_s2}{ttd} & \RB{groot_lora}{s1_to_s2}{stab} \\
+GR00T-H, full fine-tune & \RB{groot_full}{s1_to_s2}{success} & \RB{groot_full}{s1_to_s2}{wvfp} & \RB{groot_full}{s1_to_s2}{wvfplate} & \RB{groot_full}{s1_to_s2}{spec} & \RB{groot_full}{s1_to_s2}{fpmin} & \RB{groot_full}{s1_to_s2}{ttd} & \RB{groot_full}{s1_to_s2}{stab} \\
 \bottomrule
 \end{tabular}
 \end{table}

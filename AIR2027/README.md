@@ -80,7 +80,7 @@ All rows go through the same shared logistic head, threshold rule and splits. Cr
 | Diffusion encoder | 0.33 | 0.43 |
 
 **Branch view.** No image row beats the time-only control cross-session.
-- LoRA vs time-only: p = 0.014.
+- LoRA vs time-only: exact p = 0.016, the smallest value seven test episodes allow; 0.11 after Holm correction.
 - LoRA vs every other row: p ≥ 0.11, so not significant.
 
 **S1 is a single episode,** so these numbers are a pilot.
@@ -94,11 +94,13 @@ All rows go through the same shared logistic head, threshold rule and splits. Cr
 | LoRA GR00T-H (ours) | 0.24 [0.10, 0.46] |
 
 **Branch view.**
-- LoRA vs the time-only control: ΔAUROC −0.63, permutation p = 0.014.
+- LoRA vs the time-only control: ΔAUROC −0.63, exact permutation p = 0.016 (0.11 after Holm correction).
 - LoRA vs frozen: ΔAUROC +0.11, p = 0.11.
 - Within S2 (other episodes of the same session), LoRA features score 0.88, but only 0.19 on a new session.
 
 **Robot replay, S1→S2.** LoRA detects 1 of 3 target episodes and fires on all 5 non-target episodes (2.6 FP/min).
+Eight of its ten false detections are on the first frame of an episode: the S1 threshold (0.0004) does not transfer, and
+specificity on S2 is 0.00 instead of 0.90. Seven of the eight image-based detectors fail in the same way.
 
 **Fig 5 timelines.** These are not drawn for LoRA: no S1→S2 episode is a clean true detection, and the script
 refuses to substitute one.

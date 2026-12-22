@@ -27,7 +27,7 @@ where the operator actually had both branches in view.*
 ## The finding in one paragraph
 
 <!-- AUTO:headline:START -->
-> On the pilot data, a detector that **sees no image at all** (only how long the episode has been running) reaches a branch-view AUROC of **0.87** on a held-out session. The best image-based detector reaches 0.48, and GR00T-H adapted with LoRA reaches 0.24 (paired permutation p = 0.014). On the secondary task, recognising the bifurcated vein, frozen GR00T-H features reach 0.91 against 0.54 for the time-only control.
+> On the pilot data, a detector that **sees no image at all** (only how long the episode has been running) reaches a branch-view AUROC of **0.87** on a held-out session. The best image-based detector reaches 0.48, and GR00T-H adapted with LoRA reaches 0.24 (exact paired permutation p = 0.016, 0.11 after correction for seven comparisons). On the secondary task, recognising the bifurcated vein, frozen GR00T-H features reach 0.91 against 0.54 for the time-only control.
 <!-- AUTO:headline:END -->
 
 The image models are not useless: they recognise *which* vein the probe is on. But on data recorded the usual way,

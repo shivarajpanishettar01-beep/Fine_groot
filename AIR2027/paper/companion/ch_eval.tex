@@ -165,8 +165,9 @@ scores in that episode, and recomputes $\Delta$. With $N = 5000$ permutations th
 \begin{equation}
   p = \frac{1 + \#\{n : \lvert\Delta_n\rvert \ge \lvert\Delta_{\mathrm{obs}}\rvert\}}{1 + N}.
 \end{equation}
-With $E$ test episodes there are only $2^E$ distinct swap patterns, so the smallest attainable $p$ is about $2^{-E}$; for the
-seven S2 episodes of the branch task this is about \ST{time_only_frac}{branch_view}{minp}. The test is exact in the
+With $E$ test episodes there are only $2^E$ distinct swap patterns, and swapping every episode only
+flips the sign of $\Delta$, so the smallest attainable two-sided $p$ is $2 \cdot 2^{-E}$; for the
+seven S2 episodes of the branch task this is \minP. The branch-view $p$-values reported here enumerate all swaps (\texttt{run\_exact\_tests.py}). The test is exact in the
 episode sense and makes no normality assumption, but its power is limited by the number of episodes, which is another
 reason the main study needs many more of them.
 

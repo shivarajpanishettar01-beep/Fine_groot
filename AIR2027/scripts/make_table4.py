@@ -12,7 +12,7 @@ PAIRS = [("time-only control", "time_only_frac"), ("frozen GR00T-H", "groot_froz
          ("BIFURC-like", "bifurc_like"), ("ACT encoder", "act_encoder")]
 CAPTION = ("Paired permutation tests by episode (5000 permutations), ours vs each row, branch view, S1$\\to$S2, "
            "same test frames. $\\Delta$ = ours minus row; 95\\% episode-bootstrap intervals. With 7 test episodes "
-           "the smallest attainable two-sided $p$ is $1/2^7 \\approx 0.008$.")
+           "the smallest attainable two-sided $p$ is $2/2^7 \\approx 0.016$.")
 
 
 def main() -> int:
