@@ -1,6 +1,6 @@
 # Figure style for the result graphs
 
-Written 2026-12-22 for the planned redraw of the five result graphs. The redraw changes how they look, not what they
+Written 2026-12-22 for the redraw of the five result graphs (done the same day; shared code in `scripts/figstyle.py`). The redraw changes how they look, not what they
 say: same data, same numbers, same panels, same order in the paper. If a number changes, the redraw has a bug.
 
 ## What published papers do
@@ -36,3 +36,11 @@ The arXiv papers were read as text and captions; their images could not be opene
 | `fig_roc_pr` | Nine colours, two of them easily confused; LoRA is red here and blue elsewhere; long legend repeats Table 1 | Colour only the time-only control and LoRA. Others thin grey, labelled directly. PR drawn as steps, because tied scores now show as misleading diagonals |
 | `fig_degradation` | Paired values drawn as bars; labels nearly touch | One row per method, two dots (same session, new session) joined by a line, chance marked |
 | `fig_timelines` | Detections are small ticks that merge with the frame; threshold is hidden at the bottom edge | Same three episodes. True view as a light band, score in blue, labelled threshold, detections on their own strip |
+
+## Source of the timeline curves
+
+`fig_timelines` needs LoRA features on every frame (`results/features`), which are not in git. Without them the script
+draws `paper/figures/source/timelines_lora.csv`, recovered from the vector paths of the original figure by
+`scripts/recover_timeline_scores.py` and checked against `results/scores` on the task frames (95% of frames within
+0.002, largest difference 0.07 on a steep edge). Use it for drawing only, not for metrics. With the features present,
+the script uses them.

@@ -258,13 +258,13 @@ model-assisted annotation tool and were not reviewed by a second annotator.
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig_confound}
-  \caption{The timing structure of the pilot recordings. (a) Timeline of every pilot episode: every episode lasts about
-  30~s, the probe is lifted or settling for a large share of it, and the branch view (green) appears only in the second
-  half. (b) Share of branch-view task frames that are positive, as a function of the frame's position in its episode: in
-  the pilot, the label is almost a function of time.}
-  \Description{Left: horizontal bars for ten episodes of equal length, with green target segments between 13 and 25
-  seconds and orange wrong-vein segments. Right: bar chart rising from zero in the first part of the episode to about
-  0.8 near the end.}
+  \caption{The timing structure of the pilot recordings. (a) Timeline of every pilot episode, grouped by session: every
+  episode lasts about 30~s, the probe is lifted or settling for a large share of it, and most branch-view time falls in
+  the second half. (b) Share of branch-view task frames that are positive, by the frame's position in its episode; the
+  number of frames in each bin is printed above its bar.}
+  \Description{Left: one thin ribbon per episode for ten episodes of equal length, with teal branch-view segments
+  between 13 and 25 seconds and orange wrong-vein segments. Right: bars that are zero early in the episode, about 0.2
+  or less in the middle, and highest, about 0.8, between 0.8 and 0.9 of the episode.}
   \label{fig:confound}
 \end{figure*}
 
@@ -272,7 +272,7 @@ model-assisted annotation tool and were not reviewed by a second annotator.
 The pilot was recorded as teleoperated demonstrations are usually recorded, and this gives it a strong timing
 structure (Figure~\ref{fig:confound}). All pilot episodes have about the same length, the probe is lifted or settling
 for \liftedShare\% of all frames, and every view onset falls between \onsetMin~s and \onsetMax~s. Within the task, the
-share of positive frames rises steadily with position in the episode, so time alone ranks frames well: within S2, a
+share of positive frames is low in the first two thirds of an episode and high towards its end, so time alone ranks frames well: within S2, a
 time-only control scored leave-one-episode-out reaches an AUROC of \gateTimeAuroc, and the view onsets span only
 \gateOnsetSpread~s between their 10th and 90th percentiles. This structure is a property of the pilot recordings, not of
 the task. The dataset recorded under the protocol of Section~\ref{sec:protocol} has episodes of 15 to 45~s with
@@ -455,9 +455,10 @@ score is high on positive and negative frames alike and stays above its threshol
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig_roc_pr}
-  \caption{ROC and precision-recall curves for branch view, trained on S1 and tested on S2, for every detector. The
-  dashed black curve is the time-only control. The grey lines mark chance and the positive rate.}
-  \Description{Two line plots. In the ROC plot the dashed time-only curve rises steeply and lies above all image-based
+  \caption{ROC and precision-recall curves for branch view, trained on S1 and tested on S2, for every detector:
+  (a) ROC, (b) precision-recall. Grey: the other seven detectors in Table~\ref{tab:frame}. Dotted: chance in (a),
+  positive rate in (b).}
+  \Description{Two line plots. In the ROC plot the purple time-only curve rises steeply and lies above all image-based
   curves, most of which lie below the diagonal. In the precision-recall plot the time-only curve is highest; the
   others stay near the positive rate.}
   \label{fig:roc}
@@ -484,10 +485,11 @@ meaningful interval; we report them for completeness and draw no conclusions fro
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{figures/fig_degradation}
-  \caption{Branch-view AUROC on unseen episodes of a session seen in training (leave-one-episode-out within S2, light)
-  and on a new session (mean of both directions, dark).}
-  \Description{Grouped bar chart. For raw pixels and the GR00T-H variants the light bars are near 0.9 and the dark bars
-  are near or below 0.5; the time-only control drops less.}
+  \caption{Branch-view AUROC on unseen episodes of a session seen in training (leave-one-episode-out within S2, open)
+  and on a new session (mean of both directions, filled). Dotted line: chance.}
+  \Description{Paired dot plot with one row per method. For raw pixels and the GR00T-H variants the open dots are near
+  0.9 and the filled dots are below 0.5; the time-only control drops from 0.79 to 0.69; the BIFURC-like detector stays
+  below 0.5 in both cases.}
   \label{fig:degradation}
 \end{figure}
 
@@ -523,10 +525,11 @@ in a clinical workflow would correspond to localising the bifurcation on the wro
   \centering
   \includegraphics[width=\columnwidth]{figures/fig_timelines}
   \caption{Replayed LoRA GR00T-H scores on three S2 episodes: an episode with a true detection, a non-target episode
-  with false detections, and a target episode in which the view is missed. Green: human view window. Grey: probe lifted
-  or settling. Dashed line: threshold from the training session. Tick marks: detection events.}
+  with false detections, and a target episode in which the view is missed. Teal: human view window. Grey bar: probe in
+  contact. Dashed line: threshold $\theta$ from the training session. Triangles: detection events, filled if true and
+  open if false.}
   \Description{Three stacked time series of detector probability. In all three, the score jumps to near one shortly
-  after the grey probe-lifted interval ends and stays high, regardless of whether a green view window is present.}
+  after the probe makes contact and stays high, regardless of whether a green view window is present.}
   \label{fig:timelines}
 \end{figure}
 

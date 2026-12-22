@@ -11,6 +11,7 @@ raises (MissingResult); nothing falls back to a value.
 from __future__ import annotations
 
 import _bootstrap  # noqa: F401
+import figstyle as S
 import json
 from pathlib import Path
 
@@ -30,10 +31,7 @@ from bifdet.utils.io import LABELS, REPO, RESULTS, SCORES, read_json, require, s
 PAPER = REPO / "paper"
 FIG = PAPER / "figures"
 GEN = PAPER / "generated"
-plt.rcParams.update({"font.size": 7, "axes.titlesize": 7.5, "axes.labelsize": 7, "legend.fontsize": 6,
-                     "xtick.labelsize": 6.5, "ytick.labelsize": 6.5, "font.family": "serif", "pdf.fonttype": 42})
-COL = 3.33   # ACM sigconf column width, inches
-FULL = 7.0
+COL, FULL = S.COL, S.FULL
 
 NAMES = {  # method -> printed name
     "chance": "Chance", "time_only_frac": "Time-only (episode position)", "time_only_elapsed": "Time-only (elapsed s)",
@@ -281,41 +279,63 @@ def fig_teaser(lab: pd.DataFrame) -> None:
 
 
 def fig_confound(lab: pd.DataFrame) -> None:
+    """(a) One ribbon per episode, grouped by session. (b) Share of task frames that show the target, by position."""
     win = view_windows(lab)
-    eps = sorted(lab.episode.unique())
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(FULL, 2.15), gridspec_kw={"width_ratios": [1.6, 1]})
-    for i, e in enumerate(eps):
-        g = lab[lab.episode == e]
-        a1.barh(i, g.t.max(), color="0.92", edgecolor="0.7", height=0.7)
-        lift = g[g.phase == "probe_lifted"]
-        for t0, t1 in _runs(g.t.to_numpy(), (g.phase == "probe_lifted").to_numpy()):
-            a1.barh(i, t1 - t0, left=t0, color="0.75", height=0.7)
-        for t0, t1 in _runs(g.t.to_numpy(), g.wrong_vein_flag.to_numpy()):
-            a1.barh(i, t1 - t0, left=t0, color="#e76f51", height=0.7)
-        for on, off in win.get(int(e), []):
-            a1.barh(i, off - on, left=on, color="#2a9d8f", height=0.7)
-        del lift
-    a1.set_yticks(range(len(eps)), [f"ep {e} ({'S1' if lab[lab.episode == e].session.iloc[0] == 'session_20261124' else 'S2'})"
-                                    for e in eps])
-    a1.invert_yaxis()
+    s1 = "session_20261124"
+    ses = lab.groupby("episode").session.first()
+    groups = [("S1", sorted(ses[ses == s1].index)), ("S2", sorted(ses[ses != s1].index))]
+    fig = plt.figure(figsize=(S.FULL, 2.0))
+    a1 = fig.add_axes([0.065, 0.17, 0.545, 0.66])
+    a2 = fig.add_axes([0.715, 0.17, 0.28, 0.66])
+    y, ticks, names = 0.0, [], []
+    for name, eps in groups:
+        y0 = y
+        for e in eps:
+            g = lab[lab.episode == e]
+            t = g.t.to_numpy()
+            a1.plot([0, t.max()], [y, y], color="#b5b5b5", lw=0.6, zorder=1)          # probe lifted: thin line
+            for t0, t1 in _runs(t, (g.phase != "probe_lifted").to_numpy()):
+                a1.barh(y, t1 - t0, left=t0, height=0.58, color="#d9d9d9", lw=0, zorder=2)
+            for t0, t1 in _runs(t, g.wrong_vein_flag.to_numpy()):
+                a1.barh(y, t1 - t0, left=t0, height=0.58, color=S.WRONG, lw=0, zorder=3)
+            for on, off in win.get(int(e), []):
+                a1.barh(y, off - on, left=on, height=0.58, color=S.VIEW, lw=0, zorder=3)
+            ticks.append(y); names.append(str(e))
+            y += 1
+        a1.text(-0.085, (y0 + y - 1) / 2, name, transform=a1.get_yaxis_transform(), ha="center", va="center",
+                fontweight="bold")
+        y += 0.6
+    a1.set_yticks(ticks, names)
+    a1.tick_params(axis="y", length=0)
+    a1.spines["left"].set_visible(False)
+    a1.set_ylim(y - 1.1, -0.6)
+    a1.set_xlim(0, 30)
     a1.set_xlabel("time in episode (s)")
-    from matplotlib.patches import Patch
-    a1.legend(handles=[Patch(color="#2a9d8f", label="branch view (target)"), Patch(color="#e76f51", label="wrong vein"),
-                       Patch(color="0.75", label="probe lifted / settling"), Patch(color="0.92", label="other contact")],
-              loc="upper center", bbox_to_anchor=(0.5, -0.28), ncol=4, fontsize=5.5, frameon=False)
-    a1.set_title("(a) Where the target view occurs in each pilot episode")
+    S.panel(a1, "a", x=-0.115, y=1.08)
+    x = 0.02
+    for col, lbl, w, h in ((S.VIEW, "branch view", 0.18, 0.05), (S.WRONG, "wrong vein", 0.17, 0.05),
+                           ("#d9d9d9", "other contact", 0.2, 0.05), ("#b5b5b5", "probe lifted", 0.2, 0.012)):
+        a1.add_patch(plt.Rectangle((x, 1.125 - h / 2), 0.03, h, transform=a1.transAxes, color=col, lw=0, clip_on=False))
+        a1.text(x + 0.04, 1.12, lbl, transform=a1.transAxes, ha="left", va="center", fontsize=6.5)
+        x += w + 0.03
+
     t = task_frames(lab, "branch_view")
     bins = np.linspace(0, 1, 11)
-    c = (bins[:-1] + bins[1:]) / 2
-    frac = [t[(t.t_frac >= lo) & (t.t_frac < hi)].label.mean() if ((t.t_frac >= lo) & (t.t_frac < hi)).any() else np.nan
-            for lo, hi in zip(bins[:-1], bins[1:])]
-    a2.bar(c, frac, width=0.09, color="#2a9d8f")
+    for lo, hi in zip(bins[:-1], bins[1:]):
+        q = t[(t.t_frac >= lo) & (t.t_frac < hi)]
+        if q.empty:
+            continue
+        v = q.label.mean()
+        a2.bar((lo + hi) / 2, v, width=0.07, color=S.VIEW, lw=0)
+        a2.text((lo + hi) / 2, v + 0.02, f"{len(q)}", ha="center", va="bottom", fontsize=6.5, color=S.MUTED)
+    a2.set_xlim(0, 1)
+    a2.set_ylim(0, 1)
+    a2.set_yticks([0, 0.5, 1], ["0", "0.5", "1"])
+    a2.set_xticks([0, 0.5, 1], ["0", "0.5", "1"])
     a2.set_xlabel("position in episode (fraction)")
-    a2.set_ylabel("share of task frames\nthat are target")
-    a2.set_title("(b) The label depends on elapsed time")
-    fig.tight_layout(pad=0.3)
-    fig.savefig(FIG / "fig_confound.pdf")
-    plt.close(fig)
+    a2.set_ylabel("share of frames in view")
+    S.panel(a2, "b", x=-0.2, y=1.08)
+    S.save(fig, FIG / "fig_confound.pdf")
 
 
 def _runs(t: np.ndarray, m: np.ndarray) -> list[tuple[float, float]]:
@@ -333,92 +353,129 @@ def _runs(t: np.ndarray, m: np.ndarray) -> list[tuple[float, float]]:
 
 
 def fig_roc_pr() -> None:
-    rows = [("time_only_frac", "k", "--"), ("pixels", "0.55", "-"), ("raw_cnn", "#8d6e63", "-"),
-            ("bifurc_like", "#9467bd", "-"), ("act_encoder", "#ff7f0e", "-"), ("diffusion_encoder", "#bcbd22", "-"),
-            ("groot_frozen_bmode", "#1f77b4", "-"), ("groot_full", "#17becf", "-"), ("groot_lora", "#d62728", "-")]
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(FULL, 2.55))
-    for m, col, ls in rows:
+    """Colour only the two curves the text compares; the other seven are grey (their numbers are in Table 1)."""
+    others = ["pixels", "raw_cnn", "bifurc_like", "act_encoder", "diffusion_encoder", "groot_frozen_bmode", "groot_full"]
+    rows = [(m, S.GREY, 0.6, 1) for m in others] + [("groot_lora", S.LORA, 1.2, 3), ("time_only_frac", S.CLOCK, 1.2, 3)]
+    fig = plt.figure(figsize=(S.FULL, 2.35))
+    a1 = fig.add_axes([0.06, 0.14, 0.40, 0.77])
+    a2 = fig.add_axes([0.56, 0.14, 0.40, 0.77])
+    for m, col, lw, z in rows:
         d = pd.read_parquet(require(SCORES / f"{score_name(m, 'branch_view', 's1_to_s2')}.parquet"))
-        y, s = d.label, d.score
-        fpr, tpr, _ = roc_curve(y, s)
-        pr, rc, _ = precision_recall_curve(y, s)
-        lw = 1.6 if m in ("groot_lora", "time_only_frac") else 0.9
-        a1.plot(fpr, tpr, color=col, ls=ls, lw=lw,
-                label=f"{NAMES[m]} ({roc_auc_score(y, s):.2f} / {average_precision_score(y, s):.2f})")
-        a2.plot(rc, pr, color=col, ls=ls, lw=lw)
-    a1.plot([0, 1], [0, 1], color="0.85", lw=0.6)
-    prev = d.label.mean()
-    a2.axhline(prev, color="0.85", lw=0.6)
-    a1.set(xlabel="false-positive rate", ylabel="true-positive rate", title="(a) ROC, branch view, S1$\\to$S2 (AUROC)")
-    a2.set(xlabel="recall", ylabel="precision", title="(b) Precision-recall (AUPRC)")
-    h, lbs = a1.get_legend_handles_labels()
-    fig.legend(h, lbs, loc="lower center", ncol=3, fontsize=5.6, frameon=False,
-               title="method (AUROC / AUPRC)", title_fontsize=5.8)
-    fig.tight_layout(pad=0.3, rect=(0, 0.2, 1, 1))
-    fig.savefig(FIG / "fig_roc_pr.pdf")
-    plt.close(fig)
+        fpr, tpr, _ = roc_curve(d.label, d.score)
+        pr, rc, _ = precision_recall_curve(d.label, d.score)
+        a1.plot(fpr, tpr, color=col, lw=lw, zorder=z)
+        # Steps, as average precision is defined. The last point (recall 0, precision 1) is a convention, not data.
+        a2.step(rc[:-1], pr[:-1], where="post", color=col, lw=lw, zorder=z)
+    a1.plot([0, 1], [0, 1], color=S.INK, lw=0.5, ls=(0, (1, 2)), zorder=2)
+    a2.axhline(d.label.mean(), color=S.INK, lw=0.5, ls=(0, (1, 2)), zorder=2)
+    a1.set(xlim=(0, 1), ylim=(0, 1.01), xlabel="false-positive rate", ylabel="true-positive rate")
+    a2.set(xlim=(0, 1), ylim=(0, 1.01), xlabel="recall", ylabel="precision")
+    for a in (a1, a2):
+        a.set_xticks([0, 0.5, 1], ["0", "0.5", "1"]); a.set_yticks([0, 0.5, 1], ["0", "0.5", "1"])
+    S.panel(a1, "a", x=-0.13)
+    S.panel(a2, "b", x=-0.13)
+    a1.text(0.22, 0.82, "time-only control", color=S.CLOCK, ha="left", va="center")
+    a1.text(0.4, 0.06, "LoRA GR00T-H", color=S.LORA, ha="right", va="center")
+    a1.text(0.27, 0.35, "chance", color=S.MUTED, ha="right", va="center", fontsize=6.5)
+    a2.text(0.6, 0.5, "time-only control", color=S.CLOCK, ha="center", va="center")
+    a2.text(0.6, 0.045, "LoRA GR00T-H", color=S.LORA, ha="center", va="center")
+    a2.text(0.6, 0.2, "positive rate", color=S.MUTED, ha="center", va="center", fontsize=6.5)
+    S.save(fig, FIG / "fig_roc_pr.pdf")
+
+
+def _episode_scores(lab: pd.DataFrame, method: str, episodes: list[int]) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+    """Scores on every frame of the episodes. Needs results/features; without it, the curves recovered from the
+    original figure (scripts/recover_timeline_scores.py)."""
+    csv = FIG / "source" / "timelines_lora.csv"
+    if not (RESULTS / "features").exists() and method == "groot_lora" and csv.exists():
+        d = pd.read_csv(csv)
+        if set(episodes) <= set(d.episode):
+            return {e: (d[d.episode == e].t.to_numpy(), d[d.episode == e].score.to_numpy()) for e in episodes}
+    m = M.get(method)
+    x = M.load(m, lab, "branch_view", "s1_to_s2")
+    rows = task_frames(lab, "branch_view")
+    tr = rows[named_split(lab, "s1_to_s2").is_train(rows.session)]
+    head = M.head_with_seed(m, 0)()
+    head.fit(x[tr.index.to_numpy()], tr.label.to_numpy())
+    out = {}
+    for e in episodes:
+        g = lab[lab.episode == e]
+        out[e] = (g.t.to_numpy(), head.predict_proba(x[g.index.to_numpy()])[:, 1])
+    return out
 
 
 def fig_timelines(lab: pd.DataFrame, method: str = "groot_lora") -> None:
     stem = score_name(method, "branch_view", "s1_to_s2")
     per = pd.read_parquet(require(RESULTS / "robot" / f"{stem}__episodes.parquet"))
-    kinds = [("True detection (target episode)", per[per.target & (per.n_tp > 0)]),
-             ("False detections on a non-target episode", per[~per.target & (per.n_fp > 0)]),
-             ("Missed view (target episode)", per[per.target & (per.n_tp == 0)])]
-    m = M.get(method)
-    x = M.load(m, lab, "branch_view", "s1_to_s2")
-    split = named_split(lab, "s1_to_s2")
-    rows = task_frames(lab, "branch_view")
-    tr = rows[split.is_train(rows.session)]
-    head = M.head_with_seed(m, 0)()
-    head.fit(x[tr.index.to_numpy()], tr.label.to_numpy())
+    kinds = [("view detected", per[per.target & (per.n_tp > 0)]),
+             ("no view, false detection", per[~per.target & (per.n_fp > 0)]),
+             ("view missed", per[per.target & (per.n_tp == 0)])]
+    for name, sel in kinds:
+        if sel.empty:
+            raise RuntimeError(f"no '{name}' episode for {method}")
     theta = load_threshold(stem)["theta"]
     win = view_windows(lab)
-    fig, axes = plt.subplots(3, 1, figsize=(COL, 3.4), sharex=True)
-    for a, (title, sel) in zip(axes, kinds):
-        if sel.empty:
-            raise RuntimeError(f"no '{title}' episode for {method}")
+    curves = _episode_scores(lab, method, [int(sel.iloc[0].episode) for _, sel in kinds])
+    fig, axes = plt.subplots(3, 1, figsize=(S.COL, 2.75), sharex=True)
+    fig.subplots_adjust(left=0.1, right=0.93, top=0.90, bottom=0.115, hspace=0.62)
+    for a, (name, sel) in zip(axes, kinds):
         r = sel.iloc[0]
         e = int(r.episode)
         g = lab[lab.episode == e]
-        s = head.predict_proba(x[g.index.to_numpy()])[:, 1]
         for on, off in win.get(e, []):
-            a.axvspan(on, off, color="#2a9d8f", alpha=0.25, lw=0)
-        for t0, t1 in _runs(g.t.to_numpy(), (g.phase == "probe_lifted").to_numpy()):
-            a.axvspan(t0, t1, color="0.85", alpha=0.6, lw=0)
-        a.plot(g.t, s, lw=0.7, color="#d62728")
-        a.axhline(theta, color="k", ls="--", lw=0.6)
+            a.axvspan(on, off, color=S.VIEW_BAND, lw=0, zorder=0)
+        a.plot(*curves[e], lw=0.8, color=S.LORA, zorder=3)
+        a.axhline(theta, color=S.INK, ls=(0, (3, 2)), lw=0.5, zorder=2)
+        a.text(1.01, theta, "$\\theta$", transform=a.get_yaxis_transform(), ha="left", va="center")
+        # strip above the score: contact as a grey line, detections as triangles (filled: true, open: false)
+        tr = a.get_xaxis_transform()
+        for t0, t1 in _runs(g.t.to_numpy(), (g.phase != "probe_lifted").to_numpy()):
+            a.plot([t0, t1], [1.07, 1.07], transform=tr, color=S.GREY, lw=1.6, solid_capstyle="butt", clip_on=False)
+        onsets = [on for on, _ in win.get(e, [])]
         for t in r.event_times:
-            a.axvline(t, color="k", lw=0.5, ymin=0.85)
-        a.set_ylim(0, 1.02)
-        a.set_ylabel("$p_t$")
-        a.set_title(f"{title}: episode {e}", fontsize=6.5)
+            hit = bool(r.n_tp) and any(abs(t - (on + r.ttd)) < 1e-3 for on in onsets)
+            a.plot([t], [1.07], transform=tr, marker="v", ms=3.6, mfc=S.INK if hit else "white", mec=S.INK, mew=0.6,
+                   clip_on=False, zorder=5)
+        a.set_ylim(-0.03, 1.02)
+        a.set_xlim(0, 30)
+        a.set_yticks([0, 1])
+        a.set_ylabel("$p_t$", labelpad=0)
+        a.text(0, 1.17, f"Episode {e}: {name}", transform=a.transAxes, ha="left", va="bottom")
     axes[-1].set_xlabel("time in episode (s)")
-    fig.tight_layout(pad=0.2)
-    fig.savefig(FIG / "fig_timelines.pdf")
-    plt.close(fig)
+    S.save(fig, FIG / "fig_timelines.pdf")
 
 
 def fig_degradation() -> None:
+    """Paired values, one row per method: known session (open) to new session (filled)."""
     deg = read_json(RESULTS / "degradation.json")
     order = [m for m in ("time_only_frac", "pixels", "bifurc_like", "groot_frozen_bmode", "groot_action_ft_s43_us",
                          "groot_lora") if m in deg]
-    lbl = {"time_only_frac": "Time-only", "pixels": "Raw\npixels", "bifurc_like": "BIFURC-\nlike",
-           "groot_frozen_bmode": "GR00T-H\nfrozen", "groot_action_ft_s43_us": "GR00T-H\naction FT",
-           "groot_lora": "GR00T-H\nLoRA (ours)"}
-    i = np.arange(len(order))
-    fig, a = plt.subplots(figsize=(COL, 2.0))
-    a.bar(i - 0.2, [deg[m]["other_episode_same_session"] for m in order], 0.4, color="#8ecae6", label="other episode, same session")
-    a.bar(i + 0.2, [deg[m]["new_session_mean"] for m in order], 0.4, color="#023047", label="new session")
-    a.axhline(0.5, color="0.5", ls="--", lw=0.6)
-    a.set_xticks(i, [lbl[m] for m in order], fontsize=5.6)
-    a.set_ylabel("branch-view AUROC")
-    a.set_ylim(0, 1.18)
-    a.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
-    a.legend(fontsize=5.5, loc="upper center", ncol=2, frameon=False)
-    fig.tight_layout(pad=0.2)
-    fig.savefig(FIG / "fig_degradation.pdf")
-    plt.close(fig)
+    lbl = {"time_only_frac": "Time-only control", "pixels": "Raw pixels", "bifurc_like": "BIFURC-like",
+           "groot_frozen_bmode": "GR00T-H, frozen", "groot_action_ft_s43_us": "GR00T-H, action FT",
+           "groot_lora": "GR00T-H, LoRA (ours)"}
+    colour = {"time_only_frac": S.CLOCK, "groot_lora": S.LORA}
+    fig = plt.figure(figsize=(S.COL, 1.75))
+    a = fig.add_axes([0.31, 0.19, 0.66, 0.68])
+    a.axvline(0.5, color=S.INK, lw=0.5, ls=(0, (1, 2)), zorder=0)
+    for i, m in enumerate(order):
+        same, new, c = deg[m]["other_episode_same_session"], deg[m]["new_session_mean"], colour.get(m, "#6f6f6f")
+        a.plot([same, new], [i, i], color=c, lw=0.8, zorder=1)
+        a.plot([same], [i], "o", ms=4.2, mfc="white", mec=c, mew=0.9, zorder=2)
+        a.plot([new], [i], "o", ms=4.2, mfc=c, mec=c, mew=0.9, zorder=2)
+    a.set_yticks(range(len(order)), [lbl[m] for m in order])
+    for t, m in zip(a.get_yticklabels(), order):
+        t.set_color(colour.get(m, S.INK))
+    a.tick_params(axis="y", length=0)
+    a.spines["left"].set_visible(False)
+    a.set_ylim(len(order) - 0.5, -0.5)
+    a.set_xlim(0, 1)
+    a.set_xticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "0.25", "0.5", "0.75", "1"])
+    a.set_xlabel("branch-view AUROC")
+    for x, fill, s in ((0.02, False, "known session"), (0.42, True, "new session")):
+        a.plot([x], [1.09], "o", ms=4.2, mfc="#6f6f6f" if fill else "white", mec="#6f6f6f", mew=0.9,
+               transform=a.transAxes, clip_on=False)
+        a.text(x + 0.03, 1.085, s, transform=a.transAxes, ha="left", va="center", fontsize=6.5)
+    S.save(fig, FIG / "fig_degradation.pdf")
 
 
 def main() -> int:
