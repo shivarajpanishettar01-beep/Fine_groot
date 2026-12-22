@@ -1,7 +1,8 @@
 # AGENT_CONTEXT.md — Read this before doing anything
 
 (As given by the project owner on 2026-12-08. The repo layout spec that came with it is implemented in this repo; the
-deviations from it are listed in README.md.)
+deviations from it are listed in README.md. Scope changed by the project owner on 2026-12-22: the paper covers
+bifurcation-view detection only. Vein identity is no longer a task of the paper.)
 
 ## What this project is
 
@@ -23,11 +24,15 @@ Head:   logistic or 2-layer MLP on mean-pooled image tokens.
 Output: per-frame probability of the target view.
 Detection rule: threshold crossing after a 1 s refractory window.
 
-Two tasks:
-  PRIMARY:   branch view = both lumens visible and separate (anatomical claim).
-  SECONDARY: vein identity = probe on bifurcated vein vs non-bifurcated vein.
-             The source paper warns vein identity may reflect tube depth, so it
-             is secondary and must always carry that caveat.
+One task:
+  Branch view = both lumens visible and separate (anatomical claim).
+
+Vein identity (probe on the bifurcated vein or on another vein) was the
+secondary task until 2026-12-22. The paper keeps one Discussion sentence on
+it, with the caveat that it may reflect tube depth. The code still computes
+it because the faithfulness check needs it. Do not add it back to the
+abstract, methods, results or tables. Wrong-vein frames stay in the robot
+replay, where a detection on them is a false alarm.
 
 ## What we are comparing against (and why)
 
@@ -121,7 +126,7 @@ so both are true under \TBD placeholders.
 
 ## The four tables we must produce
 
-Table 1: frame-level cross-session detection (branch + vein identity), all rows above.
+Table 1: frame-level cross-session detection (branch view), all rows above.
 Table 2: robot-level detection from offline replay (success, wrong-vein FP, FP/min, TTD, stability).
 Table 3: ablations (frozen/LoRA/full/action-ft, language on/off, window size, task, session direction).
 Table 4: paired permutation tests (ours vs time-only, frozen, raw, BIFURC-like, ACT).

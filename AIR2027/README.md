@@ -6,6 +6,9 @@ This is the detection-only fork of the dual-head paper. It keeps the **view head
 model, commit rule, chunk selector and pause analysis are not ported. The parked dual-head work is in
 `../sonata-groot/archive/dual_head/` and in the rss27 repos on the data SSD.
 
+Since 2026-12-22 the paper covers one task, **branch view**: is the bifurcation in view? The code still computes vein
+identity, because the faithfulness check reproduces it, but the paper mentions it only in one Discussion sentence.
+
 The project rules (`AGENT_CONTEXT.md`, as given 2026-12-08) apply to everything here. In particular:
 - session-held-out splits only;
 - the threshold is chosen on the training session;
@@ -59,29 +62,26 @@ make test
 | Task | S1 frames (pos) | S1 episodes | S2 frames (pos) | S2 episodes |
 |---|---|---|---|---|
 | branch view | 347 (159) | **1** (ep 4) | 1,919 (298) | 7 |
-| vein identity | 438 (347) | **1** (ep 4) | 3,305 (2,241) | 8 |
 
 ## Every Table 1 row on the existing data (2026-12-08, seed 0: a pilot)
 
-All rows go through the same shared logistic head, threshold rule and splits. Cross-session AUROC:
+All rows go through the same shared logistic head, threshold rule and splits. Cross-session branch-view AUROC:
 
-| Row | Branch S1→S2 | Branch S2→S1 | Vein S1→S2 |
-|---|---|---|---|
-| Time-only control | **0.87** | 0.51 | 0.54 |
-| Raw pixels | 0.30 | 0.66 | 0.69 |
-| Raw-pixel CNN | 0.28 | 0.29 | 0.77 |
-| Frozen GR00T-H (B-mode only) | 0.14 | 0.15 | **0.91** |
-| LoRA GR00T-H (ours) | 0.24 | 0.14 | 0.89 |
-| Full fine-tune GR00T-H | 0.13 | 0.10 | 0.85 |
-| BIFURC-like | 0.48 | 0.45 | 0.49 |
-| ACT encoder | 0.11 | 0.35 | 0.77 |
-| Diffusion encoder | 0.33 | 0.43 | 0.45 |
+| Row | S1→S2 | S2→S1 |
+|---|---|---|
+| Time-only control | **0.87** | 0.51 |
+| Raw pixels | 0.30 | 0.66 |
+| Raw-pixel CNN | 0.28 | 0.29 |
+| Frozen GR00T-H (B-mode only) | 0.14 | 0.15 |
+| LoRA GR00T-H (ours) | 0.24 | 0.14 |
+| Full fine-tune GR00T-H | 0.13 | 0.10 |
+| BIFURC-like | 0.48 | 0.45 |
+| ACT encoder | 0.11 | 0.35 |
+| Diffusion encoder | 0.33 | 0.43 |
 
 **Branch view.** No image row beats the time-only control cross-session.
 - LoRA vs time-only: p = 0.014.
 - LoRA vs every other row: p ≥ 0.11, so not significant.
-
-**Vein identity.** The GR00T rows lead and the time-only control is near chance (0.54). The depth caveat applies.
 
 **S1 is a single episode,** so these numbers are a pilot.
 
@@ -97,9 +97,6 @@ All rows go through the same shared logistic head, threshold rule and splits. Cr
 - LoRA vs the time-only control: ΔAUROC −0.63, permutation p = 0.014.
 - LoRA vs frozen: ΔAUROC +0.11, p = 0.11.
 - Within S2 (other episodes of the same session), LoRA features score 0.88, but only 0.19 on a new session.
-
-**Vein identity, S1→S2 (time-only control 0.54).**
-- LoRA 0.89, frozen B-mode 0.92.
 
 **Robot replay, S1→S2.** LoRA detects 1 of 3 target episodes and fires on all 5 non-target episodes (2.6 FP/min).
 
