@@ -80,3 +80,53 @@ def permutation_test(scores_a: np.ndarray, scores_b: np.ndarray, labels: np.ndar
             more += 1
     return {"delta": float(obs), "p": float((1 + more) / (1 + n)), "n_perm": n, "n_episodes": int(len(ids)),
             "min_p_possible": float(max(2 / 2 ** len(ids), 1 / (1 + n)))}
+
+
+def _pair_wins(s_pos: np.ndarray, i_pos: np.ndarray, s_neg: np.ndarray, i_neg: np.ndarray, n: int) -> np.ndarray:
+    """W[i, j] = number of (positive of episode i, negative of episode j) pairs ranked correctly; a tie counts 1/2."""
+    w = np.zeros((n, n))
+    for j in range(n):
+        neg = np.sort(s_neg[i_neg == j])
+        if len(neg):
+            wins = 0.5 * (np.searchsorted(neg, s_pos, "left") + np.searchsorted(neg, s_pos, "right"))
+            w[:, j] = np.bincount(i_pos, weights=wins, minlength=n)
+    return w
+
+
+def sampled_swap_test(scores_a: np.ndarray, scores_b: np.ndarray, labels: np.ndarray, episodes: np.ndarray,
+                      n: int = 100_000, seed: int = 0, batch: int = 10_000) -> dict[str, float]:
+    """The test of `permutation_test` for the pooled AUROC, fast enough for many episodes and many swaps.
+
+    A pooled AUROC is a sum over pairs of episodes (one gives the positive, one the negative), and a swap only chooses
+    which method's scores each episode of the pair uses. The four sums (a/a, a/b, b/a, b/b) are counted once per pair,
+    so each swap costs one quadratic form instead of a sort of all frames.
+    """
+    a, b = np.asarray(scores_a, float), np.asarray(scores_b, float)
+    y = np.asarray(labels).astype(int)
+    ids, inv = np.unique(np.asarray(episodes), return_inverse=True)
+    if not (len(a) == len(b) == len(y) == len(inv)):
+        raise ValueError("inputs must be aligned per frame")
+    m, pos, neg = len(ids), y == 1, y == 0
+    n_pairs = float(pos.sum()) * float(neg.sum())
+    if n_pairs == 0:
+        raise ValueError("both classes are needed")
+    w = {(u, v): _pair_wins(su[pos], inv[pos], sv[neg], inv[neg], m) for u, su in (("a", a), ("b", b))
+         for v, sv in (("a", a), ("b", b))}
+
+    def delta(k: np.ndarray) -> np.ndarray:
+        """k: (swaps, episodes), 1 = swapped. Returns AUROC(first) - AUROC(second) of each swap."""
+        q = 1.0 - k
+        quad = lambda l, mat, r: ((l @ mat) * r).sum(1)  # noqa: E731
+        first = quad(q, w["a", "a"], q) + quad(q, w["a", "b"], k) + quad(k, w["b", "a"], q) + quad(k, w["b", "b"], k)
+        second = quad(k, w["a", "a"], k) + quad(k, w["a", "b"], q) + quad(q, w["b", "a"], k) + quad(q, w["b", "b"], q)
+        return (first - second) / n_pairs
+
+    obs = float(delta(np.zeros((1, m)))[0])
+    rng = np.random.default_rng(seed)
+    hits, done = 0, 0
+    while done < n:
+        c = min(batch, n - done)
+        hits += int((np.abs(delta(rng.integers(0, 2, (c, m)).astype(float))) >= abs(obs) - 1e-12).sum())
+        done += c
+    return {"delta": obs, "p": (1 + hits) / (1 + n), "min_p": max(2 / 2 ** m, 1 / (1 + n)), "n_episodes": m,
+            "n_swaps": n}

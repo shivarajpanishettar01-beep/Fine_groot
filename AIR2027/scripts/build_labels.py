@@ -5,6 +5,10 @@
 
 Sessions come from data/labels/episode_sessions.json (the source paper's force-trace matching of each labelled
 episode to its recording). Prints the counts to check against the source paper.
+
+Any other run needs the image label `branch_visible` (RERUN_V2.md section 1), as a dataset column or as a file of
+reviewed segments, and data/<run>/splits/blocks.json:
+    BIFDET_RUN=v2 python scripts/build_labels.py --dataset <export> --branch-labels <segments.csv>
 """
 from __future__ import annotations
 
@@ -16,8 +20,10 @@ from bifdet.data.dataset import dataset_fps, load_frames_table
 import argparse
 from pathlib import Path
 
-from bifdet.data.splits import blocks
-from bifdet.utils.io import LABELS, paths_config, read_json, write_json
+import pandas as pd
+
+from bifdet.data.splits import SESSIONS, blocks
+from bifdet.utils.io import IS_PILOT, LABELS, dataset_root, read_json, write_json
 
 
 def main() -> int:
@@ -25,14 +31,28 @@ def main() -> int:
     ap.add_argument("--dataset", type=Path, default=None, help="labelled LeRobot dataset (default: paths.yaml)")
     ap.add_argument("--episode-sessions", type=Path, default=LABELS / "episode_sessions.json",
                     help="JSON with episode_to_session {episode_index: session}")
+    ap.add_argument("--branch-labels", type=Path, default=None,
+                    help="CSV: episode,start_frame,end_frame,branch_visible (both ends inclusive, every frame covered)")
     a = ap.parse_args()
-    root = a.dataset or paths_config()["labelled_dataset"]
+    root = dataset_root(a.dataset)
+    bl = blocks()                            # fails here, before any work, if a new run has no blocks.json
     fps = dataset_fps(root)
     df = load_frames_table(root)
     sess = {int(k): v for k, v in read_json(a.episode_sessions)["episode_to_session"].items()}
+    if a.branch_labels is not None:
+        if L.BRANCH_VISIBLE in df.columns:
+            raise SystemExit("the dataset already has an image-label column; drop it or drop --branch-labels")
+        df[L.BRANCH_VISIBLE] = L.branch_visible_from_segments(df, pd.read_csv(a.branch_labels))
+    if not IS_PILOT:
+        if L.BRANCH_VISIBLE not in df.columns:
+            raise SystemExit("this run needs image labels: a `branch_visible` column in the dataset, or --branch-labels")
+        old = sorted(set(sess.values()) & set(SESSIONS.values()))
+        if old:
+            raise SystemExit(f"pilot sessions in the new run: {old}")
     lab = L.frame_labels(df, sess, fps)
+    LABELS.mkdir(parents=True, exist_ok=True)
     lab.to_parquet(LABELS / "frames.parquet", index=False)
-    for tag, ss in blocks().items():
+    for tag, ss in bl.items():
         lab[lab["session"].isin(ss)].to_parquet(LABELS / f"frames_{tag.lower()}.parquet", index=False)
     win = L.view_windows(lab)
     eps = {}
@@ -50,6 +70,12 @@ def main() -> int:
                              "episodes": sorted(int(e) for e in t.loc[t["session"] == s, "episode"].unique())}
                          for s in sorted(lab["session"].unique())}
     print(json.dumps({"fps": fps, "frames": len(lab), "episodes": len(eps), "tasks": summary}, indent=1))
+    if L.BRANCH_VISIBLE in df.columns:       # where the image label and the step description disagree: worth a look
+        said = lab["description"].str.lower().str.contains("branches of", regex=False)
+        seen = lab["both_branches_visible"]
+        for what, w in (("description says both branches, image label does not", said & ~seen),
+                        ("image label says both branches, description does not", seen & ~said)):
+            print(f"{what}: {int(w.sum())} frames, episodes {sorted(int(e) for e in lab.loc[w, 'episode'].unique())}")
     return 0
 
 

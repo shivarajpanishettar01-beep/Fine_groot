@@ -17,19 +17,24 @@ from bifdet.backbones.base import CachedEncoder
 from bifdet.baselines import pixels as PX
 from bifdet.baselines.time_only import time_features
 from bifdet.heads import logistic, mlp
-from bifdet.utils.io import FEATURES, RESULTS, MissingResult, paths_config, require
+from bifdet.utils.io import FEATURES, IS_PILOT, RESULTS, RUN, MissingResult, feature_name, paths_config, require
 
 
 @dataclass(frozen=True)
 class Method:
     name: str
-    load: Callable[..., np.ndarray]          # load(labels, task=None, split=None) -> (n, d) aligned to labels
+    load: Callable[..., np.ndarray]          # load(labels) -> (n, d) aligned to labels; trained: also task, split, seed
     head: Callable[[], Any]
     description: str
+    trained: bool = False                    # one feature file per seed
 
 
 def _run4(file: str, key: str) -> Callable[[pd.DataFrame], np.ndarray]:
-    return lambda lab: CachedEncoder(paths_config()["run4_features"] / file, key=key).aligned(lab)
+    def f(lab: pd.DataFrame) -> np.ndarray:
+        if not IS_PILOT:
+            raise MissingResult(f"{file} holds pilot frames only (run {RUN})")
+        return CachedEncoder(paths_config()["run4_features"] / file, key=key).aligned(lab)
+    return f
 
 
 def _cache(name: str, key: str = "features") -> Callable[[pd.DataFrame], np.ndarray]:
@@ -37,6 +42,10 @@ def _cache(name: str, key: str = "features") -> Callable[[pd.DataFrame], np.ndar
 
 
 def _pixels(lab: pd.DataFrame) -> np.ndarray:
+    if not IS_PILOT:                         # no pixel cache of the source paper: same grid, from the frame cache
+        z = np.load(require(RESULTS / "frames" / "ultrasound_256.npz", "frame cache (scripts/cache_frames.py)"))
+        return CachedEncoder.from_arrays("pixels", z["episode"], z["frame_index"],
+                                         PX.image_features(PX.grid_mean(z["frames"]))).aligned(lab)
     d = paths_config()["run4_pixel_frames"]
     frames = np.concatenate([np.load(d / f"us_ep{e:02d}.npy") for e in sorted(lab["episode"].unique())])
     if len(frames) != len(lab):
@@ -90,22 +99,26 @@ PENDING = {
     "diffusion_encoder": "train with scripts/train_policy.py diffusion (GPU env)",
 }
 for name, why in PENDING.items():
-    def _missing(lab: pd.DataFrame, task: str | None = None, split: str | None = None, _n: str = name,
-                 _w: str = why) -> np.ndarray:
-        # Trained encoders depend on the training session (and task): results/features/<name>__<task>__<split>.npz
-        for p in (FEATURES / f"{_n}__{task}__{split}.npz", FEATURES / f"{_n}.npz"):
-            if p.exists():
-                return CachedEncoder(p).aligned(lab)
-        raise MissingResult(f"{_n} ({task}, {split}): {_w}")
-    METHODS[name] = Method(name, _missing, logistic.make_head, why)
+    def _trained(lab: pd.DataFrame, task: str, split: str, seed: int, _n: str = name, _w: str = why) -> np.ndarray:
+        # Trained per (task, split, seed), or once per seed for the policy encoders (no detection labels).
+        stems = [feature_name(_n, seed, task, split), feature_name(_n, seed)]
+        if IS_PILOT and seed == 0:           # the pilot's files were written before the seed was in the name
+            stems += [f"{_n}__{task}__{split}", _n]
+        for s in stems:
+            if (FEATURES / f"{s}.npz").exists():
+                return CachedEncoder(FEATURES / f"{s}.npz").aligned(lab)
+        raise MissingResult(f"{_n} ({task}, {split}, seed {seed}): {_w}")
+    METHODS[name] = Method(name, _trained, logistic.make_head, why, trained=True)
 
 
-def load(m: Method, lab: pd.DataFrame, task: str, split: str) -> np.ndarray:
-    """Features of method `m` for (task, split). Fixed encoders ignore task/split."""
-    try:
-        return m.load(lab, task=task, split=split)
-    except TypeError:
-        return m.load(lab)
+def load(m: Method, lab: pd.DataFrame, task: str, split: str, seed: int = 0) -> np.ndarray:
+    """Features of method `m` for (task, split, seed). Fixed encoders ignore all three."""
+    return m.load(lab, task=task, split=split, seed=seed) if m.trained else m.load(lab)
+
+
+def score_seed(name: str, seed: int) -> int:
+    """The seed under which `name` is scored: a fixed method is scored once, with seed 0."""
+    return seed if get(name).trained else 0
 
 
 def get(name: str) -> Method:

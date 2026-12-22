@@ -11,6 +11,14 @@ results/policies/
 results/bc/
 results/logs/
 results/figures/
+# the same, for runs other than the pilot (BIFDET_RUN)
+results/*/frames/
+results/*/features/
+results/*/adapters/
+results/*/policies/
+results/*/bc/
+results/*/logs/
+results/*/figures/
 
 # Build products of the paper (regenerate with the scripts / tectonic)
 paper/companion_overleaf/

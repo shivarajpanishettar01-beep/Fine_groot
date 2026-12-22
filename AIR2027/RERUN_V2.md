@@ -1,7 +1,7 @@
 # Before training on the v2 data
 
-Written 2026-12-22 after checking the pilot labels against the ultrasound video. Work through it in order. Steps marked
-**blocker** change the result; do not train before they are done.
+Written 2026-12-22 after checking the pilot labels against the ultrasound video. Work through it in order. Do not train
+before the labels are corrected and the tests pass.
 
 ## 1. Dataset
 
@@ -46,19 +46,31 @@ fails, or where a type (one branch only, view at the start, wrong vein) is missi
 
 ## 2. Code
 
-| # | File | Problem | Change |
-|---|---|---|---|
-| 1 **blocker** | `src/bifdet/data/labels.py` | Frames described as "toward the branches" are left out of the task (322 frames in the pilot). In v2 these are the frames just before the view, so the frame-level test would skip the approach, and a T-short episode would have no scored negative | Use `branch_visible` when the column exists. Keep the old phrase rule for the pilot |
-| 2 **blocker** | `src/bifdet/utils/io.py` | Labels, splits, features and scores have fixed paths, so a v2 run overwrites the pilot results | Separate folders per dataset |
-| 3 **blocker** | `scripts/run_exact_tests.py` | It enumerates 2^n swaps. Seven episodes give 128; about 78 test episodes would never finish | Random swaps (for example 100,000) above about 15 episodes |
-| 4 **blocker** | `scripts/train_groot.py`, `scripts/train.py` | The seed is not in the feature file name, so three seeds overwrite one another | Add the seed to the name, and load it by seed |
-| 5 | `scripts/cache_frames.py` | It reads the pilot path only and assumes one video file per episode | Take `--dataset`, and read the episode's file and time range from `meta/episodes` |
-| 6 | `src/bifdet/data/labels.py` | "Follow one branch" and "follow the branches" share a phase, so the auxiliary loss treats a negative and a positive as the same class | Give one-branch frames their own phase |
-| 7 | `src/bifdet/eval/protocol.py` | The threshold is calibrated by leaving out one episode, so it never sees a new session | Leave out one *session* of the training block |
-| 8 | `configs/backbone/groot_lora.yaml` | 600 steps were set for one training episode | Choose the steps on a held-out session of the training block, then fix them for all seeds and both directions |
-| 9 | `scripts/make_paper_assets.py` | Session names and sentences for one training episode are fixed in the code | Read the blocks; new captions for v2 |
+The changes below were written on 2026-12-22. **They have not been run yet, and neither have their tests.** Run `make test`
+before anything else.
 
-`check_session.py` needs change 1 first: gate G1 is computed on the scored frames.
+Set `BIFDET_RUN=v2` in the shell. Labels and splits are then read from `data/v2/`, results go to `results/v2/`, and the
+pilot's files are not touched. Without it, every script works on the pilot as before.
+
+| # | File | Change |
+|---|---|---|
+| 1 | `src/bifdet/data/labels.py`, `scripts/build_labels.py` | `branch_visible` decides the branch-view label, so "toward the branches" frames are scored. A v2 run without it is refused. The pilot keeps the phrase rule |
+| 2 | `src/bifdet/utils/io.py` | Separate folders for each run. Scripts that describe the pilot refuse to run on v2 |
+| 3 | `scripts/run_exact_tests.py` | Above 15 test episodes: 100,000 random swaps. New `--split` and `--seed` |
+| 4 | `scripts/train_groot.py`, `scripts/train.py`, `scripts/train_policy.py` | The seed is in every feature and weight file name, and evaluation loads the seed it is asked for |
+| 5 | `scripts/cache_frames.py` | `--dataset`, and videos that hold several episodes |
+| 6 | `src/bifdet/data/labels.py` | "Follow one branch" has its own phase, `one_branch` |
+| 7 | `src/bifdet/eval/protocol.py` | The threshold is calibrated by leaving out one session of the training block |
+| 8 | `configs/backbone/groot_lora_v2.yaml` | The number of steps is empty on purpose, and training refuses to start until it is chosen |
+| 9 | `scripts/make_v2_table.py` | Writes the main table (`paper/generated/tab_main.tex`). The figures and text of `make_paper_assets.py` stay pilot-only |
+
+Known limits:
+- LoRA and the CNN are trained on the whole training block, so in the calibration only the head is new to the left-out
+  session. Their threshold can still be too optimistic.
+- In replay, a detection on a frame marked `-1` counts as a false detection. Keep `-1` for frames that really cannot be judged.
+- ACT, Diffusion, the action fine-tune and the wrist-camera rows are not set up for v2. `groot_full.yaml` still has the
+  pilot's 600 steps.
+- The first extra test of section 3 (session or training size) has no script yet.
 
 ## 3. Runs
 
@@ -83,10 +95,58 @@ Two extra tests answer the open questions of the paper:
 
 ## 4. Order of work
 
-1. Send the v2 labels and ultrasound videos for a label check (three episodes of each type are enough to start).
-2. Correct the labels, then run `check_session.py` on every session.
-3. Make the code changes above and run `make test`.
-4. Run time-only, raw pixels and frozen GR00T-H first. If time-only is still high (gate: 0.65 within a session), stop and
-   look at the data before training LoRA.
-5. Train LoRA and the CNN, evaluate frames and replay, then run the tests.
-6. Copy back `results/` and `data/labels/`. The tables and figures are generated from them.
+`<GPU>` stands for `conda run --no-capture-output -n sonata-groot python`; plain `python` is the analysis environment.
+
+**1. Files to prepare**
+- `data/v2/labels/episode_sessions.json`: `{"episode_to_session": {"0": "<session>", ...}}`
+- `data/v2/splits/blocks.json`: `{"S1": ["<session>", ...], "S2": ["<session>", ...]}`
+- the image labels: a `branch_visible` column in the dataset, or a CSV with the columns
+  `episode,start_frame,end_frame,branch_visible` (both ends included, every frame covered once)
+
+**2. Labels and checks**
+```bash
+make test
+export BIFDET_RUN=v2
+python scripts/build_labels.py --dataset <export> --branch-labels <segments.csv>
+python scripts/check_session.py --session <session>      # for every session
+python scripts/build_splits.py
+```
+`build_labels.py` lists the episodes where the image label and the step description disagree. Look at them.
+
+**3. Methods without training.** If time-only is still high (gate: 0.65 within a session), look at the data before going on.
+```bash
+<GPU> scripts/cache_frames.py --dataset <export>
+<GPU> scripts/train_groot.py frozen
+python scripts/score_bifurc_like.py
+python scripts/evaluate_frame.py --tasks branch_view --methods time_only_frac time_only_elapsed pixels bifurc_like groot_frozen_bmode
+```
+
+**4. Number of LoRA steps**, for each direction from its own training block. Using one value from both blocks would let the
+test block influence the choice. For S1, with each session left out in turn and a few values of N:
+```bash
+python scripts/mine_hard_negatives.py --splits s1_dev_<session>
+<GPU> scripts/train_groot.py lora --tasks branch_view --splits s1_dev_<session> --steps <N>
+python scripts/evaluate_frame.py --tasks branch_view --methods groot_lora --splits s1_dev_<session>__steps<N>
+```
+Do the same with `s2_dev_<session>`, then write both values into `configs/backbone/groot_lora_v2.yaml`.
+
+**5. Final training**, for `--seed` 0, 1 and 2
+```bash
+python scripts/mine_hard_negatives.py                    # once
+<GPU> scripts/train_groot.py lora --tasks branch_view --seed 0
+<GPU> scripts/train.py --config configs/backbone/raw_cnn.yaml --tasks branch_view --seed 0
+python scripts/evaluate_frame.py --tasks branch_view --methods groot_lora raw_cnn --seed 0
+python scripts/evaluate_robot.py --methods groot_lora raw_cnn --seed 0
+python scripts/run_exact_tests.py --split s1_to_s2 --seed 0
+python scripts/run_exact_tests.py --split s2_to_s1 --seed 0
+```
+
+**6. Replay of the fixed methods, and the table**
+```bash
+python scripts/evaluate_robot.py --methods time_only_elapsed pixels bifurc_like groot_frozen_bmode
+python scripts/make_v2_table.py
+```
+Then replace the table with empty cells in `paper/main.tex` by `\input{generated/tab_main}`.
+
+The decision rule of the paper (LoRA above time-only with p < 0.05 in both directions) is read for each seed separately. Call
+it met only if it holds for all three.

@@ -3,7 +3,7 @@
 
     # 1. frozen base backbone, B-mode only, every frame -> results/features/groot_frozen_bmode.npz
     conda run -n sonata-groot python scripts/train_groot.py frozen
-    # 2. LoRA per (task, split) -> results/features/groot_lora__<task>__<split>.npz (+ adapters, train log)
+    # 2. LoRA per (task, split, seed) -> results/features/groot_lora__<task>__<split>__seed<k>.npz (+ adapters, log)
     conda run -n sonata-groot python scripts/train_groot.py lora --tasks branch_view vein_identity \
         --splits s1_to_s2 s2_to_s1
 
@@ -11,6 +11,11 @@ Between 1 and 2, in the analysis env: `python scripts/mine_hard_negatives.py` (h
 scores of the frozen-B-mode features). After 2: `python scripts/evaluate_frame.py --methods groot_frozen_bmode
 groot_lora`.
 Needs results/frames/ultrasound_256.npz (scripts/cache_frames.py).
+
+Choosing the number of steps: on development splits only (data/splits.py), which never contain a test session, e.g.
+    ... train_groot.py lora --tasks branch_view --splits s1_dev_<session> --steps 1200
+    python scripts/evaluate_frame.py --methods groot_lora --tasks branch_view --splits s1_dev_<session>__steps1200
+then write the choice for each direction into the config.
 """
 from __future__ import annotations
 
@@ -24,8 +29,8 @@ import numpy as np
 import pandas as pd
 
 from bifdet.backbones.base import write_features
-from bifdet.data.splits import named_split
-from bifdet.utils.io import LABELS, REPO, RESULTS, load_yaml, require
+from bifdet.data.splits import base_split_name, is_dev, named_split
+from bifdet.utils.io import IS_PILOT, LABELS, REPO, RESULTS, feature_name, load_yaml, require
 from bifdet.utils.logging import get_logger
 
 log = get_logger("train_groot")
@@ -78,8 +83,20 @@ def _hard_negatives(task: str, split_name: str) -> pd.DataFrame | None:
     """Mined in the analysis env by scripts/mine_hard_negatives.py (sklearn is not in the GPU env)."""
     if not task.startswith("branch_view"):
         return None
-    return pd.read_parquet(require(RESULTS / "hard_negatives" / f"{task}__{split_name}.parquet",
+    return pd.read_parquet(require(RESULTS / "hard_negatives" / f"{task}__{base_split_name(split_name)}.parquet",
                                    "hard negatives (scripts/mine_hard_negatives.py)")).set_index("row")
+
+
+def _steps(setting: int | dict | None, split_name: str, override: int | None) -> int:
+    """Steps for one split. The config gives one number, or one per split; --steps is for development splits only."""
+    if override is not None:
+        if not is_dev(split_name):
+            raise SystemExit("--steps is only for development splits (s1_dev_<session>); final steps go in the config")
+        return override
+    steps = setting.get(split_name) if isinstance(setting, dict) else setting
+    if not steps:
+        raise SystemExit(f"no number of steps for {split_name} in the config: choose it on development splits first")
+    return int(steps)
 
 
 def lora(a: argparse.Namespace) -> None:
@@ -88,18 +105,23 @@ def lora(a: argparse.Namespace) -> None:
     from bifdet.train.train_lora import LoraTrainConfig, train_lora
 
     cfg = load_yaml(a.config)
-    tc = LoraTrainConfig(**cfg.get("train", {}), seed=a.seed)
+    train = dict(cfg.get("train", {}))
+    setting = train.pop("steps", LoraTrainConfig.steps)
+    steps = {sp: _steps(setting, sp, a.steps) for sp in a.splits}      # checked before any training starts
     lab = pd.read_parquet(LABELS / "frames.parquet")
     frames, row_to_frame, ep, fi = _frames(lab)
     for task in a.tasks:
         for sp in a.splits:
+            tc = LoraTrainConfig(**train, steps=steps[sp], seed=a.seed)
+            if a.steps is not None:
+                sp = f"{sp}__steps{a.steps}"
             split = named_split(lab, sp)
             hn = _hard_negatives(task, sp)
             enc = _encoder(cfg)          # fresh base weights for every run
             t = time.time()
             info = train_lora(enc, frames, row_to_frame, lab, task, split, hn, tc)
             x = enc.encode_all(frames)
-            name = f"{cfg['name']}__{task}__{sp}"
+            name = feature_name(cfg["name"], a.seed, task, sp)
             info.update(seconds=time.time() - t, hard_negative_categories=(
                 hn["category"].value_counts().to_dict() if hn is not None else {}))
             write_features(name, ep, fi, x, {"backbone": "GR00T-H N1.7 base + " + ("full fine-tune" if tc.full else "LoRA")
@@ -119,13 +141,16 @@ def lora(a: argparse.Namespace) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("mode", choices=["frozen", "lora", "full"])
-    ap.add_argument("--config", default=str(REPO / "configs/backbone/groot_lora.yaml"))
+    ap.add_argument("--config", default=None, help="default: groot_lora.yaml (pilot), groot_lora_v2.yaml (other runs), "
+                    "groot_full.yaml (mode full)")
     ap.add_argument("--tasks", nargs="+", default=["branch_view", "vein_identity"])
     ap.add_argument("--splits", nargs="+", default=["s1_to_s2", "s2_to_s1"])
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--steps", type=int, default=None, help="development splits only")
     a = ap.parse_args()
-    if a.mode == "full" and a.config.endswith("groot_lora.yaml"):
-        a.config = str(REPO / "configs/backbone/groot_full.yaml")
+    if a.config is None:
+        a.config = str(REPO / "configs/backbone" / ("groot_full.yaml" if a.mode == "full" else
+                                                    "groot_lora.yaml" if IS_PILOT else "groot_lora_v2.yaml"))
     frozen(a) if a.mode == "frozen" else lora(a)
     return 0
 

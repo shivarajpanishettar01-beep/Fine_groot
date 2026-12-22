@@ -22,7 +22,7 @@ from bifdet.data.augment import AugmentConfig, augment
 from bifdet.data.labels import task_frames, view_windows
 from bifdet.data.splits import named_split
 from bifdet.detection.calibrate import load_threshold
-from bifdet.utils.io import LABELS, REPO, RESULTS, require, score_name
+from bifdet.utils.io import LABELS, REPO, RESULTS, pilot_only, require, score_name
 
 OUT = REPO / "paper" / "companion" / "figures"
 plt.rcParams.update({"font.size": 8, "axes.titlesize": 8.5, "font.family": "serif", "pdf.fonttype": 42})
@@ -215,6 +215,7 @@ def fig_threshold(lab) -> None:  # type: ignore[no-untyped-def]
 
 
 def main() -> int:
+    pilot_only("make_companion_figures.py")
     OUT.mkdir(parents=True, exist_ok=True)
     lab = pd.read_parquet(LABELS / "frames.parquet")
     frames, key = frames_and_index()

@@ -24,7 +24,7 @@ from bifdet import methods as M
 from bifdet.data.labels import task_frames, view_windows
 from bifdet.data.splits import named_split
 from bifdet.detection.calibrate import load_threshold
-from bifdet.utils.io import LABELS, REPO, RESULTS, read_json, require, score_name
+from bifdet.utils.io import LABELS, REPO, RESULTS, pilot_only, read_json, require, score_name
 
 OUT = REPO / "docs" / "readme"
 ROOT_README = REPO.parent / "README.md"
@@ -154,6 +154,7 @@ def fill(readme: str, name: str, body: str) -> str:
 
 
 def main() -> int:
+    pilot_only("make_readme_assets.py")
     OUT.mkdir(parents=True, exist_ok=True)
     lab = pd.read_parquet(LABELS / "frames.parquet")
     pngs()

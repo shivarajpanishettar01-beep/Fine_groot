@@ -34,7 +34,7 @@ from bifdet.baselines.time_only import time_features
 from bifdet.data.splits import named_split
 from bifdet.eval import protocol
 from bifdet.heads import logistic
-from bifdet.utils.io import LABELS, REFERENCE, RESULTS, paths_config, read_json, write_json
+from bifdet.utils.io import LABELS, REFERENCE, RESULTS, paths_config, pilot_only, read_json, write_json
 
 TOL = 0.005
 REF_SPLIT = {"s1_to_s2": "train_session_20261124_test_session_20261125",
@@ -43,6 +43,7 @@ REF_TASK = {"vein_identity": "vein_type", "branch_view": "branch_view"}
 
 
 def main() -> int:
+    pilot_only("check_faithfulness.py")
     P = paths_config()
     lab = pd.read_parquet(LABELS / "frames.parquet")
     ref = read_json(REFERENCE / "run4_view_head_summary.json")["results"]

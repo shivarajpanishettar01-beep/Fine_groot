@@ -15,9 +15,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from bifdet.data.labels import DESCRIPTION_COLUMN
+from bifdet.data.labels import BRANCH_VISIBLE, BRANCH_VISIBLE_COLUMNS, DESCRIPTION_COLUMN
 
-COLUMNS = ["episode_index", "frame_index", "timestamp", DESCRIPTION_COLUMN, "observation.meta.force_torque"]
+COLUMNS = ["episode_index", "frame_index", "timestamp", DESCRIPTION_COLUMN]
+OPTIONAL_COLUMNS = ["observation.meta.force_torque"]
 
 
 def dataset_fps(root: Path) -> float:
@@ -25,10 +26,20 @@ def dataset_fps(root: Path) -> float:
 
 
 def load_frames_table(root: Path) -> pd.DataFrame:
-    files = sorted(glob.glob(str(Path(root) / "data/chunk-000/*.parquet")))
+    """Every episode's frames, all chunks. An image label, if the dataset has one, is returned as `branch_visible`."""
+    import pyarrow.parquet as pq
+
+    files = sorted(glob.glob(str(Path(root) / "data/chunk-*/*.parquet")))
     if not files:
-        raise FileNotFoundError(f"no parquet under {root}/data/chunk-000")
-    df = pd.concat(pd.read_parquet(f, columns=COLUMNS) for f in files)
+        raise FileNotFoundError(f"no parquet under {root}/data/chunk-*")
+    have = set(pq.read_schema(files[0]).names)
+    label = [c for c in BRANCH_VISIBLE_COLUMNS if c in have]
+    if len(label) > 1:
+        raise ValueError(f"the dataset has two image-label columns: {label}")
+    cols = COLUMNS + [c for c in OPTIONAL_COLUMNS if c in have] + label
+    df = pd.concat(pd.read_parquet(f, columns=cols) for f in files)
+    if label:
+        df = df.rename(columns={label[0]: BRANCH_VISIBLE})
     return df.sort_values(["episode_index", "frame_index"]).reset_index(drop=True)
 
 

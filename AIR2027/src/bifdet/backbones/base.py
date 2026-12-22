@@ -55,6 +55,15 @@ class CachedEncoder(BaseEncoder):
         self.features = z[key].astype(np.float32)
         self.settings = str(z["settings"]) if "settings" in z.files else ""
 
+    @classmethod
+    def from_arrays(cls, name: str, episode: np.ndarray, frame_index: np.ndarray, features: np.ndarray) -> CachedEncoder:
+        """The same reader for features computed on the fly."""
+        self = cls.__new__(cls)
+        self.path, self.name, self.settings = Path(name), name, ""
+        self.episode, self.frame_index = episode.astype(int), frame_index.astype(int)
+        self.features = features.astype(np.float32)
+        return self
+
     def encode(self, frames: np.ndarray, instructions: list[str] | None = None) -> np.ndarray:
         raise NotImplementedError("CachedEncoder holds precomputed features; use aligned(labels)")
 

@@ -40,3 +40,16 @@ def test_blocks_of_sessions():
     assert sp.is_train(lab["session"]).tolist() == [True, True, False, False]
     with pytest.raises(ValueError):
         S.session_split(lab, ["a", "b"], ["b", "c"])
+
+
+def test_dev_split_stays_inside_the_training_block(monkeypatch):
+    monkeypatch.setattr(S, "blocks", lambda: {"S1": ("a", "b", "c"), "S2": ("d",)})
+    lab = pd.DataFrame({"session": ["a", "b", "c", "d"], "episode": [0, 1, 2, 3]})
+    sp = S.named_split(lab, "s1_dev_b__steps1200")
+    assert sp.name == "s1_dev_b__steps1200" and S.is_dev(sp.name)
+    assert sp.train_episodes == [0, 2] and sp.test_episodes == [1]
+    assert not S.is_dev("s1_to_s2")
+    with pytest.raises(KeyError):
+        S.named_split(lab, "s1_dev_d")          # a session of the other block
+    with pytest.raises(ValueError):
+        S.named_split(lab, "s2_dev_d")          # nothing left to train on

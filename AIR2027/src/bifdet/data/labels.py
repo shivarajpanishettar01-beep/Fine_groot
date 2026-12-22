@@ -22,6 +22,14 @@ things are derived from it:
 2. **A phase per frame** (`PHASES`), the auxiliary label of the LoRA objective. The mapping from description to
    phase is `PHASE_RULES`, checked in order; the first rule that matches wins. Descriptions that match no rule
    raise, so a new phrase in a new dataset cannot slip through unlabelled.
+
+3. **An explicit image label, when the dataset has one** (`branch_visible`, required for every run but the pilot;
+   RERUN_V2.md section 1). It replaces the phrase rule for the branch-view task:
+     1 = both branch lumens visible and separated by tissue -> scored, positive
+     0 = probe in contact, and the above is not true        -> scored as a negative if the probe is on the bifurcated
+         vein, "toward the branches" frames included; on another vein or sliding it stays outside the task
+    -1 = no contact, or cannot be judged                    -> never scored
+   The description still gives the phase and the vein.
 """
 from __future__ import annotations
 
@@ -32,6 +40,8 @@ import numpy as np
 import pandas as pd
 
 DESCRIPTION_COLUMN = "observation.meta.step_description"
+BRANCH_VISIBLE = "branch_visible"
+BRANCH_VISIBLE_COLUMNS = (BRANCH_VISIBLE, "observation.meta.branch_visible")     # accepted names in the dataset
 
 # ---- copied unchanged from rss27 usintent/leakage/visibility.py (RUN4) -------------------------------------------
 BRANCH_PHRASES = ("branches of",)
@@ -44,11 +54,15 @@ NONBIF_PHRASES = ("stays on non bifurcated",)
 ONE_BRANCH_PHRASES = ("follow one branch of",)
 
 PHASES = ["wrong_vein", "slide_across", "follow_branches", "scan_along", "both_branches", "probe_lifted"]
+# Only in data that uses the "follow one branch of" phrase (not in the pilot). A separate phase, because these frames are
+# negatives and `follow_branches` frames are positives.
+ONE_BRANCH_PHASE = "one_branch"
 
 # (phase, phrases): first match wins. Lower-cased, whitespace collapsed.
 PHASE_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("both_branches", ("both branches of",)),
-    ("follow_branches", ("follow the branches of", "follow one branch of")),
+    ("follow_branches", ("follow the branches of",)),
+    (ONE_BRANCH_PHASE, ONE_BRANCH_PHRASES),
     ("probe_lifted", ("lower the probe onto", "lift the probe off", "above the phantom without settling")),
     ("wrong_vein", ("stays on non bifurcated", "slides away from", "does not come into the middle")),
     ("slide_across", ("slide sideways",)),
@@ -57,6 +71,11 @@ PHASE_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("scan_along", ("scan along", "keep vein centr", "keep vein center", "keep bifurcated vein centr",
                     "keep bifurcated vein center")),
 ]
+
+
+def phases_in(labels: pd.DataFrame) -> list[str]:
+    """Classes of the phase head: the pilot's six, plus `one_branch` when the data has it."""
+    return PHASES + ([ONE_BRANCH_PHASE] if (labels["phase"] == ONE_BRANCH_PHASE).any() else [])
 
 
 def normalise(desc: pd.Series) -> pd.Series:
@@ -113,12 +132,47 @@ def segments_to_frame_labels(segments: Sequence[Segment], fps: float) -> pd.Data
     return pd.DataFrame(rows, columns=["episode", "frame_idx", "t", "phase", "description"])
 
 
+def branch_visible_from_segments(df: pd.DataFrame, segments: pd.DataFrame) -> np.ndarray:
+    """Reviewed segments (episode, start_frame, end_frame, branch_visible; both ends inclusive) -> one value per row of
+    `df`. Every frame must be covered exactly once."""
+    need = ["episode", "start_frame", "end_frame", BRANCH_VISIBLE]
+    absent = [c for c in need if c not in segments.columns]
+    if absent:
+        raise ValueError(f"branch-label file lacks columns {absent}; needs {need}")
+    ep, fi = df["episode_index"].to_numpy(dtype=int), df["frame_index"].to_numpy(dtype=int)
+    out = np.full(len(df), np.nan)
+    for e, a, b, v in segments[need].itertuples(index=False, name=None):
+        w = (ep == int(e)) & (fi >= int(a)) & (fi <= int(b))
+        if not w.any():
+            raise ValueError(f"branch labels: episode {e}, frames {a}-{b} match no frame of the dataset")
+        if not np.isnan(out[w]).all():
+            raise ValueError(f"branch labels: episode {e}, frames {a}-{b} overlap another segment")
+        out[w] = v
+    if np.isnan(out).any():
+        raise ValueError(f"branch labels: unlabelled frames in episodes {sorted(set(ep[np.isnan(out)].tolist()))}")
+    return out
+
+
+def _check_branch_visible(values: pd.Series, on_nonbif: np.ndarray, ep: np.ndarray) -> np.ndarray:
+    v = pd.to_numeric(values).to_numpy(dtype=float)
+    bad = ~np.isin(v, (-1.0, 0.0, 1.0))
+    if bad.any():
+        raise ValueError(f"{BRANCH_VISIBLE} must be 1, 0 or -1; other values in episodes {sorted(set(ep[bad].tolist()))}")
+    clash = (v == 1) & on_nonbif
+    if clash.any():
+        raise ValueError(f"{BRANCH_VISIBLE} = 1 on frames described as a non-bifurcated vein, episodes "
+                         f"{sorted(set(ep[clash].tolist()))}: correct the label or the description")
+    return v.astype(int)
+
+
 def frame_labels(df: pd.DataFrame, episode_to_session: dict[int, str], fps: float) -> pd.DataFrame:
     """The labelled dataset's rows (sorted by episode, frame) -> the frame-label table.
 
     Columns: session, episode, frame_idx, t (s from episode start), t_frac (frame / last frame of the episode; the
     source paper's "time in episode" control), phase, description, on_bifurcated_vein, nonbifurcated_vein,
     both_branches_visible (paper's branch positive), both_branches_strict, branch_task, vein_task.
+    If `df` has a `branch_visible` column, both_branches_visible and branch_task come from it (module docstring, 3), and
+    `branch_unjudged` marks frames that could not be judged (kept out of the hard negatives too).
     """
     df = df.sort_values(["episode_index", "frame_index"]).reset_index(drop=True)
     d = normalise(df[DESCRIPTION_COLUMN])
@@ -130,21 +184,34 @@ def frame_labels(df: pd.DataFrame, episode_to_session: dict[int, str], fps: floa
     missing = sorted(set(ep) - set(episode_to_session))
     if missing:
         raise KeyError(f"episodes without a session: {missing}")
+    phase = np.array([phase_of(x) for x in df[DESCRIPTION_COLUMN]], dtype=object)
+    strict = _contains_any(d, ("both branches of",))
+    task = branches | bif_other
+    unjudged = None
+    if BRANCH_VISIBLE in df.columns:
+        v = _check_branch_visible(df[BRANCH_VISIBLE], on_nonbif, ep)
+        branches = v == 1
+        strict = strict & branches
+        task = branches | ((v == 0) & on_bif)
+        on_bif = on_bif | branches
+        unjudged = (v == -1) & (phase != "probe_lifted")      # a lifted probe certainly shows no branches
     out = pd.DataFrame({
         "session": [episode_to_session[e] for e in ep],
         "episode": ep,
         "frame_idx": df["frame_index"].to_numpy(dtype=int),
         "t": df["frame_index"].to_numpy(dtype=float) / fps,
         "t_frac": df.groupby("episode_index")["frame_index"].transform(lambda s: s / s.max()).to_numpy(),
-        "phase": [phase_of(x) for x in df[DESCRIPTION_COLUMN]],
+        "phase": phase,
         "description": df[DESCRIPTION_COLUMN].astype(str).to_numpy(),
         "on_bifurcated_vein": on_bif,
         "nonbifurcated_vein": on_nonbif,
         "both_branches_visible": branches,
-        "both_branches_strict": _contains_any(d, ("both branches of",)),
-        "branch_task": branches | bif_other,
+        "both_branches_strict": strict,
+        "branch_task": task,
         "vein_task": on_bif | on_nonbif,
     })
+    if unjudged is not None:
+        out["branch_unjudged"] = unjudged
     return out
 
 

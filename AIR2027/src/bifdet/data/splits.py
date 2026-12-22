@@ -3,10 +3,16 @@
 Each side of a split is a BLOCK of one or more sessions. On the source paper's data S1 = session_20261124 and
 S2 = session_20261125 (vein_2); `s1_to_s2` trains on S1 and tests on S2, the direction its 0.88 / 0.18 / 0.87 come
 from ("DayBack"). For the Dec 2026 capture, each block is several sessions (CAPTURE_PROTOCOL.md section 2):
-override with data/splits/blocks.json, {"S1": [...sessions], "S2": [...sessions]}.
+override with data/splits/blocks.json, {"S1": [...sessions], "S2": [...sessions]}. Runs other than the pilot must have
+that file (data/<run>/splits/blocks.json).
+
+Development splits, for choosing settings without touching the test block: `s1_dev_<session>` trains on block S1 without
+<session> and scores <session>; `s2_dev_<session>` does the same in S2. `<split>__steps<N>` is the same split under
+another file name (scripts/train_groot.py --steps).
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -19,15 +25,27 @@ def blocks() -> dict[str, tuple[str, ...]]:
     """S1/S2 -> sessions. data/splits/blocks.json if present, else the source paper's one session per block."""
     import json
 
-    from bifdet.utils.io import SPLITS as SPLIT_DIR
+    from bifdet.utils.io import IS_PILOT, RUN, MissingResult, SPLITS as SPLIT_DIR
 
     p = SPLIT_DIR / "blocks.json"
     if p.exists():
         return {k: tuple(v) for k, v in json.loads(p.read_text()).items()}
+    if not IS_PILOT:
+        raise MissingResult(f'run {RUN}: write {p} first, {{"S1": [sessions], "S2": [sessions]}}')
     return {k: (v,) for k, v in SESSIONS.items()}
 
 
 SPLITS = {"s1_to_s2": ("S1", "S2"), "s2_to_s1": ("S2", "S1")}
+_DEV = re.compile(r"(s[12])_dev_(.+)")
+
+
+def base_split_name(name: str) -> str:
+    """The split name without a `__steps<N>` suffix."""
+    return re.sub(r"__steps\d+$", "", name)
+
+
+def is_dev(name: str) -> bool:
+    return _DEV.fullmatch(base_split_name(name)) is not None
 
 
 @dataclass(frozen=True)
@@ -73,8 +91,17 @@ def session_split(labels: pd.DataFrame, train: str | Sequence[str], test: str | 
 
 
 def named_split(labels: pd.DataFrame, name: str) -> Split:
-    a, b = SPLITS[name]
-    bl = blocks()
+    base, bl = base_split_name(name), blocks()
+    dev = _DEV.fullmatch(base)
+    if dev:
+        block, held_out = bl[dev[1].upper()], dev[2]
+        if held_out not in block:
+            raise KeyError(f"{name}: session {held_out} is not in block {dev[1].upper()} {block}")
+        rest = tuple(s for s in block if s != held_out)
+        if not rest:
+            raise ValueError(f"{name}: the block has one session, so none is left to train on")
+        return session_split(labels, rest, held_out, name)
+    a, b = SPLITS[base]
     return session_split(labels, bl[a], bl[b], name)
 
 

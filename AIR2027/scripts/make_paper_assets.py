@@ -28,7 +28,7 @@ from bifdet.data.labels import PHASES, task_frames, view_windows
 from bifdet.data.splits import named_split
 from bifdet.detection.calibrate import load_threshold
 from bifdet.detection.rule import Event, match_events
-from bifdet.utils.io import LABELS, REPO, RESULTS, SCORES, read_json, require, score_name
+from bifdet.utils.io import LABELS, REPO, RESULTS, SCORES, pilot_only, read_json, require, score_name
 
 PAPER = REPO / "paper"
 FIG = PAPER / "figures"
@@ -559,6 +559,7 @@ def fig_degradation() -> None:
 
 
 def main() -> int:
+    pilot_only("make_paper_assets.py")
     FIG.mkdir(parents=True, exist_ok=True)
     GEN.mkdir(parents=True, exist_ok=True)
     lab = pd.read_parquet(LABELS / "frames.parquet")

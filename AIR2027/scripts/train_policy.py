@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """Train the ACT / Diffusion Policy baselines by behaviour cloning, then export their image encoders' pooled
-features for every labelled frame (-> results/features/act_encoder.npz, diffusion_encoder.npz). GPU env.
+features for every labelled frame (-> results/features/act_encoder__seed<k>.npz, diffusion_encoder__seed<k>.npz). GPU env.
 
     conda run -n sonata-groot python scripts/train_policy.py act
     conda run -n sonata-groot python scripts/train_policy.py diffusion
@@ -21,7 +21,7 @@ from skimage.transform import resize
 
 from bifdet.backbones.base import write_features
 from bifdet.backbones.policy_encoders import PolicyTrainConfig, encode, train
-from bifdet.utils.io import RESULTS, require
+from bifdet.utils.io import RESULTS, feature_name, require
 
 
 def main() -> int:
@@ -43,11 +43,11 @@ def main() -> int:
                      for f in lab["frames"]])
     feats = encode(model, a.kind, f224)
     name = f"{a.kind}_encoder" if a.kind == "act" else "diffusion_encoder"
-    p = write_features(name, lab["episode"], lab["frame_index"], feats, {
+    p = write_features(feature_name(name, a.seed), lab["episode"], lab["frame_index"], feats, {
         "backbone": f"LeRobot 0.6.0 {a.kind} (vendored), trained by behaviour cloning on us_teleop_bif train split",
         "input": "B-mode only, 224x224", "pooling": "ResNet18 layer4 spatial mean (512-d)" if a.kind == "act"
         else "DiffusionRgbEncoder output (spatial-softmax keypoints -> linear, 64-d)", **info})
-    ck = RESULTS / "policies" / a.kind
+    ck = RESULTS / "policies" / feature_name(a.kind, a.seed)
     ck.mkdir(parents=True, exist_ok=True)
     torch.save(model.state_dict(), ck / "model.pt")
     (ck / "train_info.json").write_text(json.dumps(info, indent=2, default=str))

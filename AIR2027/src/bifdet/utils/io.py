@@ -2,11 +2,16 @@
 
 Rule (AGENT_CONTEXT.md): never invent a number. Every reader here raises `MissingResult` when a result file is
 absent; nothing falls back to a default value.
+
+Runs. `BIFDET_RUN` selects the dataset: unset or "pilot" = the ten pilot episodes (data/labels, data/splits,
+results/); "v2" (or v2b, v3, ...) = data/<run>/labels, data/<run>/splits and results/<run>/. Every script takes its
+paths from here, so a new run can neither read nor overwrite the pilot's files.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -14,19 +19,39 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[3]
 CONFIGS = REPO / "configs"
-RESULTS = REPO / "results"
+RUN = os.environ.get("BIFDET_RUN", "").strip() or "pilot"
+if RUN != "pilot" and not re.fullmatch(r"v\d\w*", RUN):
+    raise ValueError(f"BIFDET_RUN={RUN!r}: use 'pilot' or a version such as 'v2'")
+IS_PILOT = RUN == "pilot"
+RESULTS = REPO / "results" if IS_PILOT else REPO / "results" / RUN
+_DATA = REPO / "data" if IS_PILOT else REPO / "data" / RUN
 SCORES = RESULTS / "scores"
 CALIBRATION = RESULTS / "calibration"
 FEATURES = RESULTS / "features"
 TABLES = RESULTS / "tables"
 FIGURES = RESULTS / "figures"
-LABELS = REPO / "data" / "labels"
-SPLITS = REPO / "data" / "splits"
+LABELS = _DATA / "labels"
+SPLITS = _DATA / "splits"
 REFERENCE = REPO / "reference"
 
 
 class MissingResult(FileNotFoundError):
     """A result file a table, figure or check needs has not been produced yet."""
+
+
+def pilot_only(script: str) -> None:
+    """Refuse to run a script whose sessions, episodes or captions are those of the pilot."""
+    if not IS_PILOT:
+        raise SystemExit(f"{script} describes the pilot data only; unset BIFDET_RUN (now {RUN!r}) to run it")
+
+
+def dataset_root(arg: str | Path | None) -> Path:
+    """The labelled dataset: `--dataset` if given, else (pilot only) `labelled_dataset` of configs/paths.yaml."""
+    if arg is not None:
+        return Path(arg)
+    if not IS_PILOT:
+        raise SystemExit(f"BIFDET_RUN={RUN}: pass --dataset (configs/paths.yaml points at the pilot data)")
+    return paths_config()["labelled_dataset"]
 
 
 def ssd_root() -> Path:
@@ -87,6 +112,11 @@ def _default(o: Any) -> Any:
     if isinstance(o, Path):
         return str(o)
     raise TypeError(type(o))
+
+
+def feature_name(method: str, seed: int, task: str | None = None, split: str | None = None) -> str:
+    """File stem of a trained encoder's features and weights. The seed is always in it, so seeds never overwrite."""
+    return "__".join([method, *(x for x in (task, split) if x), f"seed{seed}"])
 
 
 def score_name(method: str, task: str, split: str, seed: int = 0) -> str:

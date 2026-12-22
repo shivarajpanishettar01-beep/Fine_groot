@@ -4,7 +4,7 @@ Data (all from the TRAINING session only):
 - branch / vein loss on the task frames (labels from data/labels), plus, for branch view, mined hard negatives
   (data/hard_negatives.py: out-of-task frames of the training session in the four hard categories, ranked by the
   REAL scores of the frozen-B-mode baseline's head fit on the same training frames);
-- phase auxiliary loss on every training-session frame (6 phases, data/labels.PHASES).
+- phase auxiliary loss on every training-session frame (data/labels.phases_in: 6 phases, 7 if the data has one-branch frames).
 
 Loss = focal(branch) + phase_weight * CE(phase). Sampling: class-balanced over the branch label, hard negatives
 weighted by `hard_negative_factor`. Augmentation: data/augment.py (ultrasound-realistic) on every training image.
@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from bifdet.data.augment import AugmentConfig, augment
-from bifdet.data.labels import PHASES, task_frames
+from bifdet.data.labels import phases_in, task_frames
 from bifdet.data.splits import Split
 from bifdet.train.losses import detection_loss
 from bifdet.utils.logging import get_logger
@@ -83,10 +83,11 @@ def train_lora(enc, frames: np.ndarray, row_to_frame: np.ndarray, labels: pd.Dat
         hn_mask = np.isin(r, hard_neg.index.to_numpy()) & (y == 0)
         w = np.where(hn_mask, w * cfg.hard_negative_factor, w)
         w = w / w.sum()
-    phase_id = labels["phase"].map({p: i for i, p in enumerate(PHASES)}).to_numpy()
+    phases = phases_in(labels)
+    phase_id = labels["phase"].map({p: i for i, p in enumerate(phases)}).to_numpy()
     dim = 2048
     branch_head = nn.Sequential(nn.LayerNorm(dim), nn.Linear(dim, 1)).to(enc.device)
-    phase_head = nn.Sequential(nn.LayerNorm(dim), nn.Linear(dim, len(PHASES))).to(enc.device)
+    phase_head = nn.Sequential(nn.LayerNorm(dim), nn.Linear(dim, len(phases))).to(enc.device)
     opt = torch.optim.AdamW([{"params": enc.adapter_parameters(), "lr": cfg.lr_adapter},
                              {"params": list(branch_head.parameters()) + list(phase_head.parameters()),
                               "lr": cfg.lr_head}], weight_decay=cfg.weight_decay)
@@ -125,4 +126,4 @@ def train_lora(enc, frames: np.ndarray, row_to_frame: np.ndarray, labels: pd.Dat
             log.info("%s %s step %d/%d loss %.4f", task, split.name, step + 1, cfg.steps, float(np.mean(hist[-50:])))
     return {"config": asdict(cfg), "n_trainable_params": int(n_trainable), "n_train_rows": int(len(r)),
             "n_hard_negatives": int(0 if hard_neg is None else len(hard_neg)), "final_loss": float(np.mean(hist[-50:])),
-            "train_session": split.train_session, "n_phase_rows": int(len(phase_rows))}
+            "train_session": split.train_session, "n_phase_rows": int(len(phase_rows)), "phases": phases}

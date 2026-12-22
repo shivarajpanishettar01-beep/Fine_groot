@@ -18,13 +18,14 @@ from bifdet import methods as M
 from bifdet.data.labels import task_frames
 from bifdet.data.splits import SESSIONS
 from bifdet.eval.protocol import loeo_scores
-from bifdet.utils.io import FIGURES, LABELS, RESULTS, MissingResult, read_json, score_name, write_json
+from bifdet.utils.io import FIGURES, LABELS, RESULTS, MissingResult, pilot_only, read_json, score_name, write_json
 
 ROWS = [("time_only_frac", "Time-only"), ("pixels", "Raw pixels"), ("bifurc_like", "BIFURC-like"),
         ("groot_frozen_bmode", "Frozen GR00T-H"), ("groot_action_ft_s43_us", "Action-FT"), ("groot_lora", "LoRA (ours)")]
 
 
 def main() -> int:
+    pilot_only("make_fig_degradation.py")
     lab = pd.read_parquet(LABELS / "frames.parquet")
     rows = task_frames(lab, "branch_view")
     s2 = rows[rows["session"] == SESSIONS["S2"]]

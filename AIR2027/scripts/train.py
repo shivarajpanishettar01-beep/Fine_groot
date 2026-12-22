@@ -4,7 +4,7 @@
     conda run -n sonata-groot python scripts/train.py --config configs/backbone/raw_cnn.yaml \
         --tasks branch_view vein_identity --splits s1_to_s2 s2_to_s1
 
-Writes results/features/<backbone>__<task>__<split>.npz. Then score it with the shared head in the analysis env:
+Writes results/features/<backbone>__<task>__<split>__seed<k>.npz. Then score it with the shared head in the analysis env:
     python scripts/evaluate_frame.py --methods raw_cnn
 groot_lora / groot_full are not implemented yet (migration step 6, after the faithfulness check).
 """
@@ -19,7 +19,7 @@ import pandas as pd
 from bifdet.backbones.base import write_features
 from bifdet.data.splits import named_split
 from bifdet.train.train_frame import TrainConfig, train_raw_cnn
-from bifdet.utils.io import LABELS, RESULTS, load_yaml, require
+from bifdet.utils.io import LABELS, RESULTS, feature_name, load_yaml, require
 
 
 def main() -> int:
@@ -42,7 +42,7 @@ def main() -> int:
     for task in a.tasks:
         for sp in a.splits:
             feats, info = train_raw_cnn(z["frames"], rows, lab, task, named_split(lab, sp), tc)
-            p = write_features(f"{name}__{task}__{sp}", z["episode"], z["frame_index"], feats, {"backbone": name,
+            p = write_features(feature_name(name, a.seed, task, sp), z["episode"], z["frame_index"], feats, {"backbone": name,
                                "task": task, "split": sp, **info})
             print(p)
     return 0

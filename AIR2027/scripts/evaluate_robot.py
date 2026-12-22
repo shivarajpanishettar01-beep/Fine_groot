@@ -29,7 +29,7 @@ def main() -> int:
         m = M.get(name)
         for sp in a.splits:
             try:
-                x = M.load(m, lab, a.task, sp)
+                x = M.load(m, lab, a.task, sp, a.seed)
                 per, agg = replay(name, a.task, named_split(lab, sp), lab, x, M.head_with_seed(m, a.seed), a.seed)
             except MissingResult as e:
                 print(f"SKIP {name} {sp}: {e}")

@@ -81,7 +81,7 @@ def test_one_branch_phrase_is_negative_and_parses():
     ep = _episode(["Follow one branch of bifurcated vein.", "Follow the branches of bifurcated vein."])
     lab = L.frame_labels(ep, {0: "S"}, fps=30.0).groupby("description").first()
     one = lab.loc["Follow one branch of bifurcated vein."]
-    assert one["phase"] == "follow_branches" and not one["both_branches_visible"]
+    assert one["phase"] == "one_branch" and not one["both_branches_visible"]
     assert one["branch_task"] and one["on_bifurcated_vein"]      # a task negative, on the bifurcated vein
     assert lab.loc["Follow the branches of bifurcated vein.", "both_branches_visible"]
 
@@ -93,7 +93,7 @@ PROTOCOL_V2 = {
     "Scan along bifurcated vein toward the branches in the transverse view.": ("scan_along", False, False),
     "Scan along bifurcated vein toward the trunk in the transverse view.": ("scan_along", True, False),
     "Keep bifurcated vein centered in the transverse view.": ("scan_along", True, False),
-    "Follow one branch of bifurcated vein.": ("follow_branches", True, False),
+    "Follow one branch of bifurcated vein.": ("one_branch", True, False),
     "Follow the branches of bifurcated vein.": ("follow_branches", True, True),
     "Keep both branches of bifurcated vein in view.": ("both_branches", True, True),
     "The probe stays on non bifurcated vein instead of bifurcated vein .": ("wrong_vein", False, False),
@@ -108,3 +108,45 @@ def test_protocol_v2_vocabulary():
         assert (row["phase"], bool(row["branch_task"]), bool(row["both_branches_visible"])) == (phase, in_task, pos), phrase
     wv = lab.loc["The probe stays on non bifurcated vein instead of bifurcated vein ."]
     assert wv["vein_task"] and not wv["on_bifurcated_vein"]
+
+
+def _with_visible(pairs, n_each=3):
+    ep = _episode([d for d, _ in pairs], n_each=n_each)
+    ep[L.BRANCH_VISIBLE] = [v for _, v in pairs for _ in range(n_each)]
+    return ep
+
+
+def test_image_label_replaces_phrase_rule():
+    pairs = [("Lower the probe onto the phantom surface.", -1),
+             ("Scan along bifurcated vein toward the branches in the transverse view.", 0),
+             ("Follow the branches of bifurcated vein.", 1),
+             ("Scan along bifurcated vein toward the trunk in the transverse view.", 1),
+             ("Keep bifurcated vein centered in the transverse view.", -1),
+             ("The probe stays on non bifurcated vein instead of bifurcated vein .", 0)]
+    lab = L.frame_labels(_with_visible(pairs), {0: "S"}, fps=30.0).groupby("description", sort=False).first()
+    got = [(bool(r["branch_task"]), bool(r["both_branches_visible"]), bool(r["branch_unjudged"])) for _, r in lab.iterrows()]
+    assert got == [(False, False, False), (True, False, False), (True, True, False), (True, True, False),
+                   (False, False, True), (False, False, False)]
+
+
+def test_image_label_errors():
+    with pytest.raises(ValueError):       # not 1, 0 or -1
+        L.frame_labels(_with_visible([("Follow the branches of bifurcated vein.", 2)]), {0: "S"}, fps=30.0)
+    with pytest.raises(ValueError):       # both branches on another vein
+        L.frame_labels(_with_visible([("The probe stays on non bifurcated vein instead of bifurcated vein .", 1)]),
+                       {0: "S"}, fps=30.0)
+
+
+def test_branch_segments_cover_every_frame_once():
+    ep = _episode(["Follow the branches of bifurcated vein."], n_each=6)
+    seg = pd.DataFrame({"episode": [0, 0], "start_frame": [0, 4], "end_frame": [3, 5], "branch_visible": [0, 1]})
+    assert L.branch_visible_from_segments(ep, seg).tolist() == [0, 0, 0, 0, 1, 1]
+    with pytest.raises(ValueError):
+        L.branch_visible_from_segments(ep, seg.iloc[:1])                      # frames 4-5 unlabelled
+    with pytest.raises(ValueError):
+        L.branch_visible_from_segments(ep, seg.assign(start_frame=[0, 3]))    # frame 3 twice
+
+
+def test_phase_classes_unchanged_without_one_branch_frames():
+    assert L.phases_in(pd.DataFrame({"phase": ["scan_along"]})) == L.PHASES
+    assert L.phases_in(pd.DataFrame({"phase": ["one_branch"]})) == [*L.PHASES, "one_branch"]

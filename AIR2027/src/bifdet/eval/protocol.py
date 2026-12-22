@@ -3,8 +3,10 @@
 For a method (features + head factory), a task and a split:
 1. Training rows = the task's frames of the training session. Test rows = the task's frames of the test session.
 2. Fit the head on all training rows; score the test rows.
-3. Calibration scores = leave-one-episode-out inside the training session (out-of-sample for the head, never
-   touching the test session). theta = select_threshold(calibration scores, target_spec). Saved to disk.
+3. Calibration scores come from the training block only, out-of-sample for the head: leave-one-SESSION-out if the block
+   has several sessions (theta then has to hold on a session the head has not seen), else leave-one-episode-out.
+   theta = select_threshold(calibration scores, target_spec). Saved to disk with its `theta_source`. An encoder trained
+   on the block has seen every calibration session, so for trained rows only the head is out-of-sample.
    If the training session has fewer than 2 episodes with both classes, LOEO is impossible: theta is then chosen
    on the in-sample training scores and the calibration file records `theta_source: in_sample` (a known weakness
    of the existing 2-episode S1 session, reported in the table caption).
@@ -35,7 +37,8 @@ def _fit_score(make_head: HeadFactory, x_tr: np.ndarray, y_tr: np.ndarray, x_te:
 
 
 def loeo_scores(make_head: HeadFactory, x: np.ndarray, y: np.ndarray, episodes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Leave-one-episode-out scores. Returns (scores, scored_mask); folds whose training part has one class are
+    """Leave-one-group-out scores; `episodes` holds the group of each row (its episode, or its session).
+    Returns (scores, scored_mask); folds whose training part has one class are
     skipped (their frames stay unscored)."""
     p = np.full(len(y), np.nan)
     for e in np.unique(episodes):
@@ -67,9 +70,14 @@ def run(method: str, task: str, split: Split, labels: pd.DataFrame, features: np
 
     score = _fit_score(make_head, x_tr, y_tr, x_te)
 
-    cal, ok = loeo_scores(make_head, x_tr, y_tr, tr["episode"].to_numpy())
-    if ok.sum() and len(np.unique(y_tr[ok])) == 2:
-        theta_source, s_cal, y_cal = "loeo_train_session", cal[ok], y_tr[ok]
+    groupings = [("episode", "loeo_train_session")]
+    if tr["session"].nunique() > 1:
+        groupings.insert(0, ("session", "loso_train_block"))
+    for column, theta_source in groupings:
+        cal, ok = loeo_scores(make_head, x_tr, y_tr, tr[column].to_numpy())
+        if ok.sum() and len(np.unique(y_tr[ok])) == 2:
+            s_cal, y_cal = cal[ok], y_tr[ok]
+            break
     else:
         theta_source = "in_sample"
         s_cal, y_cal = _fit_score(make_head, x_tr, y_tr, x_tr), y_tr

@@ -44,5 +44,7 @@ def mine_hard_negatives(labels: pd.DataFrame, scores: np.ndarray, windows: dict[
         raise ValueError("NaN scores: mine from real baseline scores only")
     cand = labels.assign(score=s, category=categorise(labels, windows))
     sessions = (train_session,) if isinstance(train_session, str) else tuple(train_session)
+    if "branch_unjudged" in cand.columns:       # not known to be negative
+        cand = cand[~cand["branch_unjudged"].astype(bool)]
     cand = cand[cand["session"].isin(sessions) & ~cand[positive_column].astype(bool) & (cand["category"] != "")]
     return cand.sort_values("score", ascending=False).head(k)

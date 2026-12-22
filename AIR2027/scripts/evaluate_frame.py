@@ -39,7 +39,7 @@ def main() -> int:
         for task in a.tasks:
             for sp in a.splits:
                 try:
-                    x = M.load(m, lab, task, sp)
+                    x = M.load(m, lab, task, sp, a.seed)
                 except MissingResult as e:
                     print(f"SKIP {name} {task} {sp}: {e}")
                     continue

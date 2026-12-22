@@ -125,10 +125,10 @@ Annotate in **usann** after the session. Every frame gets exactly one of these p
 |---|---|---|---|
 | `Lower the probe onto the phantom surface.` | probe not yet settled | probe_lifted | outside the task |
 | `Lift the probe off the phantom.` | leaving contact | probe_lifted | outside the task |
-| `Scan along bifurcated vein toward the branches in the transverse view.` | on the trunk moving toward the split, still **one** lumen | scan_along | outside (hard negative) |
-| `Scan along bifurcated vein toward the trunk in the transverse view.` | on the trunk moving away from the split | scan_along | negative |
+| `Scan along bifurcated vein toward the branches in the transverse view.` | on the trunk moving toward the split, still **one** lumen | scan_along | negative |
+| `Scan along bifurcated vein toward the trunk in the transverse view.` | on the trunk moving away from the split, **one** lumen (while both are still separate, use `Follow the branches of …`) | scan_along | negative |
 | `Keep bifurcated vein centered in the transverse view.` | holding on the trunk, one lumen | scan_along | negative |
-| `Follow one branch of bifurcated vein.` | past the split, **only one** branch lumen visible | follow_branches | negative |
+| `Follow one branch of bifurcated vein.` | past the split, **only one** branch lumen visible | one_branch | negative |
 | `Follow the branches of bifurcated vein.` | **both** branch lumens visible **and separate**, probe moving | follow_branches | **positive** |
 | `Keep both branches of bifurcated vein in view.` | **both** lumens visible **and separate**, holding | both_branches | **positive** |
 | `The probe stays on non bifurcated vein instead of bifurcated vein .` | on vein 1 or vein 3 | wrong_vein | (vein task: negative) |
@@ -142,6 +142,9 @@ Where they still touch (the split point itself), the frame is still "toward the 
 because "Follow one branch" does not contain "branches of". So the primary-label question is settled by the
 vocabulary, and the reproduction code needs no change.*
 
+- **Image label (required for v2):** every frame also gets `branch_visible`, judged from the image alone: `1` = both
+  branch lumens visible and separate, `0` = in contact and that is not true, `-1` = no contact or cannot be judged
+  (`../AIR2027/RERUN_V2.md`, section 1). It decides the branch-view label; the phrase gives the phase and the vein.
 - **Review:** model-assisted drafts are fine as a start, but a person checks every boundary. *The Nov 2026 drafts
   were never reviewed.*
 - **Agreement:** a second person labels 3 random episodes per session (10%). Report Cohen's κ on the branch-view
@@ -183,10 +186,11 @@ probe slipping, the view lost and found again, or "none". If something odd happe
 2. Annotate in usann with the phrase list, review, then export LeRobot with
    `observation.meta.step_description` (like `us_vein2_openh_submit`).
 3. Write the episode → session map from the label sheets (`episode_sessions.json`, `{"episode_to_session":
-   {...}}`), and the blocks (`data/splits/blocks.json`).
+   {...}}`), to `data/v2/labels/`, and the blocks to `data/v2/splits/blocks.json`.
 4. In `../AIR2027`:
    ```bash
-   python scripts/build_labels.py --dataset <export> --episode-sessions <map.json>
+   export BIFDET_RUN=v2        # keeps the pilot's labels and results untouched
+   python scripts/build_labels.py --dataset <export> --branch-labels <segments.csv>
    python scripts/check_session.py --session <session_id>
    ```
 

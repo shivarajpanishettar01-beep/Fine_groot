@@ -1,0 +1,21 @@
+# LoRA for the v2 data. Same model, objective and settings as groot_lora.yaml, except the number of steps.
+# `steps` is chosen per direction, on development splits of that direction's TRAINING block only (s1_dev_<session> for
+# s1_to_s2, s2_dev_<session> for s2_to_s1), then kept for all seeds. Training refuses to start while a value is empty.
+# For scale: the pilot's 600 steps x batch 16 draw 9,600 frames, less than one pass over a v2 block.
+name: groot_lora
+pipeline_profile: prelim_bif_B1_s42
+train:
+  rank: 16
+  alpha: 32
+  dropout: 0.05
+  steps:
+    s1_to_s2: null
+    s2_to_s1: null
+  batch: 16
+  lr_adapter: 0.0001
+  lr_head: 0.001
+  weight_decay: 0.01
+  phase_weight: 0.5            # focal(branch) + 0.5 * CE(phase)
+  hard_negative_factor: 3.0
+  phase_batch: 8
+  augment: true
