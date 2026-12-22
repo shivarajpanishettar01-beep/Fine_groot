@@ -246,154 +246,152 @@ PHASE_NAME = {"probe_lifted": ("probe lifted", LIFT, INK), "wrong_vein": ("wrong
               "follow_branches": ("follow", mix(POS, 0.45), INK), "both_branches": ("both", POS, "white")}
 
 
+def _text_clashes(fig, name):
+    """Plain-axes figures: no two texts (labels, tick labels, titles) may overlap."""
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    ts = [t for a in fig.axes for t in (a.texts + a.get_xticklabels() + a.get_yticklabels() + [a.title, a.xaxis.label])
+          if t.get_visible() and t.get_text().strip()] + [t for t in fig.texts if t.get_text().strip()]
+    bbs = [t.get_window_extent(r) for t in ts]
+    bad = [f"'{ts[i].get_text()[:24]}' x '{ts[j].get_text()[:24]}'" for i in range(len(ts))
+           for j in range(i + 1, len(ts)) if bbs[i].overlaps(bbs[j])]
+    if bad:
+        fig.savefig(FIG / f"{name}_FAILED.png", dpi=200)
+        raise SystemExit(f"{name}: " + "; ".join(bad))
+
+
+def trapezoid(ax, x, y, w, h, shrink=0.28, fc=BLUE_L, ec=BLUE):
+    """Encoder drawn the usual way: wide at the input side (left), narrow at the output side."""
+    p = Polygon([(x, y), (x + w, y + shrink * h), (x + w, y + h - shrink * h), (x, y + h)], closed=True,
+                facecolor=fc, edgecolor=ec, linewidth=0.7, zorder=2)
+    p.set_gid("container")
+    ax.add_patch(p)
+
+
+def feature(ax, x, yc, n=7, cw=0.07, ch=0.075, col=BLUE):
+    """A feature vector as a column of cells with graded shades."""
+    for i in range(n):
+        ax.add_patch(Rectangle((x, yc - n * ch / 2 + i * ch), cw, ch, facecolor=mix(col, 0.15 + 0.7 * ((i * 37) % n) / n),
+                               edgecolor="white", linewidth=0.5, zorder=3))
+
+
+def sigma(ax, c, r=0.13, col=INK):
+    ax.add_patch(plt.Circle(c, r, facecolor="white", edgecolor=col, linewidth=0.8, zorder=3))
+    xs = np.linspace(-0.7, 0.7, 30)
+    ax.plot(c[0] + xs * r, c[1] + (1 / (1 + np.exp(-xs * 7)) - 0.5) * 1.1 * r, color=col, linewidth=0.8, zorder=4)
+
+
 def fig_system():
-    """Overview: the rig, one held-out pilot episode with the real scores of the clock and of LoRA GR00T-H, and
-    the benchmark protocol. Every curve and strip in (b) is data (pilot labels, results/scores, results/calibration)."""
-    W, H = FULL, 2.9
+    """System architecture in the usual left-to-right style: robot recording -> inputs at time t -> GR00T-H
+    backbone -> pooled feature -> logistic head -> threshold set on the training session -> detection; a parallel
+    lane feeds elapsed time alone to the same kind of head (the time-only control). No plots."""
+    W, H = FULL, 2.45
     fig, ax = canvas(W, H)
-    head = lambda x, s: text(ax, (x, H - 0.02), s, ha="left", va="top", size=7.5, weight="bold")
+    yi, yc = 1.62, 0.22                      # image lane, clock lane
 
-    # (a) rig -------------------------------------------------------------------------------------------------------
-    rig = load("tpv_rig.png", crop=(90, 0, 380, 470))
-    x0, y0, ph = 0.0, 0.06, 2.62
-    pw, _ = photo(ax, rig, x0, y0, h=ph)
+    # robot recording (real photo)
+    rig = load("tpv_rig.png", crop=(100, 0, 370, 470))
+    ph = 2.3
+    pw, _ = photo(ax, rig, 0.0, 0.08, h=ph)
     sx, sy = pw / rig.shape[1], ph / rig.shape[0]
-    P = lambda u, v: (x0 + u * sx, y0 + ph - v * sy)
-    on_photo_label(ax, P(150, 22), "UR7e arm", P(185, 70))
-    on_photo_label(ax, P(6, 205), "wrist camera", P(80, 285))
-    on_photo_label(ax, P(6, 345), "linear probe", P(118, 352))
-    on_photo_label(ax, P(118, 455), "VATA 4-vein phantom", P(150, 405))
-    head(x0, "(a) Recording rig")
+    P = lambda u, v: (u * sx, 0.08 + ph - v * sy)
+    for (u, v), s_ in (((150, 40), "UR7e"), ((22, 300), "probe"), ((20, 445), "VATA phantom")):
+        t_ = ax.text(*P(u, v), s_, ha="left", va="center", fontsize=6.5, color="white", fontweight="bold", zorder=9)
+        t_.set_gid("onphoto")
 
-    # (b) one held-out pilot episode on its clock --------------------------------------------------------------------
-    bx = pw + 0.16
-    head(bx, "(b) Pilot episode 0 (S2), held out")
-    tx0 = bx + 0.66
-    tx1 = tx0 + 2.2
-    lab = pd.read_parquet(REPO / "data" / "labels" / "frames.parquet")
-    lab = lab[lab.episode == EP].sort_values("t")
-    T = float(lab.t.max()) + 1 / 30
-    X = lambda t: tx0 + (tx1 - tx0) * np.asarray(t) / T
-    # three real frames, evenly spaced; their times are marked on the time axis
-    frames = ((270, "trunk"), (450, "scan along"), (604, "both branches"))
-    tw = 0.55
-    th = tw * 480 / US_W
-    gap = (tx1 - tx0 - 3 * tw) / 2
-    for k, (fi, cap) in enumerate(frames):
-        x = tx0 + k * (tw + gap)
-        photo(ax, load(f"us_ep0_f{fi}.png", crop=US_CROP, grey=True), x, 2.08, w=tw)
-        text(ax, (x + tw / 2, 2.03), f"{cap}, {fi / 30:.0f} s", va="top", size=6.5,
-             col=POS if fi == 604 else INK, weight="bold" if fi == 604 else "normal")
-    text(ax, (bx, 2.08 + th / 2), "B-mode", ha="left")
-    # contact force of the same recording (sample episode 0)
-    sig = pd.read_csv(SRC / "ep0_signals.csv")
-    fa = fig.add_axes([tx0 / W, 1.62 / H, (tx1 - tx0) / W, 0.24 / H])
-    fa.plot(sig.t, -sig.fz, color=INK, linewidth=0.6)
-    fa.plot([T * 0.985, T * 0.985], [0.5, 5.5], color=INK, linewidth=1.0)        # 5 N scale bar
-    fa.set_xlim(0, T); fa.set_ylim(-0.5, 9); fa.axis("off")
-    text(ax, (tx1 + 0.04, 1.69), "5 N", ha="left", size=6.5)
-    text(ax, (bx, 1.74), "force", ha="left")
-    # phase (the paper's six-phase labels) and the branch-view label
-    runs = (lab.phase != lab.phase.shift()).cumsum()
-    for _, g in lab.groupby(runs):
-        nm, fc, tc = PHASE_NAME[g.phase.iloc[0]]
-        xa, xb = float(X(g.t.iloc[0])), float(X(g.t.iloc[-1] + 1 / 30))
-        flat_text_strip(ax, xa, 1.45, xb - xa - 0.006, 0.13, fc, nm if xb - xa > 0.2 else "", col=tc)
-    text(ax, (bx, 1.515), "phase", ha="left")
-    for _, g in lab.groupby((lab.branch_task != lab.branch_task.shift()).cumsum()):
-        if not g.branch_task.iloc[0]:
-            continue
-        for _, h in g.groupby((g.both_branches_visible | (g.phase == "follow_branches")).ne(
-                (g.both_branches_visible | (g.phase == "follow_branches")).shift()).cumsum()):
-            pos = bool(h.phase.isin(["follow_branches", "both_branches"]).iloc[0])
-            xa, xb = float(X(h.t.iloc[0])), float(X(h.t.iloc[-1] + 1 / 30))
-            flat_text_strip(ax, xa, 1.29, xb - xa - 0.006, 0.13, POS if pos else "#e4e4e4",
-                            "positive" if pos else "negative", col="white" if pos else INK)
-    text(ax, (bx, 1.355), "label", ha="left")
-    # real scores of two detectors fitted on S1, each with its own training-session threshold (dashed);
-    # rows are scaled separately, so theta is printed. Pooled AUROC over the S2 test episodes and this episode's AUROC.
-    win = lab[lab.phase.isin(["follow_branches", "both_branches"])].t
+    # inputs at time t
+    ix = pw + 0.28
+    iw = 0.56
+    ih = iw * 480 / US_W
+    ax.imshow(np.zeros((2, 2)), extent=[ix, ix + iw, yi + 0.06, yi + 0.06 + 0.42], cmap="gray", vmin=0, vmax=1,
+              zorder=3)
+    ax.add_patch(Rectangle((ix, yi + 0.06), iw, 0.42, fill=False, edgecolor="#333333", linewidth=0.5, zorder=3.5))
+    t_ = ax.text(ix + iw / 2, yi + 0.27, "wrist:\nblack", ha="center", va="center", fontsize=6.5, color="white", zorder=9)
+    t_.set_gid("onphoto")
+    photo(ax, load("us_ep0_f604.png", crop=US_CROP, grey=True), ix, yi - 0.06 - ih, w=iw)
+    text(ax, (ix + iw / 2, yi + 0.62), "frame $t$", size=6.5, col=MUTED)
+    arrow(ax, (pw + 0.04, yi), (ix - 0.04, yi))
 
-    def auc(y, sc):
-        r = sc.rank()
-        n1 = int(y.sum()); n0 = len(y) - n1
-        return (r[y == 1].sum() - n1 * (n1 + 1) / 2) / (n1 * n0)
+    # GR00T-H backbone group
+    gx, gw = ix + iw + 0.22, 1.98
+    box(ax, gx, yi - 1.04, gw, 1.74, fc="white", ec="#7d8aa6", ls=(0, (3, 2)), r=0.06)
+    text(ax, (gx + 0.07, yi + 0.58), "GR00T-H backbone", ha="left", size=7, weight="bold", col="#45526e")
+    vx = gx + 0.12
+    trapezoid(ax, vx, yi - 0.42, 0.52, 0.84)
+    text(ax, (vx + 0.24, yi), "vision\nencoder", size=6.5, col=BLUE_D)
+    arrow(ax, (ix + iw, yi + 0.27), (vx, yi + 0.2))
+    arrow(ax, (ix + iw, yi - 0.06 - ih / 2), (vx, yi - 0.2))
+    tx_ = vx + 0.62
+    for j in range(5):                                                    # W, W, U, U, T tokens
+        ax.add_patch(Rectangle((tx_, yi + 0.3 - j * 0.15), 0.1, 0.1,
+                               facecolor="#3a3a3a" if j < 2 else (BLUE if j < 4 else "#c8c8c8"),
+                               edgecolor="#333333", linewidth=0.4, zorder=3))
+    # task prompt -> tokenizer -> T token (under the encoder)
+    text(ax, (ix + iw / 2, yi - 0.86), "“scan vein 2 with the\nultrasound probe”", size=6.5, col=MUTED)
+    arrow(ax, (ix + iw + 0.1, yi - 0.86), (tx_ + 0.05, yi - 0.86), col="#8a8a8a")
+    arrow(ax, (tx_ + 0.05, yi - 0.86), (tx_ + 0.05, yi - 0.36), col="#8a8a8a")
+    arrow(ax, (vx + 0.52, yi), (tx_ - 0.02, yi))
+    lx = tx_ + 0.2
+    box(ax, lx, yi - 0.46, 0.52, 0.92, fc="#e7e9ef", ec="#7d8aa6")
+    text(ax, (lx + 0.26, yi + 0.16), "language\nmodel", size=7, weight="bold")
+    text(ax, (lx + 0.26, yi - 0.2), "Qwen3,\n16 layers", size=6.5)
+    arrow(ax, (tx_ + 0.12, yi), (lx, yi))
+    mx_ = lx + 0.62
+    text(ax, (mx_ + 0.16, yi + 0.5), "mean of\nU states", size=6.5, col=MUTED)
+    feature(ax, mx_ + 0.12, yi)
+    arrow(ax, (lx + 0.52, yi), (mx_ + 0.1, yi))
+    text(ax, (gx + gw / 2 + 0.3, yi - 0.66), "frozen, or LoRA on both", size=6.5, col=MUTED)
 
-    rows = (("time_only_elapsed", CLOCK, "clock", 0.88), ("groot_lora", BLUE, "LoRA GR00T-H", 0.42))
-    for meth, col, nm, yb in rows:
-        d, theta, auroc = _scores(meth)
-        rh = 0.34
-        sa = fig.add_axes([tx0 / W, yb / H, (tx1 - tx0) / W, rh / H])
-        sa.axvspan(win.min(), win.max() + 1 / 30, color=mix(POS, 0.8), lw=0)
-        sa.plot(d.t, d.score, color=col, linewidth=0.9)
-        lo, hi = min(d.score.min(), theta), max(d.score.max(), theta)
-        pad = 0.1 * (hi - lo)
-        sa.axhline(theta, color=col, linewidth=0.6, linestyle=(0, (3, 2)))
-        sa.set_xlim(0, T); sa.set_ylim(lo - pad, hi + pad); sa.axis("off")
-        text(ax, (bx, yb + 0.33), nm, ha="left", col=col, weight="bold", size=7 if nm == "clock" else 6.5)
-        text(ax, (bx, yb + 0.08), f"AUROC {auroc:.2f}\nthis ep. {auc(d.label, d.score):.2f}", ha="left", size=6.5,
-             col=col)
-        yt = yb + rh * (theta - lo + pad) / (hi - lo + 2 * pad)
-        text(ax, (tx1 + 0.04, yt), f"$\\theta$ {theta:.2g}" if theta < 0.01 else f"$\\theta$ {theta:.2f}",
-             ha="left", size=6.5, col=col)
-    # time axis with the three frame times
-    ax.plot([tx0, tx1], [0.33, 0.33], color=INK, linewidth=0.6, zorder=4)
-    for tk in (0, 10, 20, 30):
-        if tk <= T:
-            ax.plot([X(tk), X(tk)], [0.33, 0.29], color=INK, linewidth=0.6, zorder=4)
-            text(ax, (float(X(tk)), 0.26), f"{tk} s", va="top", size=6.5)
-    for fi, _ in frames:
-        xm = float(X(fi / 30))
-        ax.add_patch(Polygon([(xm - 0.03, 0.38), (xm + 0.03, 0.38), (xm, 0.335)], closed=True, facecolor=INK,
-                             edgecolor="none", zorder=4))
+    # head, threshold, output (image lane)
+    fx = gx + gw
+    text(ax, (fx + 0.13, yi + 0.12), "$\\phi_t$", size=7)
+    hx = fx + 0.48
+    arrow(ax, (fx, yi), (hx - 0.13, yi))
+    sigma(ax, (hx, yi))
+    text(ax, (hx, yi - 0.24), "logistic\nhead", va="top", size=6.5)
+    rx = hx + 0.42
+    arrow(ax, (hx + 0.13, yi), (rx, yi))
+    text(ax, (hx + 0.27, yi + 0.12), "$p_t$", size=7)
 
-    # (c) protocol ---------------------------------------------------------------------------------------------------
-    cx = tx1 + 0.45
-    head(cx, "(c) Benchmark protocol")
-    cw = W - cx - 0.02
-    sw = (cw - 0.1) / 2
-    for k, (nm, n) in enumerate((("S1, day 1", _macro("nSOneEp")), ("S2, day 2", _macro("nSTwoEp")))):
-        x = cx + k * (sw + 0.1)
-        box(ax, x, 2.3, sw, 0.42, fc="white", ec="#9a9a9a")
-        text(ax, (x + 0.06, 2.6), nm, ha="left", weight="bold")
-        for j in range(n):
-            ax.add_patch(Rectangle((x + 0.06 + j * 0.095, 2.37), 0.075, 0.13, facecolor="#7a7a7a", edgecolor="none",
-                                   zorder=3))
-    text(ax, (cx + 0.84, 2.2), "fit on one session, test on the other", size=6.5)
-    badge(ax, (cx + cw - 0.06, 2.2), 1)
-    # two detectors with the same head form, fitted separately
-    hx, hw = cx + 1.26, 0.44
+    # clock lane
+    clock(ax, (ix + 0.12, yc), r=0.11, col=CLOCK)
+    text(ax, (ix + 0.3, yc), "elapsed time $t$ only", ha="left", size=6.5, col=CLOCK)
+    arrow(ax, (ix + 1.22, yc), (hx - 0.13, yc), col=CLOCK)
+    text(ax, (gx + gw / 2 + 0.35, yc + 0.12), "time-only control: no image", size=6.5, col=CLOCK)
+    sigma(ax, (hx, yc), col=CLOCK)
+    arrow(ax, (hx + 0.13, yc), (rx, yc), col=CLOCK)
+    text(ax, (hx + 0.27, yc + 0.12), "$p_t$", size=7, col=CLOCK)
+
+    # threshold block spanning both lanes
+    rw = 0.78
+    box(ax, rx, yc - 0.22, rw, yi - yc + 0.44, fc="white", ec="#9a9a9a")
+    text(ax, (rx + rw / 2, (yi + yc) / 2 + 0.2), "$p_t \\geq \\theta$", size=7)
+    text(ax, (rx + rw / 2, (yi + yc) / 2 - 0.12), "$\\theta$ fitted on\nthe training\nsession", size=6.5)
+
+    # output
+    ox = rx + rw + 0.22
+    ow = W - ox - 0.02
+    arrow(ax, (rx + rw, yi), (ox, yi))
     us = load("us_ep0_f604.png", crop=US_CROP, grey=True)
-    uw, _ = photo(ax, us, cx, 1.5, h=0.38)
-    box(ax, cx + uw + 0.1, 1.47, 0.55, 0.44, fc=BLUE_L, ec=BLUE)
-    text(ax, (cx + uw + 0.375, 1.69), "image\nencoder", col=BLUE_D)
-    arrow(ax, (cx + uw, 1.69), (cx + uw + 0.1, 1.69))
-    tag(ax, (cx + uw + 0.37, 2.0), "GR00T-H: LoRA")
-    badge(ax, (cx + uw + 0.86, 2.0), 3)
-    box(ax, cx, 0.98, 1.0, 0.36, fc="white", ec=CLOCK, ls=(0, (3, 2)))
-    text(ax, (cx + 0.5, 1.16), "elapsed time,\nno image", col=CLOCK)
-    badge(ax, (cx + 1.08, 1.27), 2)
-    for yc, src in ((1.69, cx + uw + 0.65), (1.16, cx + 1.0)):
-        box(ax, hx, yc - 0.18, hw, 0.36, fc="white", ec="#9a9a9a")
-        text(ax, (hx + hw / 2, yc), "logistic\nhead")
-        arrow(ax, (src, yc), (hx, yc))
-        ax.plot([hx + hw, cx + cw - 0.05], [yc, yc], color=INK, linewidth=0.7, zorder=5)
-    text(ax, (hx - 0.1, 1.8), "$\\phi_t$", size=7)
-    bus = cx + cw - 0.05
-    ax.plot([bus, bus], [1.69, 0.84], color=INK, linewidth=0.7, zorder=5)
-    text(ax, (bus - 0.09, 1.45), "$p_t$", size=7)
-    text(ax, (cx, 0.86), "two heads: same form, fitted separately", ha="left", size=6.5, col=MUTED)
-    ew = (cw - 0.1) / 2
-    ax.plot([cx + ew / 2, bus], [0.72, 0.72], color=INK, linewidth=0.7, zorder=5)
-    ax.plot([bus, bus], [0.84, 0.72], color=INK, linewidth=0.7, zorder=5)
-    for k, (hd, body) in enumerate((("Frame level", "AUROC, AUPRC\nepisode CIs"),
-                                    ("Robot replay", "false alarms on\nthe wrong vein"))):
-        x = cx + k * (ew + 0.1)
-        arrow(ax, (x + ew / 2, 0.72), (x + ew / 2, 0.6))
-        box(ax, x, 0.06, ew, 0.54, fc="white", ec="#9a9a9a")
-        text(ax, (x + 0.06, 0.45), hd, ha="left", weight="bold")
-        text(ax, (x + 0.06, 0.34), body, ha="left", va="top", size=6.5)
-    badge(ax, (cx + cw - 0.1, 0.45), 4)
+    oh = ow * 480 / US_W * 0.62
+    ax.imshow(us[60:360], extent=[ox, ox + ow, yi - oh / 2, yi + oh / 2], cmap="gray", zorder=3, aspect="auto")
+    ax.add_patch(Rectangle((ox, yi - oh / 2), ow, oh, fill=False, edgecolor=POS, linewidth=1.3, zorder=3.6))
+    text(ax, (ox + ow / 2, yi + oh / 2 + 0.1), "branch view", size=7, weight="bold", col=POS)
+    text(ax, (ox + ow / 2, yi - oh / 2 - 0.1), "detected at $t$", size=6.5)
+    arrow(ax, (rx + rw, yc), (ox, yc), col=CLOCK)
+    text(ax, (ox + 0.02, yc), "same metrics\nand replay", ha="left", size=6.5, col=CLOCK)
+
+    # session split, top right
+    sx0 = rx
+    text(ax, (sx0, H - 0.1), "fit on S1", ha="left", size=6.5)
+    for j in range(_macro("nSOneEp")):
+        ax.add_patch(Rectangle((sx0 + 0.46 + j * 0.09, H - 0.15), 0.07, 0.1, facecolor="#7a7a7a", edgecolor="none",
+                               zorder=3))
+    text(ax, (sx0, H - 0.3), "test on S2", ha="left", size=6.5)
+    for j in range(_macro("nSTwoEp")):
+        ax.add_patch(Rectangle((sx0 + 0.56 + j * 0.09, H - 0.35), 0.07, 0.1, facecolor="#bdbdbd", edgecolor="none",
+                               zorder=3))
+    text(ax, (sx0 + 1.32, H - 0.2), "and the\nreverse", ha="left", size=6.5, col=MUTED)
     save(fig, ax, "fig_system")
 
 

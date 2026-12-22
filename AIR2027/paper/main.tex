@@ -189,23 +189,21 @@ small.
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig_system}
-  \caption{Overview. (a) Recording rig: a UR7e arm holds a linear probe in the short-axis view over a VATA 4-vein
-  vascular-access phantom. (b) Pilot episode 0 of session S2, held out in the S1$\to$S2 split; everything shown is data: three B-mode
-  frames (times marked on the axis), the contact force, the annotated phase, the branch-view label, and the scores of
-  two detectors fitted on S1 (each row has its own scale; dashed: the threshold $\theta$ set on S1). The clock
-  control reads only the elapsed time, yet within this episode it ranks every positive frame above every negative one,
-  while LoRA-adapted GR00T-H scores negatives and positives alike and stays above its in-sample $\theta$ throughout
-  (the AUROC on this episode is printed under each row label). Pooled over the seven S2 episodes with branch-view frames, the clock reaches AUROC
-  \R{time_only_elapsed}{branch_view}{s1_to_s2}{auroc} and LoRA GR00T-H
-  \R{groot_lora}{branch_view}{s1_to_s2}{auroc}. (c) The benchmark protocol. Numbers mark the contributions:
-  (1) fit on one recording session and test on the other; (2) the time-only control, fitted with the same head form as
-  every image encoder but separately; (3) LoRA adaptation of GR00T-H; (4) offline robot replay that counts false alarms on the wrong
-  vein. Frames and force are from the released sample, whose episode~0 is this pilot episode.}
-  \Description{Left: photograph of a robot arm holding an ultrasound probe on a skin-coloured phantom block. Middle:
-  three ultrasound frames above a force trace, a phase strip, a label strip with a positive segment, a purple clock score
-  that rises steadily and peaks in the positive segment, and a blue LoRA score that stays high on negative and positive
-  frames alike, over a time axis. Right: two session cards with two and eight episode tiles, an ultrasound frame
-  entering an image encoder and a dashed elapsed-time box, each feeding its own logistic head, and two evaluation boxes.}
+  \caption{System architecture. A UR7e arm holds a linear probe in the short-axis view over a VATA 4-vein
+  vascular-access phantom. At each time $t$ the detector receives the wrist-camera frame (replaced by a black image),
+  the B-mode frame and the fixed task instruction. The GR00T-H backbone turns them into wrist (W), ultrasound (U) and
+  text (T) tokens; the feature $\phi_t$ is the mean of the language-model states at the U tokens, and a logistic head
+  maps it to the probability $p_t$ of a branch view. The backbone is used frozen or with LoRA adapters on both the
+  vision encoder and the language model (Section~\ref{sec:encoders}). The time-only control (purple) feeds the elapsed time
+  alone to a logistic head of the same form, fitted separately. Every detector is fitted on one recording session
+  (S1: \nSOneEp{} episodes) and tested on the other (S2: \nSTwoEp{} episodes), and the reverse; its threshold $\theta$
+  is set on the training session only, and all detectors go through the same frame-level metrics and robot replay.}
+  \Description{Left: photograph of a robot arm holding an ultrasound probe on a skin-coloured phantom block. To its
+  right, a black wrist image, an ultrasound frame and a quoted instruction enter a dashed box labelled GR00T-H backbone,
+  holding a trapezoid vision encoder, a column of coloured tokens, a language-model block and a feature vector. The
+  feature goes through a sigmoid symbol to a threshold block and out to an ultrasound frame marked branch view. Below,
+  a purple lane runs from a clock symbol through its own sigmoid into the same threshold block. Top right, two rows of
+  tiles show two training and eight test episodes.}
   \label{fig:system}
 \end{figure*}
 
@@ -292,7 +290,7 @@ randomised view timing.
 
 \paragraph{Shared encoder interface and head.}
 Every detector consists of an encoder that maps a frame to a pooled feature vector and a head that maps the vector to a
-probability (Figure~\ref{fig:system}c). All encoders implement the same interface, and all rows of the main comparison use
+probability (Figure~\ref{fig:system}). All encoders implement the same interface, and all rows of the main comparison use
 the same head: standardisation followed by L2-regularised logistic regression with $C=1$, the head of the source study,
 fixed before any held-out number was seen. Encoders that need training are trained without access to the test session
 unless stated otherwise.
@@ -578,8 +576,7 @@ and episode durations must vary. The pilot S2 session fails all four: its within
 \paragraph{v2 dataset.}
 A new dataset has been recorded and labelled under this protocol (\TBD{number of sessions and episodes}), with
 episodes of 15 to 45~s. Every frame carries a step description, a scan phase, a gesture (slide, compress,
-decompress), a status (nominal, failure, recovery) and a failure class such as loss of the target view
-(Figure~\ref{fig:system}b). Together with the pilot recordings it forms the two held-out blocks of the main benchmark.
+decompress), a status (nominal, failure, recovery) and a failure class such as loss of the target view. Together with the pilot recordings it forms the two held-out blocks of the main benchmark.
 Table~\ref{tab:main} will be filled by the same scripts that produced every table above, without any change to the
 head, threshold rule or metrics.
 
