@@ -45,10 +45,8 @@ vascular-access phantom scanned by a UR7e robot, the time-only control reaches a
 BIFURC-like classical pipeline, reaches \R{bifurc_like}{branch_view}{s1_to_s2}{auroc} and LoRA-adapted GR00T-H reaches
 \R{groot_lora}{branch_view}{s1_to_s2}{auroc} (paired permutation $p=\ST{time_only_frac}{branch_view}{p}$). Image
 features that separate the view on unseen episodes of a known session fail on a new session, and offline replay shows
-frequent false detections on the wrong vein. Recognising which vein the probe is on succeeds
-(\R{groot_frozen_bmode}{vein_identity}{s1_to_s2}{auroc} against \R{time_only_frac}{vein_identity}{s1_to_s2}{auroc} for
-the time-only control), with the caveat that vessel depth may explain it. On the pilot, apparent branch-view detection
-is therefore explained by timing. We release the benchmark, an exact reproduction of the source study, and a capture
+frequent false detections on the wrong vein. On the pilot, apparent branch-view detection is therefore explained by
+timing. We release the benchmark, an exact reproduction of the source study, and a capture
 protocol with same-day quality gates that decorrelates view timing from elapsed time, together with a dataset recorded
 under it.
 \end{abstract}
@@ -211,14 +209,11 @@ small.
 \label{sec:tasks}
 
 All scans are acquired in the short-axis (transverse) view, in which a vein appears as an anechoic, compressible
-lumen bounded by an echogenic wall. The \textbf{primary task} is branch-view detection: for each B-mode frame, decide
+lumen bounded by an echogenic wall. The task is branch-view detection: for each B-mode frame, decide
 whether both branches of the bifurcated vein are visible as separate lumens. This is an anatomical claim, and it is the
 claim a scanning robot would rely on when it localises the bifurcation before puncture-site selection
-(Figure~\ref{fig:task}). The
-\textbf{secondary task} is vessel identity: decide whether the probe is on the bifurcated vein or on one of the
-non-bifurcated veins of the phantom, the situation that leads to wrong-vessel targeting. The source study warned that
-vessel identity may be signalled by the depth of the phantom vessels rather than by their anatomy, so every
-vessel-identity result carries this caveat.
+(Figure~\ref{fig:task}). Frames on the non-bifurcated veins are not part of the task; they enter only the
+robot-level replay, where a detection on them counts as a wrong-vein false alarm.
 
 Labels come from a step description written for every frame of each episode, parsed into one of six scan phases:
 \emph{probe lifted} (lowering or lifting the probe, no stable acoustic contact), \emph{wrong vein}, \emph{slide across}
@@ -227,8 +222,7 @@ Labels come from a step description written for every frame of each episode, par
 its positives are the \emph{follow branches} and \emph{both branches} frames, exactly as in the source study, and its
 negatives are the other views of the bifurcated vein. Frames of other phases lie outside the task and are used only in
 replay and as hard negatives. A strict variant, in which only frames where the operator holds both branches in view are
-positive, is reported as an ablation. The vessel-identity task contains all frames on any vein and is positive on the
-bifurcated vein. The phase is also the auxiliary training target of the LoRA objective.
+positive, is reported as an ablation. The phase is also the auxiliary training target of the LoRA objective.
 
 \begin{figure}[t]
   \centering
@@ -256,8 +250,7 @@ bifurcated vein and non-bifurcated veins. B-mode images were streamed at 27.4~Hz
 \fps~frames per second. It contains \nEpisodes{} episodes (\nFrames{} frames, mean duration \epDuration~s) recorded in
 two sessions on consecutive days: session S1 contributes \nSOneEp{} episodes and session S2 contributes \nSTwoEp{}. The
 branch-view task contains \nBranchSOne{} frames (\nBranchSOnePos{} positive, \nBranchSOneEp{} episode) in S1 and
-\nBranchSTwo{} frames (\nBranchSTwoPos{} positive, \nBranchSTwoEp{} episodes) in S2. The vessel-identity task contains
-\nVeinSOne{} frames (\nVeinSOnePos{} positive) in S1 and \nVeinSTwo{} frames (\nVeinSTwoPos{} positive) in S2. S1 is
+\nBranchSTwo{} frames (\nBranchSTwoPos{} positive, \nBranchSTwoEp{} episodes) in S2. S1 is
 therefore very small: it provides one usable training episode for the S1$\to$S2 direction and one test episode for the
 S2$\to$S1 direction, and we treat every result on these data as a pilot. The step descriptions were drafted with a
 model-assisted annotation tool and were not reviewed by a second annotator.
@@ -421,19 +414,16 @@ not tuned.
 Before any new result, the code base must reproduce the source study's view-head results from its cached features; a
 failure would indicate an error in labels, splits or features. All \faithRows{} reproduced results agree, the largest
 difference being \faithMaxDiff{} AUROC (Appendix~\ref{app:faith}, Table~\ref{tab:faith}). Trained on S1 and tested on
-S2, the action-fine-tuned features give a vessel-identity AUROC of
-\R{groot_action_ft_s42_all}{vein_identity}{s1_to_s2}{auroc}--\R{groot_action_ft_s43_all}{vein_identity}{s1_to_s2}{auroc}
-across seeds and a branch-view AUROC of
-\R{groot_action_ft_s44_all}{branch_view}{s1_to_s2}{auroc}--\R{groot_action_ft_s42_all}{branch_view}{s1_to_s2}{auroc},
-against \R{time_only_frac}{vein_identity}{s1_to_s2}{auroc} and \R{time_only_frac}{branch_view}{s1_to_s2}{auroc} for the
-time-only control. The labels, splits and features used below are therefore those of the source study.
+S2, the action-fine-tuned features give a branch-view AUROC of
+\R{groot_action_ft_s44_all}{branch_view}{s1_to_s2}{auroc}--\R{groot_action_ft_s42_all}{branch_view}{s1_to_s2}{auroc}
+across seeds, against \R{time_only_frac}{branch_view}{s1_to_s2}{auroc} for the time-only control. The labels, splits and features used below are therefore those of the source study.
 
 \subsection{Frame-level detection}
 \label{sec:results-frame}
 
 \input{generated/tab_frame}
 
-Table~\ref{tab:frame} reports every detector on both tasks and both directions. On branch view, trained on S1 and
+Table~\ref{tab:frame} reports every detector in both directions. Trained on S1 and
 tested on S2, the time-only control reaches an AUROC of \R{time_only_frac}{branch_view}{s1_to_s2}{auroc}
 \R{time_only_frac}{branch_view}{s1_to_s2}{ci}. No image-based detector comes close to this value: the BIFURC-like
 pipeline reaches \R{bifurc_like}{branch_view}{s1_to_s2}{auroc}, Diffusion Policy's encoder
@@ -487,13 +477,6 @@ In the reverse direction (S2$\to$S1) the time-only control drops to \R{time_only
 and raw pixels reach \R{pixels}{branch_view}{s2_to_s1}{auroc}, against LoRA's
 \R{groot_lora}{branch_view}{s2_to_s1}{auroc}. These values are computed on a single test episode and have no
 meaningful interval; we report them for completeness and draw no conclusions from them.
-
-On the secondary task the order is reversed. Frozen GR00T-H reaches a vessel-identity AUROC of
-\R{groot_frozen_bmode}{vein_identity}{s1_to_s2}{auroc} \R{groot_frozen_bmode}{vein_identity}{s1_to_s2}{ci} and LoRA
-\R{groot_lora}{vein_identity}{s1_to_s2}{auroc}, against \R{time_only_frac}{vein_identity}{s1_to_s2}{auroc} for the
-time-only control, and the action-fine-tuned features, ACT and the raw-pixel CNN also clearly exceed the control. The
-vessels of the phantom lie at different depths, however, and a detector can separate them by the depth of the lumen
-without representing the branching anatomy, so this result does not establish anatomical recognition.
 
 \subsection{Same session versus new session}
 \label{sec:results-degradation}
@@ -636,9 +619,11 @@ fires when the scan has lasted long enough, whether the probe is over the target
 errors grow as soon as a scan deviates from the rehearsed routine, which is exactly when a clinician would want
 assistance \TBD{cite: variability of clinical scans / difficult venous access}. Before a learned view detector is
 trusted in such a workflow, it should be shown to beat a time-only control on a held-out session and to keep the
-wrong-vein false-positive rate low in replay. The secondary result, that vessel identity is recognised well above the
-control, is encouraging but must be confirmed on phantom configurations in which the target and non-target veins lie at
-matched depths.
+wrong-vein false-positive rate low in replay. On the same recordings, frozen GR00T-H does separate frames on the
+bifurcated vein from frames on the other veins (AUROC \R{groot_frozen_bmode}{vein_identity}{s1_to_s2}{auroc} against
+\R{time_only_frac}{vein_identity}{s1_to_s2}{auroc} for the time-only control), but the phantom's veins lie at different
+depths, so this probably reflects lumen depth rather than branching anatomy and would need a depth-matched phantom to
+test.
 
 \paragraph{The v2 dataset.}
 The benchmark is designed so that both possible outcomes on the v2 dataset are informative. If LoRA-adapted GR00T-H
@@ -654,8 +639,7 @@ trained detector was run with a single seed except the action-fine-tuned control
 per trained detector. The pilot labels are model-assisted drafts that were not independently reviewed; reviewed labels
 with inter-annotator agreement and explicit view-onset events would sharpen the time-to-detection metric. The
 BIFURC-like baseline was not tuned, and its branch-point term fires on almost every frame, so it is a lower bound on
-what a classical pipeline can achieve. Vessel-identity results may reflect vessel depth, which depth-matched phantom
-configurations would resolve. The single-frame head cannot use image dynamics, and the pooled image feature cannot
+what a classical pipeline can achieve. The single-frame head cannot use image dynamics, and the pooled image feature cannot
 depend on the language instruction; temporal heads and text-token pooling are natural extensions once the confound is
 removed. Finally, all evaluation is offline: closed-loop behaviour on the robot, additional phantoms and in-vivo data
 remain to be studied.
@@ -678,7 +662,6 @@ v2 dataset recorded under it make that test possible on data in which timing can
 \bibliography{references}
 
 %% =====================================================================================================================
-\clearpage
 \appendix
 %% If AIR 2027 does not allow appendices, move this section to the supplementary material (companion PDF).
 \section{Full reproduction of the source study}

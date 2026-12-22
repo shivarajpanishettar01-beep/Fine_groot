@@ -135,9 +135,9 @@ def macros(lab: pd.DataFrame) -> None:
     on = [w[0][0] for w in win.values() if w]
     L += [rf"\newcommand{{\onsetMin}}{{{min(on):.1f}}}", rf"\newcommand{{\onsetMax}}{{{max(on):.1f}}}",
           rf"\newcommand{{\liftedShare}}{{{100 * (lab.phase == 'probe_lifted').mean():.0f}}}"]
-    fa = read_json(RESULTS / "faithfulness.json")
-    L += [rf"\newcommand{{\faithRows}}{{{len(fa['rows'])}}}",
-          rf"\newcommand{{\faithMaxDiff}}{{{max(abs(r['diff']) for r in fa['rows']):.4f}}}"]
+    fa = [r for r in read_json(RESULTS / "faithfulness.json")["rows"] if r["task"] == "branch_view"]
+    L += [rf"\newcommand{{\faithRows}}{{{len(fa)}}}",
+          rf"\newcommand{{\faithMaxDiff}}{{{max(abs(r['diff']) for r in fa):.4f}}}"]
     sc = {s: read_json(RESULTS / "session_checks" / f"{s}.json") for s in ("session_20261125",)}
     L += [rf"\newcommand{{\gateTimeAuroc}}{{{sc['session_20261125']['time_only_loeo_auroc']:.2f}}}",
           rf"\newcommand{{\gateOnsetSpread}}{{{sc['session_20261125']['onset_spread_s']:.1f}}}"]
@@ -171,22 +171,19 @@ def tables() -> None:
         r12 = metric(m, "branch_view", "s1_to_s2")
         name = r"\textbf{" + NAMES[m] + "}" if m == "groot_lora" else NAMES[m]
         rows.append(" & ".join([name, cell(m, "branch_view", "s1_to_s2"), f2(r12["auprc"]),
-                                f2(r12["sens_at_theta"]), cell(m, "branch_view", "s2_to_s1", ci=False),
-                                cell(m, "vein_identity", "s1_to_s2"), cell(m, "vein_identity", "s2_to_s1", ci=False)])
+                                f2(r12["sens_at_theta"]), cell(m, "branch_view", "s2_to_s1", ci=False)])
                     + r" \\")
     (GEN / "tab_frame.tex").write_text("\n".join([
-        r"\begin{table*}[t]", r"\caption{Frame-level cross-session detection on the pilot data. Every row uses the same "
+        r"\begin{table*}[t]", r"\caption{Frame-level cross-session branch-view detection on the pilot data. Every row uses the same "
         r"shared logistic head, the same threshold rule and the same session-held-out split. AUROC with 95\% "
         r"episode-bootstrap intervals in brackets where the test side has more than one episode; S2$\to$S1 tests on a "
         r"single episode, so its interval is degenerate and omitted. AUPRC and Sens.\ (sensitivity at the threshold "
-        r"selected on the training session for specificity 0.90) refer to branch view, S1$\to$S2. The action "
+        r"selected on the training session for specificity 0.90) refer to S1$\to$S2. The action "
         r"fine-tuned row is the mean (range) over three seeds and is the negative control; its action-training data "
         r"contained S1, so its S2$\to$S1 column is not held out for that model. S1 holds a single labelled episode, so "
         r"the S1$\to$S2 threshold (and hence Sens.) is selected on in-sample training scores.}", r"\label{tab:frame}",
-        r"\small", r"\begin{tabular}{lcccccc}", r"\toprule",
-        r" & \multicolumn{4}{c}{Branch view (primary)} & \multicolumn{2}{c}{Vein identity (secondary)} \\",
-        r"\cmidrule(lr){2-5}\cmidrule(lr){6-7}",
-        r"Method & AUROC S1$\to$S2 & AUPRC & Sens. & AUROC S2$\to$S1 & AUROC S1$\to$S2 & AUROC S2$\to$S1 \\",
+        r"\small", r"\begin{tabular}{lcccc}", r"\toprule",
+        r"Method & AUROC S1$\to$S2 & AUPRC & Sens. & AUROC S2$\to$S1 \\",
         r"\midrule", *rows, r"\bottomrule", r"\end{tabular}", r"\end{table*}", ""]))
 
     rr = []
@@ -246,14 +243,13 @@ def tables() -> None:
         r"\midrule", *sr, r"\bottomrule", r"\end{tabular}", r"\end{table}", ""]))
 
     fa = read_json(RESULTS / "faithfulness.json")["rows"]
-    keep = [r for r in fa if r["split"] == "s1_to_s2"]
-    fr = [f"{r['task'].replace('_', ' ')} & {r['row'].replace('_', r'\_')} & {r['auroc']:.4f} & {r['reference']:.4f} \\\\"
-          for r in keep]
+    keep = [r for r in fa if r["split"] == "s1_to_s2" and r["task"] == "branch_view"]
+    fr = [f"{r['row'].replace('_', r'\_')} & {r['auroc']:.4f} & {r['reference']:.4f} \\\\" for r in keep]
     (GEN / "tab_faith.tex").write_text("\n".join([
-        r"\begin{table}[t]", r"\caption{Faithfulness check: the source study's view-head results, re-scored with "
+        r"\begin{table}[t]", r"\caption{Faithfulness check: the source study's branch-view results, re-scored with "
         r"this code base on the source study's cached features (S1$\to$S2 shown; all \faithRows{} rows across both "
         r"directions agree within \faithMaxDiff{} AUROC).}", r"\label{tab:faith}", r"\small",
-        r"\setlength{\tabcolsep}{3pt}", r"\begin{tabular}{llcc}", r"\toprule", r"Task & Row & This work & Source \\",
+        r"\setlength{\tabcolsep}{3pt}", r"\begin{tabular}{lcc}", r"\toprule", r"Row & This work & Source \\",
         r"\midrule", *fr, r"\bottomrule", r"\end{tabular}", r"\end{table}", ""]))
 
 
