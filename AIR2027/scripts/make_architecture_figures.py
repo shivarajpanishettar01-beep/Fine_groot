@@ -321,7 +321,8 @@ def fig_system():
     text(ax, (gx + 0.07, yi + 0.58), "GR00T-H backbone", ha="left", size=7, weight="bold", col="#45526e")
     vx = gx + 0.12
     trapezoid(ax, vx, yi - 0.42, 0.52, 0.84)
-    text(ax, (vx + 0.24, yi), "vision\nencoder", size=6.5, col=BLUE_D)
+    text(ax, (vx + 0.24, yi + 0.1), "vision\nencoder", size=6.5, col=BLUE_D)
+    text(ax, (vx + 0.24, yi - 0.14), "24 layers", size=6.5, col=BLUE_D)
     arrow(ax, (ix + iw, yi + 0.27), (vx, yi + 0.2))
     arrow(ax, (ix + iw, yi - 0.06 - ih / 2), (vx, yi - 0.2))
     tx_ = vx + 0.62
@@ -337,7 +338,7 @@ def fig_system():
     lx = tx_ + 0.2
     box(ax, lx, yi - 0.46, 0.52, 0.92, fc="#e7e9ef", ec="#7d8aa6")
     text(ax, (lx + 0.26, yi + 0.16), "language\nmodel", size=7, weight="bold")
-    text(ax, (lx + 0.26, yi - 0.2), "Qwen3,\n16 layers", size=6.5)
+    text(ax, (lx + 0.26, yi - 0.14), "16 layers", size=6.5)
     arrow(ax, (tx_ + 0.12, yi), (lx, yi))
     mx_ = lx + 0.62
     text(ax, (mx_ + 0.16, yi + 0.5), "mean of\ntokens", size=6.5, col=MUTED)

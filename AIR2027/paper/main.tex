@@ -200,8 +200,9 @@ without contact or on another vein, were not used to compute the AUROC, but they
 \label{sec:detector}
 
 GR00T-H~\cite{groot_h_checkpoint} consists of a vision-language model, called the backbone, and a second network that produces the robot
-actions. We used only the backbone, as an encoder that converts an image into a vector of numbers (features). Each B-mode
-frame was converted into 64 image tokens, each describing one part of the image, and passed through the 16 layers of the language model. The feature $\phi_t$ is the mean of the output states $h_{i,t}$ over the set $U$ of ultrasound tokens, and a logistic classifier maps it to
+actions. We used only the backbone, as an encoder that converts an image into a vector of numbers (features). It is based on the Qwen3-VL architecture and has two parts: a vision encoder with 24 layers and a language model, of which GR00T-H keeps the
+first 16 of 28 layers. The vision encoder converted each B-mode frame into 64 image tokens, each describing one part of the image, and the tokens were
+passed through the language model. The feature $\phi_t$ is the mean of the output states $h_{i,t}$ over the set $U$ of ultrasound tokens, and a logistic classifier maps it to
 the probability $p_t$ of the branch view:
 \begin{equation}
   \phi_t = \frac{1}{64}\sum_{i \in U} h_{i,t}, \qquad p_t = \sigma\!\left(w^{\top} z(\phi_t) + b\right),
@@ -228,9 +229,9 @@ classifier in Eq.~\eqref{eq:head} was then fitted on the adapted features.
 \label{sec:baselines}
 
 All detectors used the classifier of Eq.~\eqref{eq:head} and differed only in the feature $\phi_t$. From the VLA model, we included the
-original backbone without any training on our data (frozen) and the backbone with all weights trained (full fine-tuning) with the loss of
-Eq.~\eqref{eq:loss}. To compare with policies trained from scratch, we included the image encoders of ACT~\cite{act} and Diffusion
-Policy~\cite{diffusion_policy}, trained to imitate 121 teleoperated demonstrations with the LeRobot implementations~\cite{lerobot}.
+original backbone without any training on our data (frozen) and the backbone with all its vision and language layers trained (full fine-tuning) with the loss of
+Eq.~\eqref{eq:loss}. To compare with robot policies that are not VLA models, we included the image encoders of ACT~\cite{act} and Diffusion
+Policy~\cite{diffusion_policy}, which start from ImageNet weights and were trained to imitate 121 teleoperated demonstrations with the LeRobot implementations~\cite{lerobot}.
 We also fine-tuned GR00T-H to imitate the robot motion of these demonstrations, without any bifurcation label (\emph{motion only}). The demonstrations included S1 but not S2, so for these three encoders only the
 test from S1 to S2 uses unseen data. The simpler detectors were raw pixels ($48\times64$), a convolutional neural network (CNN) with four blocks, and a
 classical pipeline that segments the lumens and searches for a branch point. We call the last one BIFURC-like, because it shares
