@@ -1,8 +1,8 @@
 # paper/ — "Can a VLA Find Venous Bifurcations in Ultrasound?"
 
 The AIR 2027 paper: a pilot study, six two-column pages including references. ACM primary article template (`acmart`).
-`main.tex` is set to the single-column anonymous submission layout; the commented line below it gives the two-column length
-check (limit: 6 pages). Compile with pdfLaTeX and BibTeX.
+`main.tex` is set to the double-column anonymous layout (limit: 6 pages). The commented line below it gives the single-column
+layout. Compile with pdfLaTeX and BibTeX.
 
 - `main.tex`: the text. It contains **no typed result numbers**: they come from `generated/macros.tex`
   (`\R{method}{task}{split}{key}`, `\RB`, `\ST`, `\DG`, `\WE`, counts). Its one table is built from these macros.
