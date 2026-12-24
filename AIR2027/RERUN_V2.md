@@ -11,22 +11,13 @@ The pilot labels come from step descriptions, and some do not match the image:
   vessels. They are labelled "Scan along bifurcated vein toward the trunk".
 - Episode 2 (S2): the image is almost identical just before and just after the label turns positive (correlation 0.998).
 
-Add one column per frame, `branch_visible`, judged from the image alone:
-
-| Value | Meaning |
-|---|---|
-| 1 | both branch lumens visible and separated by tissue |
-| 0 | probe in contact, and the above is not true (one lumen, touching lumens, one branch, another vein) |
-| -1 | no contact, or cannot be judged; not scored |
+**The rule is in [docs/LABEL_RULE.md](docs/LABEL_RULE.md).** Every frame gets a state (`trunk`, `split`, `branches`, `other`,
+`unsure`) from the ultrasound video, and `branch_visible` (1, 0 or -1) is derived from it. Two vessels count as the
+branches only if they can be followed to the frame where they join, or the probe position confirms it. One decision is
+open: whether `split` counts as 1 or 0. Make it before labelling is finished and before any score is seen.
 
 Keep the step description as well. It still says which vein the probe is on: the frame-level score uses only contact
 frames on the bifurcated vein, and frames on other veins are used in training (hard negatives) and in replay.
-
-Rules that caused the pilot errors, or would cause new ones:
-- Moving back toward the trunk while both lumens are still separate is **1**. The phrase "toward the trunk" does not
-  make a frame negative.
-- "Scan along ... toward the branches" is **0** until the lumens separate, then **1**.
-- Two vessels in the image are not enough: they must be the two branches, not a branch and a neighbouring vein.
 
 ### 1.2 Review
 - One person checks every change point against the video. A second person labels 10% of the episodes without seeing the
