@@ -148,5 +148,7 @@ python scripts/make_v2_table.py
 ```
 Then replace the table with empty cells in `paper/main.tex` by `\input{generated/tab_main}`.
 
-The decision rule of the paper (LoRA above time-only with p < 0.05 in both directions) is read for each seed separately. Call
-it met only if it holds for all three.
+The decision rule of the paper has three parts: LoRA above time-only with p < 0.05 in both directions, LoRA above BIFURC-like
+in both directions, and false detections in no more than a fixed share of the non-target episodes (both directions
+together). **That share is still open: choose it before the first score is seen.** Read the rule for each seed separately and
+call it met only if it holds for all three.

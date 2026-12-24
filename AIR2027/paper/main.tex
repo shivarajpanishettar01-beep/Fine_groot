@@ -37,19 +37,20 @@ recognising the anatomy: in teleoperated recordings the view tends to appear at 
 recording session resemble each other. We test per-frame bifurcation-view detection against both explanations. We compare
 a raw-pixel classifier, a convolutional network, a classical lumen-segmentation pipeline, the image encoders of two
 imitation-learning policies, and the GR00T-H VLA under four adaptation regimes. All share one classification head and
-one threshold rule. Each is tested on a recording session that was not used for training and is compared with a
-control that sees only the time elapsed in the scan. In a pilot of
-\nEpisodes{} episodes on a vascular-access phantom scanned by a UR7e robot, raw-pixel and GR00T-H features reach an area under the ROC
-curve (AUROC) of \DG{groot_lora}{same} to \DG{pixels}{same} on unseen episodes of the session on which the head was trained, above the
-control (\DG{time_only_frac}{same}). When training moves to the other session, which holds a single labelled episode,
-the same features fall to between \DG{groot_frozen_bmode}{fwd} and \DG{pixels}{fwd} on the same test frames, below the
-chance level of 0.5, while the control reaches \DG{time_only_frac}{fwd}. The decision threshold does not transfer
-either: \nImgFirst{} of the \nImgDet{} image-based detectors reach a specificity of only
-\RB{groot_lora}{s1_to_s2}{spec} to \RB{raw_cnn}{s1_to_s2}{spec} on the new session, instead of the 0.90 for which they
-were calibrated. The pilot is too small, and its labels are
-not yet reviewed, so the drop cannot be attributed to the session alone, but it shows that a within-session score does not establish that a detector recognises the bifurcation. We
-contribute the test, the pilot evidence, and a capture protocol designed to separate the view from elapsed time,
-together with a dataset recorded under it.
+one threshold rule. Each is tested on a recording session that was not used to train its head and is compared with a
+control that sees only time. In a pilot of \nEpisodes{} episodes on a vascular-access phantom scanned by a UR7e robot,
+raw-pixel and GR00T-H features reach an area under the ROC curve (AUROC) of \DG{groot_lora}{same} to \DG{pixels}{same}
+on unseen episodes of the session on which the head was trained, above the control (\DG{time_only_frac}{same}). When
+the head is trained instead on the single labelled episode of the other session, the same features fall to between
+\DG{groot_frozen_bmode}{fwd} and \DG{pixels}{fwd} on the same test frames, while the control reaches
+\DG{time_only_frac}{fwd}. In the reverse direction, tested on that one episode, the control falls to
+\DG{time_only_frac}{rev} and raw pixels reach \DG{pixels}{rev}, so timing does not transfer reliably either. The
+decision threshold also fails on the new session: \nImgFirst{} of the \nImgDet{} image-based detectors replayed over
+whole episodes reach a specificity of only \RB{groot_lora}{s1_to_s2}{spec} to \RB{raw_cnn}{s1_to_s2}{spec}, instead of
+the 0.90 for which they were calibrated. The pilot cannot separate the change of session from the small training set or
+from errors in the labels, which are still under review. It does show that a high within-session score did not carry
+over when the training data came from another session. We contribute the test, the pilot evidence, and a capture protocol
+designed to separate the view from elapsed time. A dataset recorded under this protocol has not been scored yet.
 \end{abstract}
 
 \begin{CCSXML}
@@ -129,15 +130,16 @@ ultrasound, including the features of a VLA. This paper does so for the venous b
 \begin{itemize}
   \item \textbf{A test for two shortcuts.} Image networks, policy encoders, a classical
   lumen-segmentation pipeline and GR00T-H under four adaptation regimes share one head and one threshold rule. Each is
-  compared with a detector that sees only time, tested on a session not used for training, and replayed over whole
-  episodes (Section~\ref{sec:method}).
-  \item \textbf{Pilot evidence that a within-session score is not enough.} Features that beat the time-only control
-  when training and test episodes come from one session fall below chance on the same test frames when the head is
-  trained on the other session. The decision threshold fails as well: in replay, most image-based detectors are above it from the first frame of
+  compared with a detector that sees only time and tested on a session not used to train its head. All except the
+  action-fine-tuned negative control are also replayed over whole episodes (Section~\ref{sec:method}).
+  \item \textbf{Pilot evidence that a within-session score is not enough.} Features that score above the time-only control
+  when training and test episodes come from one session fall below an AUROC of 0.5 on the same test frames when the head
+  is trained on the single labelled episode of the other session. The cause may be the session, the amount of training
+  data or the labels, and the pilot cannot tell which. The decision threshold fails as well: in replay, most image-based detectors are above it from the first frame of
   every episode, before the probe touches the phantom (Section~\ref{sec:results}).
   \item \textbf{A capture protocol that weakens the timing cue}, with four quality gates that are checked on the day of
-  recording and that the pilot fails, and a dataset recorded under it for the decisive test
-  (Section~\ref{sec:protocol}).
+  recording and that the pilot fails, and a dataset recorded under it for the decisive test, which
+  has not been scored yet (Section~\ref{sec:protocol}).
 \end{itemize}
 The evidence comes from a pilot of ten episodes on one phantom, and we state for each result what it can and cannot
 support.
@@ -173,7 +175,8 @@ demonstrations: UltraBot~\cite{jiang2025ultrabot} trains on a large expert datas
 UltraDP~\cite{chen2025ultradp} adapts Diffusion Policy~\cite{diffusion_policy} with force-aware guidance, and
 UltraHiT~\cite{wang2026ultrahit} uses a hierarchical transformer for the internal carotid artery.
 US-VLA~\cite{zhang2026usvla} adds an ultrasound encoder to a VLA and acquires five abdominal standard planes with a UR7e
-arm. UltraDP and UltraHiT are evaluated by task success on volunteers not seen in training, which is a stronger test of
+arm. ForceU-VLA~\cite{wu2026forceuvla} also uses a UR7e arm, adds the contact force as an input, and is scored by the
+share of trials that acquire the target view, not by how well single frames are recognised. UltraDP and UltraHiT are evaluated by task success on volunteers not seen in training, which is a stronger test of
 generalisation than ours. Two studies also score recognition on its own. The stop model of UltraHiT decides from a
 single frame whether the carotid bifurcation has been reached and is validated offline on held-out subjects, and
 RAG-RUSS~\cite{huang2026ragruss} reports how accurately it recognises each stage of a carotid examination in simulated
@@ -221,8 +224,9 @@ small.
   the B-mode frame and the fixed task instruction. The GR00T-H backbone turns them into wrist (W), ultrasound (U) and
   text (T) tokens; the feature $\phi_t$ is the mean of the language-model states at the U tokens, and a logistic head
   maps it to the probability $p_t$ of a branch view. The backbone is used frozen or with LoRA adapters on both the
-  vision encoder and the language model (Section~\ref{sec:encoders}). The time-only control (purple) feeds the elapsed time
-  alone to a logistic head of the same form, fitted separately. Every detector is fitted on one recording session
+  vision encoder and the language model (Section~\ref{sec:encoders}). The time-only control (purple) feeds time
+  alone to a logistic head of the same form, fitted separately: the frame's position in its episode for the main AUROC,
+  and the elapsed seconds in replay. Every detector is fitted on one recording session
   (S1: \nSOneEp{} episodes, one of them with branch-view labels) and tested on the other (S2: \nSTwoEp{} episodes), and the reverse; its threshold $\theta$
   is set on the training session only, and all detectors go through the same frame-level metrics and robot replay.}
   \Description{Left: photograph of a robot arm holding an ultrasound probe on a skin-coloured phantom block. To its
@@ -265,7 +269,7 @@ ablation. The phase is also the auxiliary training target of the LoRA objective.
   non-target veins are schematic). Bottom: real B-mode frames at the three footprints, chosen by their per-frame step
   description; arrowheads mark the lumens. (A) the trunk, one lumen, a negative; (B) both branches as separate anechoic
   lumens, a positive; (C) the deep vein: wrong-vein frames lie outside the
-  branch-view task and are used only in the replay audit and as hard negatives.}
+  branch-view task. In the evaluation they appear only in the replay audit; in training they serve as hard negatives.}
   \Description{Top left: a rectangle with three grey bands and a dark blue band that splits into two, crossed by three
   black bars labelled A, B and C. Top right: a rectangle with five circles at increasing depths, two dark blue circles
   side by side. Bottom: three ultrasound images with white arrowheads: one lumen, two adjacent lumens with a teal
@@ -304,12 +308,12 @@ model-assisted annotation tool and were not reviewed by a second annotator.
 \paragraph{Timing structure of the pilot.}
 The pilot was recorded as teleoperated demonstrations are usually recorded, and this gives it a strong timing
 structure (Figure~\ref{fig:confound}). All pilot episodes have about the same length, the probe is lifted or settling
-for \liftedShare\% of all frames, and every view onset falls between \onsetMin~s and \onsetMax~s. Within the task, the
+for \liftedShare\% of all frames, and the first view onset of every episode that shows the view falls between \onsetMin~s and
+\onsetMax~s; one episode shows the view a second time. Within the task, the
 share of positive frames is low in the first two thirds of an episode and high towards its end, so time alone ranks frames well: within S2, a
 time-only control scored leave-one-episode-out reaches an AUROC of \gateTimeAuroc, and the view onsets span only
 \gateOnsetSpread~s between their 10th and 90th percentiles. This structure is a property of the pilot recordings, not of
-the task. The dataset recorded under the protocol of Section~\ref{sec:protocol} has episodes of 15 to 45~s with
-randomised view timing.
+the task. The dataset recorded under the protocol of Section~\ref{sec:protocol} has episodes of 15 to 45~s and varied view timing.
 
 \subsection{Evaluation protocol}
 \label{sec:protocol-eval}
@@ -361,7 +365,9 @@ because the need to invert it is known only from the labels of the test session.
 obtained by a bootstrap over whole episodes~\cite{efron1993bootstrap} (2{,}000 resamples), and two detectors are compared
 with an exact paired permutation test that swaps their scores within episodes and enumerates every combination of
 swaps. With seven test episodes the smallest two-sided $p$-value this test can return is \minP. We apply Holm's correction for multiple
-testing within each family of comparisons. Because a pooled AUROC also compares frames of different episodes, we
+testing within each family of comparisons. These tests and the replay cover \nImgDet{} image-based detectors. The
+action-fine-tuned negative control is left out of both and appears only in the AUROC results
+(Tables~\ref{tab:frame} and~\ref{tab:ablation}, Figure~\ref{fig:degradation}). Because a pooled AUROC also compares frames of different episodes, we
 report the mean AUROC within the three S2 episodes that show the branch view as well. In replay,
 every frame of every test episode, including frames outside the task, is passed through the detector in temporal order, as
 it would be during a live scan. No robot is controlled in this test. We report detection success (target episodes with at least one true
@@ -421,8 +427,9 @@ recognise the view. As in our earlier study, the policy was fine-tuned by behavi
 The loss is a focal loss~\cite{lin2017focal} on the branch label plus 0.5 times the cross-entropy of the six-way phase
 label, computed on all frames of the training session. Batches are class-balanced and include hard negatives: frames of
 the training session that lie outside the task but that a frozen-feature head fitted on the training session scores
-highly, drawn from four clinically confusable categories (only one branch visible, the second before the view onset,
-the wrong vein, and the probe lifted), up-weighted by a factor of three. Images receive ultrasound-specific
+highly, drawn from four clinically confusable categories (the approach to the branches, the second before the view onset,
+the wrong vein, and the probe lifted), up-weighted by a factor of three. The first category holds the frames described
+as scanning towards the branches, which occur only in S2; no pilot frame is described as showing a single branch. Images receive ultrasound-specific
 augmentation: multiplicative speckle, gain, contrast and time-gain-compensation (TGC) jitter, depth-dependent acoustic
 attenuation and small elastic deformation that mimics tissue compression under the probe. Training runs for 600 steps
 with batch size 16 plus eight phase-only frames, AdamW and a one-cycle schedule (adapters $10^{-4}$, full fine-tuning
@@ -468,7 +475,7 @@ the change does and does not explain (Section~\ref{sec:results-why}), and replay
   \includegraphics[width=\columnwidth]{figures/fig_degradation}
   \caption{Branch-view AUROC by training session. Open: head trained on the other S2 episodes and tested on an unseen S2
   episode. Filled: trained on S1 and tested on the same S2 frames. Cross: trained on S2 and tested on the single S1
-  episode. Dotted line: chance.}
+  episode. The action-fine-tuned (FT) row shows one of its three seeds. Dotted line: chance.}
   \Description{Paired dot plot with one row per method. For raw pixels and the GR00T-H variants the open dots are near
   0.9 and the filled dots are at 0.3 or below; the time-only control moves from 0.79 to 0.87, with its cross at 0.51;
   the BIFURC-like detector stays below 0.5 throughout.}
@@ -477,7 +484,7 @@ the change does and does not explain (Section~\ref{sec:results-why}), and replay
 
 On unseen episodes of S2, with the head trained on the other S2 episodes, image features appear to solve the task
 (Figure~\ref{fig:degradation}, open markers). Raw pixels reach an AUROC of \DG{pixels}{same}, frozen GR00T-H
-\DG{groot_frozen_bmode}{same}, action-fine-tuned GR00T-H \DG{groot_action_ft_s43_us}{same} and LoRA-adapted GR00T-H
+\DG{groot_frozen_bmode}{same}, action-fine-tuned GR00T-H (one of three seeds) \DG{groot_action_ft_s43_us}{same} and LoRA-adapted GR00T-H
 \DG{groot_lora}{same}, all above the time-only control at \DG{time_only_frac}{same}. The exception is the BIFURC-like
 pipeline at \DG{bifurc_like}{same}. A study that stopped here would report a working detector and would conclude that it
 uses more than the clock. The high score of raw pixels is a first warning, since this baseline has no learned representation of vessels. All of these values rest on the three S2 episodes that contain the view, and we do not test the differences between
@@ -492,7 +499,8 @@ them.
   \centering
   \includegraphics[width=\textwidth]{figures/fig_roc_pr}
   \caption{ROC and precision-recall curves for branch view, trained on S1 and tested on S2, for every detector:
-  (a) ROC, (b) precision-recall. Grey: the other seven detectors in Table~\ref{tab:frame}. Dotted: chance in (a),
+  (a) ROC, (b) precision-recall. Grey: the other seven image-based detectors of Table~\ref{tab:frame}, without the
+  action-fine-tuned control. Dotted: chance in (a),
   positive rate in (b).}
   \Description{Two line plots. In the ROC plot the purple time-only curve rises steeply and lies above all image-based
   curves, most of which lie below the diagonal. In the precision-recall plot the time-only curve is highest; the
@@ -507,7 +515,10 @@ The test frames stay the same when the head is trained on S1 instead, but the ra
 \R{time_only_frac}{branch_view}{s1_to_s2}{ci}. Raw pixels fall to \R{pixels}{branch_view}{s1_to_s2}{auroc}, frozen GR00T-H
 to \R{groot_frozen_bmode}{branch_view}{s1_to_s2}{auroc} and LoRA-adapted GR00T-H to
 \R{groot_lora}{branch_view}{s1_to_s2}{auroc} \R{groot_lora}{branch_view}{s1_to_s2}{ci}. The highest image-based value is
-that of the BIFURC-like pipeline, \R{bifurc_like}{branch_view}{s1_to_s2}{auroc}, which is close to chance.
+that of the BIFURC-like pipeline, \R{bifurc_like}{branch_view}{s1_to_s2}{auroc}, which is close to chance. The intervals of raw
+pixels, the Diffusion Policy encoder and the BIFURC-like pipeline include 0.5, so these three are not clearly below
+chance. The sensitivities near 1 in Table~\ref{tab:frame} are not a success: at the same thresholds the specificity is
+close to zero for all image-based detectors in Table~\ref{tab:robot} except the BIFURC-like pipeline.
 
 The size of the pilot limits what can be concluded from these differences. LoRA trails the control by an AUROC difference
 of \ST{time_only_frac}{branch_view}{dauroc} \ST{time_only_frac}{branch_view}{ci}, and its $p$-value of
@@ -553,11 +564,14 @@ because the view comes late. The LoRA score, by contrast, is high on positive an
 \paragraph{Session, training size or labels.}
 The two tests in Figure~\ref{fig:degradation} share their test frames but not the size of their training data. Within S2
 the head learns from six episodes, and in S1 from one. The drop is therefore consistent with features that encode the
-session, but also with a head that has seen too few examples. Training the S2 head on a single episode would separate these
-two explanations. The labels are a third candidate: the S1 episode contains frames labelled negative that show two lumens
+session, but also with a head that has seen too few examples. The reverse direction does not
+settle this. It keeps the larger training set and the GR00T-H features still fail, but its only test episode is the same
+S1 episode. Training the S2 head on a single episode would separate these two explanations. The labels are a third candidate: the S1 episode contains frames labelled negative that show two lumens
 (Figure~\ref{fig:teaser}, third panel), and a head trained on them learns a different distinction from the one tested in
-S2. The pilot cannot separate the three. The conclusion that does not depend on them is that the within-session
-score fails to predict performance on the next recording.
+S2. The same episode is the whole training set of S1$\to$S2 and the whole test set of S2$\to$S1, so errors in its
+labels would affect both directions. The pilot cannot separate the three explanations. What it shows without choosing
+between them is that the within-session score did not predict the score obtained when the training data came from the
+other session.
 
 \paragraph{Ablations.}
 \label{sec:results-ablation}
@@ -571,7 +585,7 @@ contain no sonographic information; in the reverse direction they reach only
 \R{groot_frozen_wrist}{branch_view}{s2_to_s1}{auroc}. A real wrist image also changes the feature read from the
 ultrasound tokens, from \R{groot_frozen_bmode}{branch_view}{s1_to_s2}{auroc} to
 \R{groot_frozen_us}{branch_view}{s1_to_s2}{auroc}, which is why the main comparison blanks the wrist slot. A two-layer
-MLP head raises this feature to \R{groot_frozen_us_mlp}{branch_view}{s1_to_s2}{auroc}, still below chance. Under the
+MLP head raises this feature to \R{groot_frozen_us_mlp}{branch_view}{s1_to_s2}{auroc}, still not above chance. Under the
 strict label, which counts only frames in which the operator holds both branches in view, the control reaches
 \R{time_only_frac}{branch_view_strict}{s1_to_s2}{auroc} and the image feature
 \R{groot_frozen_us}{branch_view_strict}{s1_to_s2}{auroc}, so in this direction the result does not depend on whether \emph{follow branches} frames count as
@@ -586,7 +600,8 @@ Replaying the eight S2 episodes, three of which contain the branch view, shows h
 scan (Table~\ref{tab:robot}). LoRA-adapted GR00T-H detects the view in \RB{groot_lora}{s1_to_s2}{success} target episodes
 and raises a false alarm in \RB{groot_lora}{s1_to_s2}{wvfp} non-target episodes. The causal time-only control has the
 same two counts, \RB{time_only_elapsed}{s1_to_s2}{success} and \RB{time_only_elapsed}{s1_to_s2}{wvfp}, so ranking frames
-well does not make it a usable detector. Of the \nImgDet{} image-based detectors, \nonTargetAll{} raise a false alarm in
+well does not make it a usable detector. The one true detection of LoRA-adapted GR00T-H has a time to detection of
+\RB{groot_lora}{s1_to_s2}{ttd}~s, at the edge of the $\pm1$~s tolerance, so it may be a chance crossing. Of the \nImgDet{} image-based detectors, \nonTargetAll{} raise a false alarm in
 every non-target episode.
 
 \begin{figure}[t]
@@ -608,7 +623,8 @@ chosen on S1. The same happens in every episode for \nImgFirst{} of the \nImgDet
 branch-view frames of S2, these detectors reach a specificity of \RB{groot_lora}{s1_to_s2}{spec} to
 \RB{raw_cnn}{s1_to_s2}{spec}, although their thresholds were chosen for 0.90. The threshold of the time-only control
 transfers, with a specificity of \RB{time_only_elapsed}{s1_to_s2}{spec}. AUROC does not depend on a threshold and
-therefore cannot reveal this error.
+therefore cannot reveal this error. A contact check based on the measured force would remove the alarms before contact,
+but it would not repair the threshold, because these specificities are measured only on frames with the probe in contact.
 
 A low count of later alarms is not a sign of a better detector. An event requires an upward crossing, so a detector that
 stays above its threshold cannot fire again. Without the first frame, LoRA-adapted GR00T-H raises an alarm in
@@ -621,9 +637,10 @@ episode, the threshold had to be set on in-sample scores, which separate the cla
 \section{A Capture Protocol for the Decisive Test}
 \label{sec:protocol}
 
-The pilot leaves two questions open that no change of detector can answer. The view always appears late, so time predicts
-the label, and one of the two sessions holds a single labelled episode, so a change of session is also a change in the
-amount of training data. We therefore designed a capture protocol that addresses both.
+The pilot leaves three questions open that no change of detector can answer. The view never appears in the first third of
+an episode, so time predicts the label. One of the two sessions holds a single labelled episode, so a change of session
+is also a change in the amount of training data. The labels describe what the operator was doing, so they can disagree
+with the image. The capture protocol addresses the first two, and an image-based label addresses the third.
 
 \paragraph{Design.}
 The protocol specifies six sessions on four days, grouped into two blocks of three sessions that replace S1 and S2.
@@ -634,25 +651,35 @@ each session contains six episode types: long and short approaches from marked s
 begin with both branches already in view, episodes that leave the view and return, episodes that follow a single
 branch, and episodes on a non-bifurcated vein. Episode order is randomised, hold durations are drawn per episode, and
 recording ends when the episode's script is complete rather than after a fixed time. A fixed phrase vocabulary is used
-for labelling, with ``follow the branches'' reserved for frames in which both lumens are visible and separate in the
-short-axis view, so that the label rule of our earlier study and the anatomical claim coincide.
+for the step descriptions.
 
 \paragraph{Same-day quality gates.}
-Each session must pass four gates on the day it is recorded: the within-session time-only AUROC must not exceed 0.65,
-the view onsets must span at least 15~s, the session must contain at least six target and four non-target episodes,
-and episode durations must vary. The pilot S2 session fails all four: its within-session time-only AUROC is
+Each session must pass four gates on the day it is recorded: the within-session time-only AUROC must not exceed 0.65;
+the view onsets must span at least 15~s between their 10th and 90th percentiles, with at least a quarter of them in the
+first third of their episode; the session must contain at least six target and four non-target episodes, and at least two
+that begin with the view; and the coefficient of variation of the episode durations must be at least 0.2. The pilot S2 session fails all four: its within-session time-only AUROC is
 \gateTimeAuroc{} and its onsets span \gateOnsetSpread~s.
 
 \paragraph{v2 dataset.}
 A new dataset has been recorded and labelled under this protocol (\TBD{number of sessions and episodes}), with
 episodes of 15 to 45~s. Every frame carries a step description, a scan phase, a gesture (slide, compress,
-decompress), a status (nominal, failure, recovery) and a failure class such as loss of the target view. It provides the two blocks of the main benchmark (Table~\ref{tab:main}), which uses the same head, threshold rule and
-metrics as the pilot and has not been run yet.
+decompress), a status (nominal, failure, recovery) and a failure class such as loss of the target view. It provides
+the two blocks of the main benchmark (Table~\ref{tab:main}), which has not been run yet.
+
+\paragraph{Changes from the pilot evaluation.}
+The benchmark keeps the shared head and the metrics of the pilot and changes five points, all fixed before any detector is
+scored. First, the branch label is judged from the image alone: a contact frame is positive if both branch lumens are
+visible and separated by tissue, whatever the operator was doing, and frames that cannot be judged are not scored.
+Second, frames described as scanning towards the branches, which the pilot left out, are scored under this label. Third,
+the threshold keeps its specificity target of 0.90 but is calibrated by leaving out one session of the training block at
+a time, not one episode. Fourth, with more than 15 test episodes the permutation test draws 100{,}000 random swaps
+instead of enumerating all of them. Fifth, the number of LoRA training steps is chosen for each direction inside its own
+training block, and every trained detector is run with three seeds.
 
 \begin{table}[t]
 \caption{Main benchmark on the v2 dataset (protocol of Section~\ref{sec:protocol}): branch-view AUROC on the held-out
-block in each direction, and non-target false-positive episodes (NT-FP) in replay. To be filled from the same scripts once
-the benchmark has been run.}
+block in each direction, and non-target false-positive episodes (NT-FP) in replay. The time-only row uses the position in the episode for the AUROC and the elapsed seconds in
+replay. To be filled once the benchmark has been run.}
 \label{tab:main}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -661,6 +688,8 @@ the benchmark has been run.}
 Method & A$\to$B & B$\to$A & NT-FP \\
 \midrule
 Time-only control & \TBD{} & \TBD{} & \TBD{} \\
+Raw pixels & \TBD{} & \TBD{} & \TBD{} \\
+Raw-pixel CNN & \TBD{} & \TBD{} & \TBD{} \\
 BIFURC-like classical & \TBD{} & \TBD{} & \TBD{} \\
 GR00T-H, frozen & \TBD{} & \TBD{} & \TBD{} \\
 \textbf{GR00T-H, LoRA (ours)} & \TBD{} & \TBD{} & \TBD{} \\
@@ -669,10 +698,12 @@ GR00T-H, frozen & \TBD{} & \TBD{} & \TBD{} \\
 \end{table}
 
 \paragraph{Decision criteria.}
-We fix the interpretation before the benchmark is run. VLA features carry branch-view information that transfers across
-sessions if LoRA-adapted GR00T-H exceeds the time-only control in both directions with $p<0.05$ in the paired test,
-exceeds the BIFURC-like pipeline, and keeps the non-target false-positive rate low in replay. If the control still wins,
-or if the false-positive rate stays high, the failure seen in the pilot persists on data recorded to weaken the timing cue.
+We fix the interpretation before the benchmark is run. We will conclude that VLA features carry branch-view information
+that transfers across sessions only if LoRA-adapted GR00T-H meets three conditions for each of its three seeds. In both
+directions, its AUROC exceeds that of the time-only control with $p<0.05$ in the paired test. In both directions, its
+AUROC also exceeds that of the BIFURC-like pipeline. In replay, it raises a false detection in at most
+\TBD{limit, to be fixed before scoring} of the non-target episodes, counted over both directions together. If any condition fails, we will not make this claim. If the control still wins, or if the
+false-positive limit is exceeded, the failure seen in the pilot persists on data recorded to weaken the timing cue.
 
 %% =====================================================================================================================
 \section{Discussion}
@@ -694,19 +725,21 @@ the recognition component, for which a score on held-out frames can be high beca
 Reporting a time-only value beside such a score requires no additional data.
 
 \paragraph{Clinical implications.}
-A robot that localises a venous bifurcation before puncture-site selection depends on its view detector in two ways. A
-detector whose threshold does not hold in a new session reports the bifurcation before the probe has touched the skin,
-or at every position along the vein, and gives the robot no usable stopping signal. A detector whose accuracy holds only in
-the session on which it was trained would need new labelled scans whenever the setup changes, which is not practical for
-each new patient. Before a
-learned view detector is trusted in this workflow, it should beat a time-only control on a held-out session and keep the
+These results come from a phantom, so they show what to check and not how a detector would perform on patients. A robot
+that localises a venous bifurcation before puncture-site selection would depend on its view detector in two ways. A
+detector whose threshold does not hold in a new session can report the bifurcation before the probe is in contact, or at
+every position along the vein, and then gives the robot no usable detection signal. A detector whose accuracy holds only
+in the session on which it was trained would need new labelled scans whenever the setup changes. Before a learned view
+detector is considered for this workflow, it should score above a time-only control on a held-out session and keep the
 false-positive rate low in replay, both on non-target veins and before acoustic contact.
 
 \paragraph{Separating veins is not detecting a branch.}
 On the same recordings, frozen GR00T-H does separate frames on the bifurcated vein from frames on the other veins (AUROC
 \R{groot_frozen_bmode}{vein_identity}{s1_to_s2}{auroc} against \R{time_only_frac}{vein_identity}{s1_to_s2}{auroc} for the
 time-only control). The phantom's veins lie at different depths, so this probably reflects lumen depth rather than
-branching anatomy, and a depth-matched phantom would be needed to test it.
+branching anatomy, and a depth-matched phantom would be needed to test it. This head was also trained on the single
+labelled S1 episode. A change of session and a small training set therefore do not make these features fail on every
+task, which makes the branch-view labels of that episode a more likely cause, but does not prove it.
 
 \paragraph{Limitations and future work.}
 The pilot has one usable episode in S1. This forces an in-sample threshold for S1$\to$S2, leaves S2$\to$S1 with a
@@ -730,10 +763,11 @@ remain to be studied.
 
 We tested whether per-frame detectors of a venous bifurcation in robotic ultrasound recognise the anatomy or rely on the
 clock or the recording session. On unseen episodes of the training session, raw pixels and the features of a
-vision-language-action model beat a control that sees only time. When the head was trained on the other pilot session,
-the same features fell below chance on the same test frames, the control ranked the
-frames best, and the thresholds of most image-based detectors no longer rejected negative frames. The pilot is too
-small, and its labels too uncertain, to name the cause, but it shows that a within-session score can mislead. We recommend that a per-frame view detector trained on
+vision-language-action model scored above a control that sees only time. When the head was trained on the single labelled
+episode of the other session, the same features fell below an AUROC of 0.5 on the same test frames, the control ranked the
+frames best, and the thresholds of most image-based detectors no longer rejected negative frames. In the reverse direction the
+control fell to chance level on the single test episode, so timing did not transfer reliably either. The pilot is too small, and its labels too
+uncertain, to name the cause, but it shows that a within-session score can mislead. We recommend that a per-frame view detector trained on
 demonstration recordings be reported with a time-only control, on a held-out session, and in replay over whole episodes
 before it is used to guide a needle. The capture protocol and the dataset recorded under it are intended to make that test possible on data in which timing explains little of the label.
 
@@ -749,7 +783,6 @@ before it is used to guide a needle. The capture protocol and the dataset record
 
 \input{generated/tab_faith}
 
-Table~\ref{tab:faith} lists every reproduced row for S1$\to$S2; the S2$\to$S1 rows are in
-\texttt{results/faithfulness.json}. Values are shown to four decimals because the check is for exact agreement.
+Table~\ref{tab:faith} lists every reproduced row for S1$\to$S2; the S2$\to$S1 rows agree within the same tolerance. Values are shown to four decimals because the check is for exact agreement.
 
 \end{document}
