@@ -1,4 +1,4 @@
-%% Anatomy, Clock or Session? Testing venous bifurcation-view detection in robotic ultrasound
+%% Finding venous bifurcations in robotic ultrasound with a vision-language-action model
 %% ACM primary article template (acmart, sigconf). Every result number comes from generated/macros.tex and
 %% generated/tab_*.tex, written by scripts/make_paper_assets.py from results/. Do not type numbers into this file.
 %% Red [TBD: ...] marks are either main-study (v2 dataset) results or citations still to be added.
@@ -20,7 +20,8 @@
 
 \begin{document}
 
-\title{Anatomy, Clock or Session? Testing Venous Bifurcation-View Detection in Robotic Ultrasound}
+\title[Finding Venous Bifurcations with a VLA Model]{Finding Venous Bifurcations in Robotic Ultrasound with a
+Vision-Language-Action Model: A Pilot Study Across Recording Sessions}
 
 \author{Author One}
 \affiliation{\institution{Affiliation placeholder}\city{City}\country{Country}}
@@ -30,27 +31,20 @@
 \email{author.two@placeholder.org}
 
 \begin{abstract}
-In ultrasound-guided venous access, the bifurcation of a vein is a landmark that the operator looks for in the
-short-axis view when choosing a puncture site. A scanning robot needs the same ability, and the image encoders of
-vision-language-action (VLA) models are an attractive basis for it. A detector can, however, score well without
-recognising the anatomy: in teleoperated recordings the view tends to appear at a characteristic time, and frames of one
-recording session resemble each other. We test per-frame bifurcation-view detection against both explanations. We compare
-a raw-pixel classifier, a convolutional network, a classical lumen-segmentation pipeline, the image encoders of two
-imitation-learning policies, and the GR00T-H VLA under four adaptation regimes. All share one classification head and
-one threshold rule. Each is tested on a recording session that was not used to train its head and is compared with a
-control that sees only time. In a pilot of \nEpisodes{} episodes on a vascular-access phantom scanned by a UR7e robot,
-raw-pixel and GR00T-H features reach an area under the ROC curve (AUROC) of \DG{groot_lora}{same} to \DG{pixels}{same}
-on unseen episodes of the session on which the head was trained, above the control (\DG{time_only_frac}{same}). When
-the head is trained instead on the single labelled episode of the other session, the same features fall to between
-\DG{groot_frozen_bmode}{fwd} and \DG{pixels}{fwd} on the same test frames, while the control reaches
-\DG{time_only_frac}{fwd}. In the reverse direction, tested on that one episode, the control falls to
-\DG{time_only_frac}{rev} and raw pixels reach \DG{pixels}{rev}, so timing does not transfer reliably either. The
-decision threshold also fails on the new session: \nImgFirst{} of the \nImgDet{} image-based detectors replayed over
-whole episodes reach a specificity of only \RB{groot_lora}{s1_to_s2}{spec} to \RB{raw_cnn}{s1_to_s2}{spec}, instead of
-the 0.90 for which they were calibrated. The pilot cannot separate the change of session from the small training set or
-from errors in the labels, which are still under review. It does show that a high within-session score did not carry
-over when the training data came from another session. We contribute the test, the pilot evidence, and a capture protocol
-designed to separate the view from elapsed time. A dataset recorded under this protocol has not been scored yet.
+Before a vein is punctured under ultrasound guidance, the operator traces it to find where it divides, because a
+bifurcation affects the choice of puncture site. A robot that scans a vein must find the same landmark. We ask whether a
+vision-language-action (VLA) model can do this. We take the image features of GR00T-H, a VLA model for medical robotics, adapt
+them with low-rank adaptation (LoRA), and use a small classifier to decide, for every ultrasound frame, whether both
+branches are visible. We compare this detector with simpler image models and with a control that sees only time, and we
+test it on a recording session that was not used for training. In a pilot of \nEpisodes{} episodes on a vascular-access
+phantom scanned by a UR7e robot, the LoRA features reach an area under the ROC curve (AUROC) of \DG{groot_lora}{same}
+when the classifier is trained on other episodes of the test session, but only
+\R{groot_lora}{branch_view}{s1_to_s2}{auroc} when it is trained on the other session. Raw pixels fall in the same way, from
+\DG{pixels}{same} to \DG{pixels}{fwd}. In replay, the threshold set on the training session also fails, and the detector
+raises an alarm before the probe touches the phantom. The pilot therefore does not show that the VLA model finds the bifurcation.
+It cannot say why either, because the other session has a single labelled episode and many of its labels disagree with
+the images. For the decisive test, we contribute a capture protocol, an image-based labelling rule and a decision rule
+that is fixed in advance. A larger dataset has been recorded under this protocol and has not been scored yet.
 \end{abstract}
 
 \begin{CCSXML}
@@ -86,63 +80,59 @@ vision-language-action models, shortcut learning, session-held-out evaluation}
 %% =====================================================================================================================
 \section{Introduction}
 
-Ultrasound guidance is widely used for central and difficult peripheral venous access, because imaging the target
-vessel in real time improves first-attempt success and reduces mechanical complications compared with
-landmark-based puncture; for the internal jugular vein this is supported by a Cochrane review of 35
-studies~\cite{brass2015ultrasound}. The procedure depends on the operator: in
-one study of peripheral access, learners needed 15 to 26 attempts to reach a success rate above
-88\%~\cite{stolz2016learning}. The clinician must keep the vessel
-centred in the short-axis (transverse) view, press lightly enough not to collapse the vein, and select a puncture site
-where the vein is wide enough and neither too shallow nor too deep~\cite{witting2010width}. Venous
-bifurcations matter in this decision. Practical guidance for ultrasound-guided cannulation advises tracing the vein
-before puncture to identify bifurcations, clots and valves~\cite{acep2021tips}, and a cadaver study of the superficial
-forearm veins found more than half of the valves at confluences, junctions and
-branches~\cite{shima1992valves}. A bifurcation is also a visible landmark for the position of the probe along the vessel. Robotic systems that scan a
-vessel and plan a needle insertion are an active line of
-research~\cite{morales2024bifurc,raina2026aura,koskinopoulou2023dual}, and such a robot needs a component that
-recognises, frame by frame, when the bifurcation of the target vein is in view: two separate anechoic lumens where
-there was one.
+Ultrasound guidance is widely used for central and difficult peripheral venous access. For the internal jugular vein, a
+Cochrane review of 35 studies found that it improves first-attempt success and reduces complications compared with
+puncture by anatomical landmarks~\cite{brass2015ultrasound}. The result still depends on the operator: in one study of
+peripheral access, learners needed 15 to 26 attempts to reach a success rate above 88\%~\cite{stolz2016learning}. The operator
+must keep the vein centred in the short-axis (transverse) view, press lightly enough not to collapse it, and choose a
+puncture site where it is wide enough and neither too shallow nor too deep~\cite{witting2010width}. Bifurcations matter in
+this choice. Practical guidance advises tracing the vein before puncture to identify bifurcations, clots and
+valves~\cite{acep2021tips}, and in a cadaver study of the superficial forearm veins more than half of the valves lay at
+confluences, junctions and branches~\cite{shima1992valves}. A bifurcation also shows where along the vein the probe is.
 
-At the same time, robot learning for ultrasound is moving from task-specific controllers towards learned visuomotor
-policies~\cite{chen2025ultradp,jiang2025ultrabot,wang2026ultrahit} and general vision-language-action (VLA)
-models~\cite{rt2,openvla,octo,pi0,groot_n1}. These models contain large pretrained image encoders, so it is natural to
-ask whether their features can serve as the perception layer of a scanning robot: if a VLA has been trained on
-ultrasound demonstrations, does its representation already know where the bifurcation is?
+Robots that scan a vessel and plan a needle insertion are an active line of
+research~\cite{morales2024bifurc,raina2026aura,koskinopoulou2023dual}. Such a robot has to recognise, frame by frame, when
+the bifurcation is in view, that is, when one anechoic lumen has become two. Vision-language-action (VLA) models are a
+promising basis for this step. They combine a large pretrained image encoder with language input and robot
+actions~\cite{rt2,openvla,octo,pi0,groot_n1}, and they have started to control ultrasound
+probes~\cite{zhang2026usvla,wu2026forceuvla}. If the features of the model that moves the probe also show where the vein
+divides, the robot does not need a separate perception network. However, the VLA studies we reviewed score whether the robot
+completes a scan. We did not find one that measures, frame by frame, whether the features of the model recognise a bifurcation.
 
-Answering this question requires more care than a held-out accuracy figure, because two cues other than the anatomy can
-produce one. The first is the clock. Teleoperated scans have a strong temporal structure: the probe is lowered until
-acoustic contact is made, the operator searches along the vessel, and the episode typically ends at the target view. A
-classifier can therefore learn \emph{when} in a scan the target tends to appear instead of \emph{what} it looks like,
-much as a trainee who knows the order of a scan protocol could name the next view without looking at the screen. The
-second is the session. Episodes recorded in one sitting can share phantom placement, coupling, image settings and the
-operator's routine, so a classifier tested on another episode of the same session may rely on an appearance that the
-next session does not reproduce. Both are forms of shortcut learning~\cite{geirhos2020shortcut}, and the second is
-closely related to the site and acquisition confounds documented in medical imaging~\cite{zech2018confound}. In our
-earlier study~\TBD{cite: earlier study, or anonymise}, a classifier on fine-tuned GR00T-H features scored a
-branch-view AUROC of 0.18 on a held-out session, while a model given only the frame's position in its episode scored
-0.87. An AUROC of 1 means that every frame showing the view is ranked above every frame without it, and 0.5 is chance.
+A high score on test frames is not enough to show this, because two cues other than the anatomy can produce it. The first is time.
+In a teleoperated scan, the probe is lowered, the operator searches along the vein, and the target view often comes near the end. A
+classifier can then learn \emph{when} the view appears instead of \emph{what} it looks like. The second is the recording session.
+Episodes recorded in one sitting can share the position of the phantom, the acoustic coupling and the image settings, and
+a classifier can rely on an appearance that the next session does not repeat. Both are forms of shortcut
+learning~\cite{geirhos2020shortcut}, and the second is known from medical imaging across
+hospitals~\cite{zech2018confound}. We met the problem in our earlier study~\TBD{cite: earlier study, or anonymise}, in
+which a classifier on fine-tuned GR00T-H features reached a branch-view AUROC of only 0.18 on a new session. An AUROC of 1 means that
+every frame with the view is ranked above every frame without it, and 0.5 is chance.
 
-Neither control is new in itself. Recent audits compare robot failure monitors~\cite{li2026egooddball} and surgical
-video models~\cite{rodriguez2026routine} with predictors that see no image, and frozen medical foundation models are
-known to lose accuracy across acquisition domains~\cite{sharma2026hematology}. What has not been reported, to our
-knowledge, is both controls applied together, frame by frame, to the detection of an anatomical landmark in robotic
-ultrasound, including the features of a VLA. This paper does so for the venous bifurcation. Our contributions are:
-\begin{itemize}
-  \item \textbf{A test for two shortcuts.} Image networks, policy encoders, a classical
-  lumen-segmentation pipeline and GR00T-H under four adaptation regimes share one head and one threshold rule. Each is
-  compared with a detector that sees only time and tested on a session not used to train its head. All except the
-  action-fine-tuned negative control are also replayed over whole episodes (Section~\ref{sec:method}).
-  \item \textbf{Pilot evidence that a within-session score is not enough.} Features that score above the time-only control
-  when training and test episodes come from one session fall below an AUROC of 0.5 on the same test frames when the head
-  is trained on the single labelled episode of the other session. The cause may be the session, the amount of training
-  data or the labels, and the pilot cannot tell which. The decision threshold fails as well: in replay, most image-based detectors are above it from the first frame of
-  every episode, before the probe touches the phantom (Section~\ref{sec:results}).
-  \item \textbf{A capture protocol that weakens the timing cue}, with four quality gates that are checked on the day of
-  recording and that the pilot fails, and a dataset recorded under it for the decisive test, which
-  has not been scored yet (Section~\ref{sec:protocol}).
-\end{itemize}
-The evidence comes from a pilot of ten episodes on one phantom, and we state for each result what it can and cannot
-support.
+In this paper, we test whether GR00T-H~\cite{groot_h_checkpoint}, a VLA model specialised for medical robotics, can find the
+bifurcation of a vein in a phantom scanned by a UR7e robot. We use the model as an image encoder: a small classifier reads its
+ultrasound features, while its language input and its action output play no part in the decision. The encoder is either left unchanged or
+adapted to the task, and each version is compared with simpler image models and with a control that sees only
+time. Such controls have been used to audit robot failure monitors~\cite{li2026egooddball} and surgical video
+models~\cite{rodriguez2026routine}; we apply them to an anatomical landmark in robotic ultrasound.
+Our contributions are:
+\begin{enumerate}
+  \item \textbf{A bifurcation detector built on a VLA model.} We adapt GR00T-H with LoRA to decide in every B-mode
+  frame whether both branches are visible. We compare it with the unchanged model, full fine-tuning, fine-tuning
+  on robot actions, two policy encoders, a convolutional network, raw pixels and a classical segmentation pipeline, all
+  with the same classification head and threshold rule (Section~\ref{sec:method}).
+  \item \textbf{A test of what the detector has learned.} Every detector is compared with the time-only control and
+  tested on a session that was not used to train its head. All except the action-fine-tuned model are also replayed over
+  whole episodes, where a false alarm on another vein or before contact counts against them (Section~\ref{sec:protocol-eval}).
+  \item \textbf{Pilot evidence that a high score within one session does not carry over.} The GR00T-H features score well on
+  new episodes of the session on which the head was trained, and below chance when the head is trained on the other
+  session. Raw pixels also score well in the first case, so this score alone is no evidence that a VLA model is needed (Section~\ref{sec:results}).
+  \item \textbf{A plan for the decisive test.} It consists of a capture protocol with four quality gates that weakens the
+  timing cue, labels taken from the image and not from the operator's action, and a decision rule fixed before scoring.
+  A dataset recorded under this protocol has not been scored yet (Section~\ref{sec:protocol}).
+\end{enumerate}
+The pilot has ten episodes on one phantom, and only one labelled episode in the smaller session. We therefore present
+its results as a reason for the larger test and not as a verdict on VLA models.
 
 %% =====================================================================================================================
 \section{Related Work}
@@ -193,8 +183,8 @@ insertion, and Koskinopoulou et al.~\cite{koskinopoulou2023dual} combine ultraso
 venous-access system. Carotid bifurcations have also been segmented in tracked free-hand ultrasound for biomechanical
 modelling~\cite{deruijter2020carotid}. None of these works reports a frame-level branch-view AUROC on a
 vascular-access phantom, so their figures are not commensurable with ours and we do not compare against them
-numerically. Because BIFURC is the closest published detector of the same landmark, we reimplement its structure,
-lumen segmentation followed by skeleton branch points, as a classical baseline on our frames.
+numerically. BIFURC needs the pose of the probe and a sequence of frames, so it cannot be applied to single frames as our task
+requires. We take only its first step, the segmentation of the lumens, and build a simple single-frame baseline on it.
 
 \paragraph{View and plane detection.}
 Standard-plane detection in fetal ultrasound, exemplified by SonoNet~\cite{baumgartner2017sononet}, is the closest
@@ -403,7 +393,7 @@ began, is causal and is used for replay.
   \label{fig:groot}
 \end{figure}
 
-\paragraph{GR00T-H}
+\paragraph{GR00T-H.}
 GR00T-H~\cite{groot_h_checkpoint} couples the Cosmos-Reason2-2B vision-language backbone (a Qwen3-VL model truncated
 to 16 language layers) with a diffusion-transformer action head. Each camera image yields 64 visual tokens. Our feature
 is the backbone output, the representation that the action head reads, averaged over the 64 tokens of the ultrasound
@@ -452,7 +442,8 @@ for these three encoders only the S1$\to$S2 direction is held out.
 The \emph{raw-pixel} row is the baseline of our earlier study: the frame block-averaged to $48\times64$ pixels and normalised
 by its mean intensity. The \emph{raw-pixel CNN} is a four-block convolutional network trained end to end on the training
 session with the same focal loss and augmentation, whose pooled feature is passed to the shared head. The
-\emph{BIFURC-like} pipeline follows the structure of BIFURC~\cite{morales2024bifurc}: median filtering against speckle,
+\emph{BIFURC-like} pipeline is a classical single-frame baseline. Like BIFURC~\cite{morales2024bifurc}, it starts by segmenting the
+lumens, but it does not track them in 3D across probe poses, so its score says nothing about BIFURC itself. It uses median filtering against speckle,
 Otsu segmentation of the anechoic lumen~\cite{otsu1979} within a depth band, morphological clean-up,
 skeletonisation~\cite{zhang1984thinning} and detection of skeleton branch points. Its score combines the presence of
 two separate lumens and of a branch point in the central region of the image. Its parameters were fixed a priori and
@@ -485,9 +476,12 @@ the change does and does not explain (Section~\ref{sec:results-why}), and replay
 On unseen episodes of S2, with the head trained on the other S2 episodes, image features appear to solve the task
 (Figure~\ref{fig:degradation}, open markers). Raw pixels reach an AUROC of \DG{pixels}{same}, frozen GR00T-H
 \DG{groot_frozen_bmode}{same}, action-fine-tuned GR00T-H (one of three seeds) \DG{groot_action_ft_s43_us}{same} and LoRA-adapted GR00T-H
-\DG{groot_lora}{same}, all above the time-only control at \DG{time_only_frac}{same}. The exception is the BIFURC-like
-pipeline at \DG{bifurc_like}{same}. A study that stopped here would report a working detector and would conclude that it
-uses more than the clock. The high score of raw pixels is a first warning, since this baseline has no learned representation of vessels. All of these values rest on the three S2 episodes that contain the view, and we do not test the differences between
+\DG{groot_lora}{same}, all above the time-only control at \DG{time_only_frac}{same}. This lead is partly an effect of the scoring. The
+value of the control pools the scores of heads fitted in different leave-one-out folds. The position in the episode, taken directly
+without a fitted head, ranks the same frames with an AUROC of \R{time_only_frac}{branch_view}{s1_to_s2}{auroc}. The GR00T-H
+features are therefore at most slightly ahead of time, and only raw pixels are clearly ahead. The exception is the BIFURC-like
+pipeline at \DG{bifurc_like}{same}. A study that stopped here would report a working detector. The high score of raw pixels is a first warning, since this
+baseline has no learned representation of vessels. All of these values rest on the three S2 episodes that contain the view, and we do not test the differences between
 them.
 
 \subsection{New session: the image features fail}
@@ -532,7 +526,10 @@ The reverse direction does not repeat the advantage of the clock. Trained on S2 
 \R{time_only_frac}{branch_view}{s2_to_s1}{auroc} and raw pixels reach \R{pixels}{branch_view}{s2_to_s1}{auroc}, while
 frozen and LoRA-adapted GR00T-H stay at \R{groot_frozen_bmode}{branch_view}{s2_to_s1}{auroc} and
 \R{groot_lora}{branch_view}{s2_to_s1}{auroc}. This direction has a single test episode, so it provides no measure of
-uncertainty, but it suggests that timing learned in one session need not hold in another.
+uncertainty, but it suggests that timing learned in one session need not hold in another. The high value of the control in
+S1$\to$S2 must be read with the same care. In the single S1 training episode, the positive and the negative frames lie at almost
+the same mean position. The head of the control has only one input, so it can only rank later frames higher or
+lower, and here the data barely decide which. The opposite sign would have ranked the S2 frames as badly as they are now ranked well.
 
 \subsection{What could explain the failure}
 \label{sec:results-why}
@@ -566,8 +563,8 @@ The two tests in Figure~\ref{fig:degradation} share their test frames but not th
 the head learns from six episodes, and in S1 from one. The drop is therefore consistent with features that encode the
 session, but also with a head that has seen too few examples. The reverse direction does not
 settle this. It keeps the larger training set and the GR00T-H features still fail, but its only test episode is the same
-S1 episode. Training the S2 head on a single episode would separate these two explanations. The labels are a third candidate: the S1 episode contains frames labelled negative that show two lumens
-(Figure~\ref{fig:teaser}, third panel), and a head trained on them learns a different distinction from the one tested in
+S1 episode. Training the S2 head on a single episode would separate these two explanations. The labels are a third candidate. We viewed evenly spaced frames from the
+negatives of the S1 episode, and all of them show two lumens (Figure~\ref{fig:teaser}, third panel). A head trained on such labels learns a different distinction from the one tested in
 S2. The same episode is the whole training set of S1$\to$S2 and the whole test set of S2$\to$S1, so errors in its
 labels would affect both directions. The pilot cannot separate the three explanations. What it shows without choosing
 between them is that the within-session score did not predict the score obtained when the training data came from the
@@ -724,12 +721,11 @@ false-positive limit is exceeded, the failure seen in the pilot persists on data
 
 \paragraph{Anatomy, clock or session?}
 The pilot does not show that any detector recognises the bifurcation, and it does not reduce the result to a single
-shortcut. Time alone ranks the frames well in S2, but not in S1. The image features rank them better than
-time within S2, but a head trained on S1 does not transfer. Whether the cause is the session, the small training set or the
+shortcut. Time alone ranks the frames well in S2, but not in S1. Within S2, raw pixels rank them clearly better than time and
+the GR00T-H features at most slightly better, but a head trained on S1 does not transfer. Whether the cause is the session, the small training set or the
 labels remains open. The three elements of the test are complementary. The time-only control shows how well timing
 predicts the label, the change of session shows whether the learned cue transfers, and the replay shows whether the
-threshold does. Without the change of session, four of the five image-based detectors in Figure~\ref{fig:degradation} would have been reported as accurate and better
-than the clock.
+threshold does. Without the change of session, four of the five image-based detectors in Figure~\ref{fig:degradation} would have been reported as accurate.
 
 \paragraph{Relation to published systems.}
 Systems for robotic carotid scanning have been tested on more subjects than our pilot, and their success on people not seen in
@@ -761,8 +757,8 @@ view, and no comparison remains significant after correction. The numbers descri
 generalised. All results use one phantom and one operator, and every
 trained detector was run with a single seed except the action-fine-tuned control; the v2 benchmark will use three seeds
 per trained detector. The pilot labels are model-assisted drafts that were not independently reviewed. They describe the operator's action, and
-some disagree with the image: Figure~\ref{fig:teaser} shows a frame of the only labelled S1 episode that is labelled
-negative although two lumens are visible. Errors of this kind can lower the score of an image-based detector without
+many disagree with the image: in the only labelled S1 episode, every negative frame that we viewed shows two lumens
+(Figure~\ref{fig:teaser} gives one example). Errors of this kind can lower the score of an image-based detector without
 affecting the clock, so the cross-session values should be read with that in mind until the review is complete. The
 BIFURC-like baseline was not tuned, and its branch-point term fires on almost every frame, so its scores say little about
 what a tuned classical pipeline, or BIFURC itself, can achieve. The single-frame head cannot use image dynamics, and the pooled image feature cannot
@@ -774,13 +770,11 @@ remain to be studied.
 \section{Conclusion}
 \label{sec:conclusion}
 
-We tested whether per-frame detectors of a venous bifurcation in robotic ultrasound recognise the anatomy or rely on the
-clock or the recording session. On unseen episodes of the training session, raw pixels and the features of a
-vision-language-action model scored above a control that sees only time. When the head was trained on the single labelled
-episode of the other session, the same features fell below an AUROC of 0.5 on the same test frames, the control ranked the
-frames best, and the thresholds of most image-based detectors no longer rejected negative frames. In the reverse direction the
-control fell to chance level on the single test episode, so timing did not transfer reliably either. The pilot is too small, and its labels too
-uncertain, to name the cause, but it shows that a within-session score can mislead. We recommend that a per-frame view detector trained on
+We asked whether the image features of a vision-language-action model can find a venous bifurcation in robotic ultrasound.
+The pilot does not show that they can. On new episodes of the session on which the head was trained, the GR00T-H features scored
+well, but so did raw pixels, and time alone came close. When the head was trained on the single labelled episode of the other session, the
+same features fell below an AUROC of 0.5 on the same test frames, and the thresholds of most image-based detectors no longer rejected negative
+frames. The pilot is too small, and its labels too uncertain, to name the cause, but it shows that a score within one session can mislead. We recommend that a per-frame view detector trained on
 demonstration recordings be reported with a time-only control, on a held-out session, and in replay over whole episodes
 before it is used to guide a needle. The capture protocol and the dataset recorded under it are intended to make that test possible on data in which timing explains little of the label.
 
