@@ -1,4 +1,4 @@
-# paper/ — "Vision-Language-Action Model for Venous Bifurcation Detection in Robotic Ultrasound: A Pilot Study Across Sessions"
+# paper/ — "Can a VLA Find Venous Bifurcations in Ultrasound?"
 
 The AIR 2027 paper: a pilot study, six two-column pages including references. ACM primary article template (`acmart`).
 `main.tex` is set to the single-column anonymous submission layout; the commented line below it gives the two-column length
