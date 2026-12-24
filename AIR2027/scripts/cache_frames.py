@@ -20,12 +20,11 @@ from pathlib import Path
 import av
 import numpy as np
 import pandas as pd
-from skimage.transform import resize
 
 from bifdet.data.dataset import dataset_fps
+from bifdet.data.frames import SIZE, to_model_size
 from bifdet.utils.io import LABELS, RESULTS, dataset_root
 
-SIZE = (256, 256)
 KEY = "observation.images.ultrasound"
 VIDEO_PATH = "videos/{video_key}/chunk-{chunk_index:03d}/file-{file_index:03d}.mp4"
 
@@ -72,8 +71,7 @@ def main() -> int:
         with av.open(str(p)) as c:
             for k, f in enumerate(c.decode(video=0)):
                 if k in d:
-                    out[d[k]] = resize(f.to_ndarray(format="gray"), SIZE, order=1, preserve_range=True,
-                                       anti_aliasing=True).round().clip(0, 255).astype(np.uint8)
+                    out[d[k]] = to_model_size(f.to_ndarray(format="gray"))
                     found += 1
                 if k >= last:
                     break

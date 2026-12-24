@@ -8,6 +8,7 @@ check (limit: 6 pages). Compile with pdfLaTeX and BibTeX.
   (`\R{method}{task}{split}{key}`, `\RB`, `\ST`, `\DG`, `\WE`, counts). Its one table is built from these macros.
 - `figures/`: PDF images. The paper uses `fig_overview` (the teaser, drawn by `scripts/make_teaser_figure.py`), `fig_system`, `fig_task`, `fig_teaser`, `fig_degradation` and `fig_timelines`.
 - `generated/` and the graphs are written by `python scripts/make_paper_assets.py` from `results/`.
+- **Overleaf:** `python scripts/make_overleaf_paper.py` writes `AIR27-VeinVLA.zip` with only the files `main.tex` uses.
 - Not in the paper any more: the capture protocol, the empty v2 table, the ablations and the check against the earlier study.
   They are in the git history of `main.tex` (last version: commit `9221de6`).
 - Before submission: the authors check the AI-use declaration. Author names are added only after review.

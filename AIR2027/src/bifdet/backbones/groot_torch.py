@@ -73,6 +73,13 @@ class GrootTorchEncoder:
         self.lora = True
         return sum(p.numel() for p in self.backbone.model.parameters() if p.requires_grad)
 
+    def load_lora(self, adapter_dir: Path) -> None:
+        """Trained adapters of scripts/train_groot.py (results/adapters/<name>), for inference only."""
+        from peft import PeftModel
+
+        self.backbone.model = PeftModel.from_pretrained(self.backbone.model, str(adapter_dir), is_trainable=False)
+        self.lora = True
+
     def unfreeze_all(self) -> int:
         """Full fine-tune: every vision-block and kept language-layer weight trainable, held in fp32 (bf16 weights
         would round away updates at lr 1e-5); compute stays bf16 under autocast. Embeddings and lm_head stay frozen

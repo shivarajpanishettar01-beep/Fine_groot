@@ -226,6 +226,7 @@ data/splits/  <split>_{train,test}.json
 reference/    the source paper's summary JSONs (numbers the faithfulness check must reproduce)
 src/bifdet/   data/ backbones/ heads/ detection/ train/ eval/ baselines/ utils/ methods.py
 scripts/      build_labels, build_splits, check_faithfulness, cache_frames, score_bifurc_like, train,
+              export_live_detector, run_live, summarise_live (docs/LIVE_DETECTION.md; not run yet),
               evaluate_frame, evaluate_robot, run_ablations, run_stats, make_table1-4, make_fig_*
 figures/      fig_architecture.tex, fig_detection_rule.tex (TikZ; needs pdflatex, not installed here)
 results/      scores/ calibration/ metrics/ robot/ stats/ features/ frames/ tables/ figures/
