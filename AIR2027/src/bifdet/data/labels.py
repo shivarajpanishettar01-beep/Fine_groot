@@ -29,7 +29,8 @@ things are derived from it:
      0 = probe in contact, and the above is not true        -> scored as a negative if the probe is on the bifurcated
          vein, "toward the branches" frames included; on another vein or sliding it stays outside the task
     -1 = no contact, or cannot be judged                    -> never scored
-   The description still gives the phase and the vein.
+   The description still gives the phase and the vein. With it comes `view_state` (docs/LABEL_RULE.md); its state `split`
+   (branches still joining) is stored as `branch_joining` and is used by the replay only.
 """
 from __future__ import annotations
 
@@ -42,6 +43,9 @@ import pandas as pd
 DESCRIPTION_COLUMN = "observation.meta.step_description"
 BRANCH_VISIBLE = "branch_visible"
 BRANCH_VISIBLE_COLUMNS = (BRANCH_VISIBLE, "observation.meta.branch_visible")     # accepted names in the dataset
+
+VIEW_STATE = "view_state"
+JOINING = "branch_joining"
 
 # ---- copied unchanged from rss27 usintent/leakage/visibility.py (RUN4) -------------------------------------------
 BRANCH_PHRASES = ("branches of",)
@@ -132,6 +136,14 @@ def segments_to_frame_labels(segments: Sequence[Segment], fps: float) -> pd.Data
     return pd.DataFrame(rows, columns=["episode", "frame_idx", "t", "phase", "description"])
 
 
+def view_state_from_segments(df: pd.DataFrame, segments: pd.DataFrame) -> np.ndarray:
+    """The `view_state` column of the same file, one value per row of `df`."""
+    names = sorted(segments[VIEW_STATE].unique())
+    code = segments[[c for c in segments.columns if c != BRANCH_VISIBLE]].assign(
+        **{BRANCH_VISIBLE: segments[VIEW_STATE].map(names.index)})
+    return np.array(names, dtype=object)[branch_visible_from_segments(df, code).astype(int)]
+
+
 def branch_visible_from_segments(df: pd.DataFrame, segments: pd.DataFrame) -> np.ndarray:
     """Reviewed segments (episode, start_frame, end_frame, branch_visible; both ends inclusive) -> one value per row of
     `df`. Every frame must be covered exactly once."""
@@ -173,6 +185,7 @@ def frame_labels(df: pd.DataFrame, episode_to_session: dict[int, str], fps: floa
     both_branches_visible (paper's branch positive), both_branches_strict, branch_task, vein_task.
     If `df` has a `branch_visible` column, both_branches_visible and branch_task come from it (module docstring, 3), and
     `branch_unjudged` marks frames that could not be judged (kept out of the hard negatives too).
+    If it also has `view_state`, `branch_joining` marks the frames in which the branches are still joined.
     """
     df = df.sort_values(["episode_index", "frame_index"]).reset_index(drop=True)
     d = normalise(df[DESCRIPTION_COLUMN])
@@ -212,6 +225,10 @@ def frame_labels(df: pd.DataFrame, episode_to_session: dict[int, str], fps: floa
     })
     if unjudged is not None:
         out["branch_unjudged"] = unjudged
+    if VIEW_STATE in df.columns:
+        out[JOINING] = (df[VIEW_STATE] == "split").to_numpy()
+        if unjudged is None or (v[out[JOINING].to_numpy()] != -1).any():
+            raise ValueError("frames in the state `split` must have branch_visible = -1 (docs/LABEL_RULE.md, section 4)")
     return out
 
 

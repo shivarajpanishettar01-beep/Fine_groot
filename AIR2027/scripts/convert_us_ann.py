@@ -2,10 +2,9 @@
 """US_ANN export -> reviewed branch labels, the CSV that scripts/build_labels.py --branch-labels reads.
 
     python scripts/convert_us_ann.py --export <us_ann exports/NAME> --dataset <LeRobot export> --episodes <map> \
-        --annotator <name> --split-as {1,0,-1} --out data/v2/labels/branch_segments.csv
+        --annotator <name> --out data/v2/labels/branch_segments.csv
 
 --episodes: JSON {"0": "<session>/<ep>", ...} or the meta/episodes.jsonl of US_ANN's language export.
---split-as: label of the frames where the two branches are still joining (docs/LABEL_RULE.md, section 4).
 --annotator: several names are tried in order for each episode, e.g. the lead first, then the annotators.
 
 Every change of state must have been looked at by a person within ten frames. If not, the frames are listed and nothing is
@@ -32,7 +31,6 @@ def main() -> int:
     ap.add_argument("--dataset", type=Path, required=True)
     ap.add_argument("--episodes", type=Path, required=True)
     ap.add_argument("--annotator", nargs="+", required=True)
-    ap.add_argument("--split-as", type=int, choices=[1, 0, -1], required=True)
     ap.add_argument("--only", type=int, nargs="+", default=None, help="dataset episodes, e.g. the second rater's 10%%")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--draft", action="store_true")
@@ -61,7 +59,7 @@ def main() -> int:
         if todo:
             problems.append(f"episode {e} ({ids[e]}, {who}): not reviewed near US_ANN frames {todo}")
         s = np.array(states, dtype=object)[j]
-        parts.append(U.segments(e, g["frame_index"].to_numpy(), s, U.branch_visible(s, a.split_as)))
+        parts.append(U.segments(e, g["frame_index"].to_numpy(), s, U.branch_visible(s)))
         n = pd.Series(s).value_counts()
         print(f"episode {e:3d} {ids[e]:32s} {who:12s} " + "  ".join(f"{k} {int(n.get(k, 0))}" for k in U.VIEW_STATES))
     for p in problems:

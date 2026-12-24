@@ -7,6 +7,10 @@ Crossings inside the refractory window are ignored.
 `match_events`: for each human onset, the first event within +/- tol_s of it is a TP. Every other event is an FP.
 An onset with no event within +/- tol_s is an FN. This is the spec's definition, applied literally: a second
 event near the same onset counts as an FP.
+
+Joining stretches (v2 only; docs/LABEL_RULE.md, state `split`): the two branches are still joined, so the frame is not
+scored. The bifurcation is already in the image, so an event there is never an FP. If the stretch leads straight into a
+view, its first event is the TP of that view, however long the stretch is. Without `joining` the rule is the pilot's.
 """
 from __future__ import annotations
 
@@ -61,15 +65,23 @@ def events_from_scores(scores: Sequence[float], times: Sequence[float], theta: f
     return out
 
 
-def match_events(events: Sequence[Event], onsets: Sequence[float], tol_s: float = 1.0) -> Match:
+JOIN_GAP_S = 0.2       # a joining stretch that ends at most this long before an onset leads straight into it
+
+
+def match_events(events: Sequence[Event], onsets: Sequence[float], tol_s: float = 1.0,
+                 joining: Sequence[tuple[float, float]] = ()) -> Match:
+    """`joining`: (start, end) of the stretches in which the branches are still joined, in seconds."""
     m = Match()
     used: set[int] = set()
     for on in sorted(onsets):
-        hit = next((k for k, ev in enumerate(events) if k not in used and abs(ev.t - on) <= tol_s), None)
+        start = min((a for a, b in joining if a < on and 0 <= on - b <= JOIN_GAP_S), default=on)
+        hit = next((k for k, ev in enumerate(events) if k not in used and
+                    (abs(ev.t - on) <= tol_s or start <= ev.t <= on)), None)
         if hit is None:
             m.fn.append(float(on))
         else:
             used.add(hit)
             m.tp.append((float(on), events[hit]))
-    m.fp = [ev for k, ev in enumerate(events) if k not in used]
+    m.fp = [ev for k, ev in enumerate(events)
+            if k not in used and not any(a <= ev.t <= b for a, b in joining)]
     return m

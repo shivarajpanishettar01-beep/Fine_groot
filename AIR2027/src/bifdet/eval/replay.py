@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from bifdet.data.labels import task_frames, view_windows
+from bifdet.data.labels import JOINING, task_frames, view_windows
 from bifdet.data.splits import Split
 from bifdet.detection.calibrate import load_threshold
 from bifdet.eval.robot_metrics import replay_episode, robot_metrics
@@ -37,11 +37,12 @@ def replay(method: str, task: str, split: Split, labels: pd.DataFrame, features:
                             "labelled task frames)")
     score = head.predict_proba(x)[:, 1]
     wins = view_windows(labels, column=window_column)
+    join = view_windows(labels, merge_gap_s=0.0, column=JOINING) if JOINING in labels.columns else {}
     per = []
     for e in sorted(test["episode"].unique()):
         w = (test["episode"] == e).to_numpy()
         r = replay_episode(test.loc[w, "t"].to_numpy(), score[w], wins.get(int(e), []), cal["theta"],
-                           refractory_s, tol_s)
+                           refractory_s, tol_s, join.get(int(e), []))
         r["episode"] = int(e)
         per.append(r)
     per_df = pd.DataFrame(per)

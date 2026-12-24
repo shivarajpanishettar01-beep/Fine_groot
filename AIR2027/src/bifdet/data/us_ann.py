@@ -47,12 +47,11 @@ def view_state(rec: dict[str, Any], image_width: float | None = None) -> str:
     return "unsure" if rec.get("contact") in (None, False, 0, "", "no contact") else "other"
 
 
-def branch_visible(states: Sequence[str], split_as: int) -> np.ndarray:
-    """`split_as` is the open decision of docs/LABEL_RULE.md section 4: 1, 0 or -1. It has no default on purpose."""
-    if split_as not in (-1, 0, 1):
-        raise ValueError("split_as must be 1, 0 or -1")
-    value = {"branches": 1, "split": split_as, "trunk": 0, "other": 0, "unsure": -1}
-    return np.array([value[s] for s in states], dtype=int)
+LABEL = {"branches": 1, "split": -1, "trunk": 0, "other": 0, "unsure": -1}       # docs/LABEL_RULE.md, section 4
+
+
+def branch_visible(states: Sequence[str]) -> np.ndarray:
+    return np.array([LABEL[s] for s in states], dtype=int)
 
 
 def reviewed_frames(records: Sequence[dict[str, Any]], objects: dict[str, Any]) -> set[int]:

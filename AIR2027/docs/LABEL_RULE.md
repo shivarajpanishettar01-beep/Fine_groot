@@ -39,18 +39,20 @@ vessels as `branches` only if they can be followed, without losing either, to a 
 | `view_state` | `branch_visible` |
 |---|---|
 | `branches` | 1 |
-| `split` | **open** (see below) |
+| `split` | -1, not scored |
 | `trunk`, `other` | 0 |
 | `unsure` | -1, not scored |
 
-**Open decision.** Two options:
-- **`split` = -1 (recommended).** A positive is then a frame with both checked branch boxes, which a person has confirmed,
-  and the text of the paper stays true. In replay, a detection that starts during `split` still counts as false unless it
-  is within 1 s of the view onset.
-- **`split` = 1.** `split` is the bifurcation itself, so this fits the goal of finding it. But US_ANN draws one `vein_2` box
-  for both `trunk` and `split`, so only the automatic stage separates them. The annotator is stopped at each change of stage
-  and can approve the boxes there, but cannot correct the stage itself. A wrong stage would become a wrong label, and the
-  paper would need a new definition.
+**Decided on 2026-12-24 by the project owner: `split` is not scored.** A positive is then a frame with both checked branch
+boxes, which a person has confirmed. US_ANN draws one `vein_2` box for both `trunk` and `split`; only an automatic stage
+separates them, and the annotator cannot correct that stage.
+
+**In replay**, `split` is handled on its own, because the bifurcation is already in the image:
+- a detection during `split` is never a false alarm;
+- if `split` leads straight into `branches`, the first detection in it counts as the true detection of that view;
+- `split` does not count as search time.
+
+This needs the `view_state` column in the label file. `unsure` frames get no such treatment.
 
 ## 5. Take the label from the boxes, not from the text
 
@@ -72,8 +74,7 @@ real export first.
 ## 6. File and review
 
 CSV, one row per run of equal state, every frame covered once, both ends included:
-`episode,start_frame,end_frame,view_state,branch_visible`. `scripts/build_labels.py` reads `branch_visible` and ignores
-`view_state`.
+`episode,start_frame,end_frame,view_state,branch_visible`. `scripts/build_labels.py` needs both of the last two columns.
 
 - One person labels every episode. A second person labels 10% of the episodes without seeing the first labels.
 - Report Cohen's kappa (`scripts/label_agreement.py`) on `view_state` and on `branch_visible` (target for `branch_visible`: at least 0.8).

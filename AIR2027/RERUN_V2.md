@@ -13,8 +13,8 @@ The pilot labels come from step descriptions, and some do not match the image:
 
 **The rule is in [docs/LABEL_RULE.md](docs/LABEL_RULE.md).** Every frame gets a state (`trunk`, `split`, `branches`, `other`,
 `unsure`) from the ultrasound video, and `branch_visible` (1, 0 or -1) is derived from it. The label
-comes from the checked `branch_a` and `branch_b` boxes of US_ANN, not from the step description. One decision is open: how
-`split` counts. Make it before labelling is finished and before any score is seen.
+comes from the checked `branch_a` and `branch_b` boxes of US_ANN, not from the step description. Frames in
+which the branches are still joining (`split`) are not scored (decided 2026-12-24).
 
 Keep the step description as well. It still says which vein the probe is on: the frame-level score uses only contact
 frames on the bifurcated vein, and frames on other veins are used in training (hard negatives) and in replay.
@@ -37,7 +37,7 @@ fails, or where a type (one branch only, view at the start, wrong vein) is missi
 
 ## 2. Code
 
-The changes below were written on 2026-12-22 and 2026-12-24 (10 to 14). **They have not been run yet, and neither have their tests.** Run `make test`
+The changes below were written on 2026-12-22 and 2026-12-24 (10 to 15). **They have not been run yet, and neither have their tests.** Run `make test`
 before anything else.
 
 Set `BIFDET_RUN=v2` in the shell. Labels and splits are then read from `data/v2/`, results go to `results/v2/`, and the
@@ -59,11 +59,13 @@ pilot's files are not touched. Without it, every script works on the pilot as be
 | 12 | `scripts/run_time_matched.py` | AUROC on pairs at the same moment of two episodes, where timing cannot help |
 | 13 | `scripts/compare_blocks.py` | Same block against other block, same frames, same number of training sessions |
 | 14 | `scripts/check_decision.py`, `configs/decision_v2.yaml` | Applies the paper's decision rule; refuses while a limit is empty |
+| 15 | `src/bifdet/detection/rule.py`, `src/bifdet/eval/replay.py` | Detections while the branches are still joining are not false alarms |
 
 Known limits:
 - LoRA and the CNN are trained on the whole training block, so in the calibration only the head is new to the left-out
   session. Their threshold can still be too optimistic.
-- In replay, a detection on a frame marked `-1` counts as a false detection. Keep `-1` for frames that really cannot be judged.
+- In replay, a detection on an `unsure` frame counts as a false detection, so keep `unsure` for frames that really cannot be
+  judged. A detection on a `split` frame does not (docs/LABEL_RULE.md, section 4).
 - ACT, Diffusion, the action fine-tune and the wrist-camera rows are not set up for v2. `groot_full.yaml` still has the
   pilot's 600 steps.
 - Items 12 and 13 are not in the main table yet. Add them once there is something to show.
@@ -97,14 +99,14 @@ Two extra tests answer the open questions of the paper:
 - `data/v2/labels/episode_sessions.json`: `{"episode_to_session": {"0": "<session>", ...}}`
 - `data/v2/splits/blocks.json`: `{"S1": ["<session>", ...], "S2": ["<session>", ...]}`
 - the image labels: a `branch_visible` column in the dataset, or a CSV with the columns
-  `episode,start_frame,end_frame,branch_visible` (both ends included, every frame covered once)
+  `episode,start_frame,end_frame,view_state,branch_visible` (both ends included, every frame covered once)
 
-**2. Labels and checks.** `<S>` is 1, 0 or -1, the open decision on `split`.
+**2. Labels and checks.**
 ```bash
 make test
 export BIFDET_RUN=v2
 python scripts/convert_us_ann.py --export <us_ann export> --dataset <export> --episodes <map> --annotator <name> \
-    --split-as <S> --out data/v2/labels/branch_segments.csv
+    --out data/v2/labels/branch_segments.csv
 python scripts/label_agreement.py data/v2/labels/branch_segments.csv <second annotator's file>
 python scripts/build_labels.py --dataset <export> --branch-labels <segments.csv>
 python scripts/check_session.py --session <session>      # for every session

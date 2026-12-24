@@ -32,7 +32,7 @@ def main() -> int:
     ap.add_argument("--episode-sessions", type=Path, default=LABELS / "episode_sessions.json",
                     help="JSON with episode_to_session {episode_index: session}")
     ap.add_argument("--branch-labels", type=Path, default=None,
-                    help="CSV: episode,start_frame,end_frame,branch_visible (both ends inclusive, every frame covered)")
+                    help="CSV: episode,start_frame,end_frame,view_state,branch_visible (both ends inclusive, every frame covered)")
     a = ap.parse_args()
     root = dataset_root(a.dataset)
     bl = blocks()                            # fails here, before any work, if a new run has no blocks.json
@@ -42,13 +42,19 @@ def main() -> int:
     if a.branch_labels is not None:
         if L.BRANCH_VISIBLE in df.columns:
             raise SystemExit("the dataset already has an image-label column; drop it or drop --branch-labels")
-        df[L.BRANCH_VISIBLE] = L.branch_visible_from_segments(df, pd.read_csv(a.branch_labels))
+        seg = pd.read_csv(a.branch_labels)
+        if L.VIEW_STATE not in seg.columns:
+            raise SystemExit("the branch-label file has no view_state column; the replay needs it (docs/LABEL_RULE.md)")
+        df[L.BRANCH_VISIBLE] = L.branch_visible_from_segments(df, seg)
+        df[L.VIEW_STATE] = L.view_state_from_segments(df, seg)
     if not IS_PILOT:
         if L.BRANCH_VISIBLE not in df.columns:
             raise SystemExit("this run needs image labels: a `branch_visible` column in the dataset, or --branch-labels")
         old = sorted(set(sess.values()) & set(SESSIONS.values()))
         if old:
             raise SystemExit(f"pilot sessions in the new run: {old}")
+        if L.VIEW_STATE not in df.columns:
+            print("WARNING: no view_state, so the replay cannot tell joining branches from other unscored frames")
     lab = L.frame_labels(df, sess, fps)
     LABELS.mkdir(parents=True, exist_ok=True)
     lab.to_parquet(LABELS / "frames.parquet", index=False)

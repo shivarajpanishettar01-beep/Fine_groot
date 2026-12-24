@@ -47,3 +47,31 @@ def test_robot_metrics_definitions():
     assert r["detection_stability"] == (np.sum((t >= 10) & (t < 15)) / np.sum((t >= 10) & (t <= 20)))
     search_min = (len(t) - np.sum((t >= 10) & (t <= 20)) + len(t)) * 0.5 / 60
     assert abs(r["fp_per_min"] - 1 / search_min) < 1e-9
+
+
+def _events(*times):
+    t = np.arange(0, 20, 0.1)
+    s = np.zeros_like(t)
+    for x in times:
+        s[(t >= x - 1e-9) & (t < x + 0.25)] = 1
+    return t, s, events_from_scores(s, t, 0.5)
+
+
+def test_detection_while_the_branches_join_is_the_true_one():
+    _, _, ev = _events(4.0, 6.0, 12.0)
+    m = match_events(ev, onsets=[8.0], joining=[(3.5, 7.9)])
+    assert m.n_tp == 1 and round(m.tp[0][1].t, 1) == 4.0
+    assert [round(e.t, 1) for e in m.fp] == [12.0] and m.n_fn == 0       # the one at 6 s is ignored
+    assert match_events(ev, onsets=[8.0]).n_tp == 0                      # the pilot's rule
+
+
+def test_joining_that_does_not_lead_into_the_view_only_removes_the_false_alarm():
+    _, _, ev = _events(4.0)
+    m = match_events(ev, onsets=[8.0], joining=[(3.5, 5.0)])
+    assert (m.n_tp, m.n_fp, m.n_fn) == (0, 0, 1)
+
+
+def test_joining_is_not_search_time():
+    t, s, _ = _events(4.0)
+    a, b = replay_episode(t, s, [], 0.5), replay_episode(t, s, [], 0.5, joining=[(3.0, 8.0)])
+    assert (a["n_fp"], b["n_fp"]) == (1, 0) and b["search_min"] < a["search_min"]

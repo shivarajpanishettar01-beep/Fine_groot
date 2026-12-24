@@ -30,12 +30,8 @@ def test_view_state(rec, state):
     assert U.view_state(rec, image_width=640) == state
 
 
-def test_split_needs_a_decision():
-    s = ["trunk", "split", "branches", "other", "unsure"]
-    assert U.branch_visible(s, -1).tolist() == [0, -1, 1, 0, -1]
-    assert U.branch_visible(s, 1).tolist() == [0, 1, 1, 0, -1]
-    with pytest.raises(ValueError):
-        U.branch_visible(s, None)
+def test_only_separate_branches_are_positive():
+    assert U.branch_visible(["trunk", "split", "branches", "other", "unsure"]).tolist() == [0, -1, 1, 0, -1]
 
 
 def test_every_change_needs_a_person():
@@ -56,7 +52,7 @@ def test_frames_are_matched_by_time():
 
 def test_segments_and_back():
     s = np.array(["trunk", "trunk", "split", "branches"], dtype=object)
-    g = U.segments(3, np.arange(4), s, U.branch_visible(s, -1))
+    g = U.segments(3, np.arange(4), s, U.branch_visible(s))
     assert g[["start_frame", "end_frame"]].to_numpy().tolist() == [[0, 1], [2, 2], [3, 3]]
     assert U.expand(g)["branch_visible"].tolist() == [0, 0, -1, 1]
 

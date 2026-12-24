@@ -671,7 +671,9 @@ The benchmark keeps the shared head and the metrics of the pilot and changes fiv
 scored. First, the branch label is judged from the ultrasound video: a contact frame is positive if both branch lumens are
 visible and separated by tissue, whatever the operator was doing. Because two lumens can also be two neighbouring veins,
 they count as branches only if they can be followed to the frame where they join or if the recorded probe position
-confirms them. Frames that cannot be judged are not scored.
+confirms them. Frames that cannot be judged are not scored. Nor are frames in which the two branches are still joined. The
+bifurcation is already in view there, so in replay a detection on such a frame is never false, and it counts as
+the true detection if the separate branches follow directly.
 Second, frames described as scanning towards the branches, which the pilot left out, are scored under this label. Third,
 the threshold keeps its specificity target of 0.90 but is calibrated by leaving out one session of the training block at
 a time, not one episode. Fourth, with more than 15 test episodes the permutation test draws 100{,}000 random swaps

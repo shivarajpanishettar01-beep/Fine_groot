@@ -150,3 +150,17 @@ def test_branch_segments_cover_every_frame_once():
 def test_phase_classes_unchanged_without_one_branch_frames():
     assert L.phases_in(pd.DataFrame({"phase": ["scan_along"]})) == L.PHASES
     assert L.phases_in(pd.DataFrame({"phase": ["one_branch"]})) == [*L.PHASES, "one_branch"]
+
+
+def test_joining_frames_are_unscored_and_marked():
+    ep = _episode(["Follow the branches of bifurcated vein."], n_each=6)
+    seg = pd.DataFrame({"episode": [0, 0, 0], "start_frame": [0, 2, 4], "end_frame": [1, 3, 5],
+                        "view_state": ["trunk", "split", "branches"], "branch_visible": [0, -1, 1]})
+    ep[L.BRANCH_VISIBLE] = L.branch_visible_from_segments(ep, seg)
+    ep[L.VIEW_STATE] = L.view_state_from_segments(ep, seg)
+    lab = L.frame_labels(ep, {0: "S"}, fps=30.0)
+    assert lab[L.JOINING].tolist() == [False, False, True, True, False, False]
+    assert lab["branch_task"].tolist() == [True, True, False, False, True, True]
+    ep[L.BRANCH_VISIBLE] = 1
+    with pytest.raises(ValueError):
+        L.frame_labels(ep, {0: "S"}, fps=30.0)
