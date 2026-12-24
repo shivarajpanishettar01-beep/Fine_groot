@@ -91,7 +91,7 @@ valves~\cite{acep2021tips}, and in a cadaver study of the superficial forearm ve
 confluences, junctions and branches~\cite{shima1992valves}. A bifurcation also shows where along the vein the probe is.
 
 Robots that scan a vessel and plan a needle insertion are an active line of
-research~\cite{morales2024bifurc,raina2026aura,koskinopoulou2023dual}. Such a robot has to recognise, frame by frame, when
+research~\cite{morales2024bifurc,raina2026aura,alzogbi2025femoral,koskinopoulou2023dual}. Such a robot has to recognise, frame by frame, when
 the bifurcation is in view, that is, when one anechoic lumen has become two. Vision-language-action (VLA) models are a
 promising basis for this step. They combine a large pretrained image encoder with language input and robot
 actions~\cite{rt2,openvla,octo,pi0,groot_n1}, and they have started to control ultrasound
@@ -141,7 +141,8 @@ its results as a reason for the larger test and not as a verdict on VLA models.
 \paragraph{Shortcuts and evaluation pitfalls.}
 Shortcut learning~\cite{geirhos2020shortcut} describes decision rules that succeed on a benchmark but fail under a
 change of conditions. Zech et al.~\cite{zech2018confound} showed that pneumonia detectors on chest radiographs partly
-identified the hospital rather than the disease, and Kapoor and Narayanan~\cite{kapoor2023leakage} catalogue the forms
+identified the hospital rather than the disease. In fetal ultrasound, Lin et al.~\cite{lin2024shortcut} showed that
+segmentation networks rely on the calipers and text that sonographers place on the image, and lose accuracy when these are removed. Kapoor and Narayanan~\cite{kapoor2023leakage} catalogue the forms
 of leakage that inflate reported performance; the REFORMS checklist~\cite{kapoor2024reforms} recommends designs that
 expose them. Elapsed time is one such shortcut, and it has recently been studied in robot learning. EgoOddball~\cite{li2026egooddball}
 passes a sensor-free clock through the calibration and alarm rule of robot failure monitors and finds that it matches
@@ -179,7 +180,10 @@ them across probe poses and finding where the tracks meet; it reports the locali
 pigs. AI-GUIDE~\cite{brattain2021aiguide}, a handheld device for femoral access, instead relies on image classification
 to detect bifurcations, as described in~\cite{morales2024bifurc}. AURA-CVC~\cite{raina2026aura} builds an
 end-to-end robotic central venous catheterisation pipeline that scans, segments and reconstructs vessels before needle
-insertion, and Koskinopoulou et al.~\cite{koskinopoulou2023dual} combine ultrasound with bioimpedance in a dual-arm
+insertion. Al-Zogbi et al.~\cite{alzogbi2025femoral} scan bifurcated femoral arteries with a UR10e robot on five
+patient-specific phantoms and reconstruct the centreline of the artery in 3D. Their segmentation network was trained on one of two base phantoms, and
+on the other it often missed the smaller branch, so in vascular ultrasound even a change of phantom can hide a branch from a trained
+model. Koskinopoulou et al.~\cite{koskinopoulou2023dual} combine ultrasound with bioimpedance in a dual-arm
 venous-access system. Carotid bifurcations have also been segmented in tracked free-hand ultrasound for biomechanical
 modelling~\cite{deruijter2020carotid}. None of these works reports a frame-level branch-view AUROC on a
 vascular-access phantom, so their figures are not commensurable with ours and we do not compare against them

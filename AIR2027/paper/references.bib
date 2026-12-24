@@ -1,7 +1,6 @@
-% Bibliography for "VLA-Based Bifurcation-View Detection in Ultrasound".
-% Entries from the earlier project bibliography (sonata-groot/archive/paper/references.bib) plus entries verified on
-% 2026-12-08 through the Consensus literature index (title, authors, venue, year). Classical references
-% (Otsu, Zhang-Suen, ResNet, bootstrap) are standard; check page numbers before submission.
+% Bibliography of the AIR 2027 paper. Entries cited in main.tex were checked on 2026-12-24 against Crossref or arXiv
+% (authors, venue, year, volume, pages, DOI). Not found in either: groot_h_checkpoint, efron1993bootstrap, acep2021tips.
+% lerobot follows the citation in its own repository. Entries used only by the companion were not rechecked.
 
 % ---------------- GR00T-H and vision-language-action models
 @article{groot_n1,
@@ -24,39 +23,42 @@
 }
 @article{rt2,
   title   = {{RT-2}: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control},
-  author  = {Brohan, Anthony and Brown, Noah and Carbajal, Justice and others},
+  author    = {Anthony Brohan and Noah Brown and Justice Carbajal and Yevgen Chebotar and Xi Chen and Krzysztof Choromanski and Tianli Ding and Danny Driess and Avinava Dubey and Chelsea Finn and Pete Florence and Chuyuan Fu and Gonzalez Arenas, Montse and Keerthana Gopalakrishnan and Kehang Han and Karol Hausman and Alexander Herzog and Jasmine Hsu and Brian Ichter and Alex Irpan and Nikhil Joshi and Ryan Julian and Dmitry Kalashnikov and Yuheng Kuang and Isabel Leal and Lisa Lee and Tsang-Wei Edward Lee and Sergey Levine and Yao Lu and Henryk Michalewski and Igor Mordatch and Karl Pertsch and Kanishka Rao and Krista Reymann and Michael Ryoo and Grecia Salazar and Pannag Sanketi and Pierre Sermanet and Jaspiar Singh and Anikait Singh and Radu Soricut and Huong Tran and Vincent Vanhoucke and Quan Vuong and Ayzaan Wahid and Stefan Welker and Paul Wohlhart and Jialin Wu and Fei Xia and Ted Xiao and Peng Xu and Sichun Xu and Tianhe Yu and Brianna Zitkovich},
   journal = {arXiv preprint arXiv:2307.15818},
   year    = {2023},
 }
 @article{openvla,
   title   = {{OpenVLA}: An Open-Source Vision-Language-Action Model},
-  author  = {Kim, Moo Jin and Pertsch, Karl and Karamcheti, Siddharth and others},
+  author    = {Moo Jin Kim and Karl Pertsch and Siddharth Karamcheti and Ted Xiao and Ashwin Balakrishna and Suraj Nair and Rafael Rafailov and Ethan Foster and Grace Lam and Pannag Sanketi and Quan Vuong and Thomas Kollar and Benjamin Burchfiel and Russ Tedrake and Dorsa Sadigh and Sergey Levine and Percy Liang and Chelsea Finn},
   journal = {arXiv preprint arXiv:2406.09246},
   year    = {2024},
 }
-@article{octo,
+@inproceedings{octo,
   title   = {{Octo}: An Open-Source Generalist Robot Policy},
-  author  = {{Octo Model Team}},
-  journal = {arXiv preprint arXiv:2405.12213},
+  author    = {{Octo Model Team} and Dibya Ghosh and Homer Walke and Karl Pertsch and Kevin Black and Oier Mees and Sudeep Dasari and Joey Hejna and Tobias Kreiman and Charles Xu and Jianlan Luo and You Liang Tan and Lawrence Yunliang Chen and Pannag Sanketi and Quan Vuong and Ted Xiao and Dorsa Sadigh and Chelsea Finn and Sergey Levine},
   year    = {2024},
+  booktitle = {Robotics: Science and Systems (RSS)},
+  doi       = {10.15607/RSS.2024.XX.090},
 }
-@article{pi0,
+@inproceedings{pi0,
   title   = {$\pi_0$: A Vision-Language-Action Flow Model for General Robot Control},
-  author  = {Black, Kevin and Brown, Noah and Driess, Danny and others},
-  journal = {arXiv preprint arXiv:2410.24164},
-  year    = {2024},
+  author    = {Kevin Black and Noah Brown and Danny Driess and Adnan Esmail and Michael Equi and Chelsea Finn and Niccolo Fusai and Lachy Groom and Karol Hausman and Brian Ichter and Szymon Jakubczak and Tim Jones and Liyiming Ke and Sergey Levine and Adrian Li-Bell and Mohith Mothukuri and Suraj Nair and Karl Pertsch and Lucy Xiaoyang Shi and James Tanner and Quan Vuong and Anna Walling and Haohuan Wang and Ury Zhilinsky},
+  year      = {2025},
+  booktitle = {Robotics: Science and Systems (RSS)},
 }
 @inproceedings{act,
   title     = {Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware},
   author    = {Zhao, Tony Z. and Kumar, Vikash and Levine, Sergey and Finn, Chelsea},
   booktitle = {Robotics: Science and Systems (RSS)},
   year      = {2023},
+  doi       = {10.15607/RSS.2023.XIX.016},
 }
 @inproceedings{diffusion_policy,
   title     = {Diffusion Policy: Visuomotor Policy Learning via Action Diffusion},
-  author    = {Chi, Cheng and Feng, Siyuan and Du, Yilun and others},
+  author    = {Chi, Cheng and Feng, Siyuan and Du, Yilun and Xu, Zhenjia and Cousineau, Eric and Burchfiel, Benjamin and Song, Shuran},
   booktitle = {Robotics: Science and Systems (RSS)},
   year      = {2023},
+  doi       = {10.15607/RSS.2023.XIX.026},
 }
 @inproceedings{ddpm,
   title     = {Denoising Diffusion Probabilistic Models},
@@ -66,7 +68,7 @@
 }
 @misc{lerobot,
   title        = {{LeRobot}: State-of-the-art Machine Learning for Real-World Robotics in {PyTorch}},
-  author       = {Cadene, Remi and Alibert, Simon and Soare, Alexander and others},
+  author    = {Cadene, Remi and Alibert, Simon and Soare, Alexander and Gallouedec, Quentin and Zouitine, Adil and Palma, Steven and Kooijmans, Pepijn and Aractingi, Michel and Shukor, Mustafa and Aubakirova, Dana and Russi, Martino and Capuano, Francesco and Pascal, Caroline and Choghari, Jade and Meftah, Khalil and Ellerbach, Maxime and Moss, Jess and Wolf, Thomas},
   howpublished = {\url{https://github.com/huggingface/lerobot}, version 0.6.0},
   year         = {2024},
 }
@@ -77,92 +79,130 @@
   author  = {Jiang, Zhongliang and Salcudean, Septimiu E. and Navab, Nassir},
   journal = {Medical Image Analysis},
   year    = {2023},
+  volume    = {89},
+  pages     = {102878},
+  doi       = {10.1016/j.media.2023.102878},
 }
 @article{jiang_tubular,
   title   = {Autonomous Robotic Screening of Tubular Structures Based Only on Real-Time Ultrasound Imaging Feedback},
-  author  = {Jiang, Zhongliang and Li, Zhenyu and Grimm, Matthias and others},
+  author    = {Jiang, Zhongliang and Li, Zhenyu and Grimm, Matthias and Zhou, Mingchuan and Esposito, Marco and Wein, Wolfgang and Stechele, Walter and Wendler, Thomas and Navab, Nassir},
   journal = {IEEE Transactions on Industrial Electronics},
   year    = {2022},
+  volume    = {69},
+  number    = {7},
+  pages     = {7064--7075},
+  doi       = {10.1109/TIE.2021.3095787},
 }
 @inproceedings{hase2020rl,
   title     = {Ultrasound-Guided Robotic Navigation with Deep Reinforcement Learning},
-  author    = {Hase, Hannes and others},
+  author    = {Hase, Hannes and Azampour, Mohammad Farid and Tirindelli, Maria and Paschali, Magdalini and Simson, Walter and Fatemizadeh, Emad and Navab, Nassir},
   booktitle = {IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
   year      = {2020},
+  pages     = {5534--5541},
+  doi       = {10.1109/IROS45743.2020.9340913},
 }
 @inproceedings{li2021standardplane,
   title     = {Autonomous Navigation of an Ultrasound Probe Towards Standard Scan Planes with Deep Reinforcement Learning},
-  author    = {Li, Keyu and others},
+  author    = {Li, Keyu and Wang, Jian and Xu, Yangxin and Qin, Hao and Liu, Dongsheng and Liu, Li and Meng, Max Q.-H.},
   booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
   year      = {2021},
+  pages     = {8302--8308},
+  doi       = {10.1109/ICRA48506.2021.9561295},
 }
 @article{bi2022vesnet,
   title   = {{VesNet-RL}: Simulation-Based Reinforcement Learning for Real-World {US} Probe Navigation},
-  author  = {Bi, Yuan and others},
+  author    = {Bi, Yuan and Jiang, Zhongliang and Gao, Yuan and Wendler, Thomas and Karlas, Angelos and Navab, Nassir},
   journal = {IEEE Robotics and Automation Letters},
   year    = {2022},
+  volume    = {7},
+  number    = {3},
+  pages     = {6638--6645},
+  doi       = {10.1109/LRA.2022.3176112},
 }
 @article{jiang2025ultrabot,
   title   = {Towards Expert-Level Autonomous Carotid Ultrasonography with Large-Scale Learning-Based Robotic System},
-  author  = {Jiang, Haojun and others},
+  author    = {Jiang, Haojun and Zhao, Andrew and Yang, Qian and Yan, Xiangjie and Wang, Teng and Wang, Yulin and Jia, Ning and Wang, Jiangshan and Wu, Guokun and Yue, Yang and Luo, Shaqi and Wang, Huanqian and Ren, Ling and Chen, Siming and Liu, Pan and Yao, Guocai and Yang, Wenming and Song, Shiji and Li, Xiang and He, Kunlun and Huang, Gao},
   journal = {Nature Communications},
   year    = {2025},
+  volume    = {16},
+  pages     = {7893},
+  doi       = {10.1038/s41467-025-62865-w},
 }
 @inproceedings{chen2025ultradp,
   title     = {{UltraDP}: Generalizable Carotid Ultrasound Scanning with Force-Aware Diffusion Policy},
-  author    = {Chen, Ruoqu and others},
+  author    = {Chen, Ruoqu and Yan, Xiangjie and Lv, Kangchen and Huang, Gao and Li, Zheng and Li, Xiang},
   booktitle = {IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
   year      = {2025},
+  pages     = {20074--20080},
+  doi       = {10.1109/IROS60139.2025.11246769},
 }
 @inproceedings{wang2026ultrahit,
   title     = {{UltraHiT}: A Hierarchical Transformer Architecture for Generalizable Internal Carotid Artery Robotic Ultrasonography},
-  author    = {Wang, Teng and others},
+  author    = {Wang, Teng and Jiang, Haojun and Wang, Yuxuan and Sun, Zhenguo and Yan, Xiangjie and Li, Xiang and Huang, Gao},
   booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
   year      = {2026},
+  pages     = {21585--21592},
+  doi       = {10.1109/ICRA57385.2026.11695695},
 }
 
 % ---------------- Vascular access and bifurcations
 @inproceedings{morales2024bifurc,
   title     = {Bifurcation Identification for Ultrasound-driven Robotic Cannulation},
-  author    = {Morales, Cecilia G. and others},
+  author    = {Morales, Cecilia G. and Srikanth, Dhruv and Good, Jack H. and Dufendach, Keith A. and Dubrawski, Artur},
   booktitle = {IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
   year      = {2024},
+  pages     = {6990--6996},
+  doi       = {10.1109/IROS58592.2024.10801749},
 }
 @article{raina2026aura,
   title   = {{AURA-CVC}: Autonomous Ultrasound-Guided Robotic Assistance for Central Venous Catheterization},
-  author  = {Raina, Deepak and others},
+  author    = {Raina, Deepak and Al-Zogbi, Lidia and Teixeira, Brian and Singh, Vivek and Kapoor, Ankur and Fleiter, Thorsten and {Lediju Bell}, Muyinatu A. and Pandian, Vinciya and Krieger, Axel},
   journal = {International Journal of Computer Assisted Radiology and Surgery},
   year    = {2026},
+  volume    = {21},
+  number    = {8},
+  pages     = {1703--1713},
+  doi       = {10.1007/s11548-026-03572-9},
 }
 @inproceedings{koskinopoulou2023dual,
   title     = {Dual Robot Collaborative System for Autonomous Venous Access Based on Ultrasound and Bioimpedance Sensing Technology},
-  author    = {Koskinopoulou, Maria and others},
+  author    = {Koskinopoulou, Maria and Acemoglu, Alperen and Penza, Veronica and Mattos, Leonardo S.},
   booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
   year      = {2023},
+  pages     = {4648--4653},
+  doi       = {10.1109/ICRA48891.2023.10160848},
 }
 @article{deruijter2020carotid,
   title   = {Automated {3D} Geometry Segmentation of the Healthy and Diseased Carotid Artery in Free-Hand, Probe Tracked Ultrasound Images},
-  author  = {de Ruijter, Joerik and others},
+  author    = {de Ruijter, Joerik and van Sambeek, Marc and van de Vosse, Frans and Lopata, Richard},
   journal = {Medical Physics},
   year    = {2020},
+  volume    = {47},
+  number    = {3},
+  pages     = {1034--1047},
+  doi       = {10.1002/mp.13960},
 }
 @article{baumgartner2017sononet,
   title   = {{SonoNet}: Real-Time Detection and Localisation of Fetal Standard Scan Planes in Freehand Ultrasound},
-  author  = {Baumgartner, Christian F. and Kamnitsas, Konstantinos and Matthew, Jacqueline and others},
+  author    = {Baumgartner, Christian F. and Kamnitsas, Konstantinos and Matthew, Jacqueline and Fletcher, Tara P. and Smith, Sandra and Koch, Lisa M. and Kainz, Bernhard and Rueckert, Daniel},
   journal = {IEEE Transactions on Medical Imaging},
   year    = {2017},
+  volume    = {36},
+  number    = {11},
+  pages     = {2204--2215},
+  doi       = {10.1109/TMI.2017.2712367},
 }
 
 % ---------------- Learning methods
 @inproceedings{hu2022lora,
   title     = {{LoRA}: Low-Rank Adaptation of Large Language Models},
-  author    = {Hu, Edward J. and Shen, Yelong and Wallis, Phillip and others},
+  author    = {Hu, Edward J. and Shen, Yelong and Wallis, Phillip and Allen-Zhu, Zeyuan and Li, Yuanzhi and Wang, Shean and Wang, Lu and Chen, Weizhu},
   booktitle = {International Conference on Learning Representations (ICLR)},
   year      = {2022},
 }
 @article{biderman2024lora,
   title   = {{LoRA} Learns Less and Forgets Less},
-  author  = {Biderman, Dan and others},
+  author    = {Biderman, Dan and Portes, Jacob and Gonzalez Ortiz, Jose Javier and Paul, Mansheej and Greengard, Philip and Jennings, Connor and King, Daniel and Havens, Sam and Chiley, Vitaliy and Frankle, Jonathan and Blakeney, Cody and Cunningham, John P.},
   journal = {Transactions on Machine Learning Research},
   year    = {2024},
 }
@@ -171,12 +211,16 @@
   author    = {Lin, Tsung-Yi and Goyal, Priya and Girshick, Ross and He, Kaiming and Doll{\'a}r, Piotr},
   booktitle = {IEEE International Conference on Computer Vision (ICCV)},
   year      = {2017},
+  pages     = {2999--3007},
+  doi       = {10.1109/ICCV.2017.324},
 }
 @inproceedings{he2016resnet,
   title     = {Deep Residual Learning for Image Recognition},
   author    = {He, Kaiming and Zhang, Xiangyu and Ren, Shaoqing and Sun, Jian},
   booktitle = {IEEE Conference on Computer Vision and Pattern Recognition (CVPR)},
   year      = {2016},
+  pages     = {770--778},
+  doi       = {10.1109/CVPR.2016.90},
 }
 @article{otsu1979,
   title   = {A Threshold Selection Method from Gray-Level Histograms},
@@ -186,6 +230,7 @@
   number  = {1},
   pages   = {62--66},
   year    = {1979},
+  doi       = {10.1109/TSMC.1979.4310076},
 }
 @article{zhang1984thinning,
   title   = {A Fast Parallel Algorithm for Thinning Digital Patterns},
@@ -195,6 +240,7 @@
   number  = {3},
   pages   = {236--239},
   year    = {1984},
+  doi       = {10.1145/357994.358023},
 }
 @book{efron1993bootstrap,
   title     = {An Introduction to the Bootstrap},
@@ -206,27 +252,43 @@
 % ---------------- Evaluation pitfalls
 @article{geirhos2020shortcut,
   title   = {Shortcut Learning in Deep Neural Networks},
-  author  = {Geirhos, Robert and Jacobsen, J{\"o}rn-Henrik and Michaelis, Claudio and others},
+  author    = {Geirhos, Robert and Jacobsen, J{\"o}rn-Henrik and Michaelis, Claudio and Zemel, Richard and Brendel, Wieland and Bethge, Matthias and Wichmann, Felix A.},
   journal = {Nature Machine Intelligence},
   year    = {2020},
+  volume    = {2},
+  number    = {11},
+  pages     = {665--673},
+  doi       = {10.1038/s42256-020-00257-z},
 }
 @article{zech2018confound,
   title   = {Variable Generalization Performance of a Deep Learning Model to Detect Pneumonia in Chest Radiographs: A Cross-Sectional Study},
-  author  = {Zech, John R. and Badgeley, Marcus A. and Liu, Manway and others},
+  author    = {Zech, John R. and Badgeley, Marcus A. and Liu, Manway and Costa, Anthony B. and Titano, Joseph J. and Oermann, Eric Karl},
   journal = {PLoS Medicine},
   year    = {2018},
+  volume    = {15},
+  number    = {11},
+  pages     = {e1002683},
+  doi       = {10.1371/journal.pmed.1002683},
 }
 @article{kapoor2023leakage,
   title   = {Leakage and the Reproducibility Crisis in Machine-Learning-Based Science},
   author  = {Kapoor, Sayash and Narayanan, Arvind},
   journal = {Patterns},
   year    = {2023},
+  volume    = {4},
+  number    = {9},
+  pages     = {100804},
+  doi       = {10.1016/j.patter.2023.100804},
 }
 @article{kapoor2024reforms,
   title   = {{REFORMS}: Consensus-Based Recommendations for Machine-Learning-Based Science},
-  author  = {Kapoor, Sayash and others},
+  author    = {Kapoor, Sayash and Cantrell, Emily M. and Peng, Kenny and Pham, Thanh Hien and Bail, Christopher A. and Gundersen, Odd Erik and Hofman, Jake M. and Hullman, Jessica and Lones, Michael A. and Malik, Momin M. and Nanayakkara, Priyanka and Poldrack, Russell A. and Raji, Inioluwa Deborah and Roberts, Michael and Salganik, Matthew J. and Serra-Garcia, Marta and Stewart, Brandon M. and Vandewiele, Gilles and Narayanan, Arvind},
   journal = {Science Advances},
   year    = {2024},
+  volume    = {10},
+  number    = {18},
+  pages     = {eadk3452},
+  doi       = {10.1126/sciadv.adk3452},
 }
 
 % ---------------- Added 2026-12-09 for the companion's improvement chapter (verified via Consensus)
@@ -306,7 +368,7 @@
 }
 @article{bhardwaj2026progress,
   title   = {Decoding Task Progress from {VLA} Representations},
-  author  = {Bhardwaj, Atiksh and Duan, Edward Weiyi and Dan, Pritwish and Ma, Wei-Chiu and Culbertson, Preston},
+  author  = {Bhardwaj, Atiksh and Duan, Edward Weiyi and Dan, Prithwish and Ma, Wei-Chiu and Culbertson, Preston},
   journal = {arXiv preprint arXiv:2608.13474},
   year    = {2026},
 }
@@ -315,6 +377,8 @@
   author    = {Zhang, Cheng and Wu, Xingzheng and Yan, Guihao and Hu, Xifeng and Liu, Zhi and Wu, Mei and Cai, Qing},
   booktitle = {Proceedings of the 34th ACM International Conference on Multimedia (MM)},
   year      = {2026},
+  pages     = {14176--14185},
+  doi       = {10.1145/3767308.3836343},
 }
 @inproceedings{wu2026forceuvla,
   title     = {{ForceU-VLA}: A Force-Aware Vision-Language-Action Model for Embodied Ultrasound Scanning},
@@ -322,6 +386,7 @@
   booktitle = {Proceedings of the 34th ACM International Conference on Multimedia (MM)},
   year      = {2026},
   doi       = {10.1145/3767308.3836346},
+  pages     = {11757--11766},
 }
 @article{zhao2026anatoproto,
   title   = {Anatomy-Guided Foundation Model Adaptation with Within-Case Prototype Supervision for Standard Plane Detection in Fetal Ultrasound Blind Sweeps},
@@ -331,12 +396,13 @@
 }
 @article{brattain2021aiguide,
   title   = {{AI}-Enabled, Ultrasound-Guided Handheld Robotic Device for Femoral Vascular Access},
-  author  = {Brattain, Laura J. and Pierce, Theodore T. and Gjesteby, Lars A. and others},
+  author    = {Brattain, Laura J. and Pierce, Theodore T. and Gjesteby, Lars A. and Johnson, Matthew R. and DeLosa, Nancy D. and Werblin, Joshua S. and Gupta, Jay F. and Ozturk, Arinc and Wang, Xiaohong and Li, Qian and Telfer, Brian A. and Samir, Anthony E.},
   journal = {Biosensors},
   volume  = {11},
   number  = {12},
   pages   = {522},
   year    = {2021},
+  doi       = {10.3390/bios11120522},
 }
 % --- label-only priors, acquisition shift and stage recognition, added after the flaw review (2026-12-22)
 @article{rodriguez2026routine,
@@ -351,11 +417,12 @@
   journal = {arXiv preprint arXiv:2608.25148},
   year    = {2026},
 }
-@article{huang2026ragruss,
+@inproceedings{huang2026ragruss,
   title   = {{RAG-RUSS}: A Retrieval-Augmented Robotic Ultrasound for Autonomous Carotid Examination},
   author  = {Huang, Dianye and Cong, Ziping and Navab, Nassir and Jiang, Zhongliang},
-  journal = {arXiv preprint arXiv:2603.01153},
   year    = {2026},
+  booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
+  pages     = {10275--10282},
 }
 @article{niu2026blindsweep,
   title   = {Structure-Augmented Standard Plane Detection with Temporal Aggregation in Blind-Sweep Fetal Ultrasound},
@@ -397,7 +464,7 @@
 }
 @article{shima1992valves,
   title   = {Anatomical study of the valves of the superficial veins of the forearm},
-  author  = {Shima, H. and Ohno, K. and Shimizu, T. and Michi, K. and Egawa, K. and Takiguchi, R.},
+  author    = {Shima, Harunobu and Ohno, Kohsuke and Shimizu, Toshiyuki and Michi, Ken-ichi and Egawa, Kaoru and Takiguchi, Reiji},
   journal = {Journal of Cranio-Maxillofacial Surgery},
   volume  = {20},
   number  = {7},
@@ -411,4 +478,25 @@
   howpublished = {American College of Emergency Physicians, Emergency Ultrasound Section},
   year         = {2021},
   url          = {https://www.acep.org/emultrasound/newsroom/jul2021/tips-and-tricks-best-practices-for-ultrasound-guided-iv-placement},
+}
+
+% ---------------- added 2026-12-24, full texts read on arXiv
+@inproceedings{alzogbi2025femoral,
+  title   = {Robotic Ultrasound-Guided Femoral Artery Reconstruction of Anatomically-Representative Phantoms},
+  author  = {Al-Zogbi, Lidia and Raina, Deepak and Pandian, Vinciya and Fleiter, Thorsten and Krieger, Axel},
+  year    = {2025},
+  booktitle = {IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
+  pages     = {4010--4017},
+  doi       = {10.1109/IROS60139.2025.11246614},
+}
+@inproceedings{lin2024shortcut,
+  title     = {Shortcut Learning in Medical Image Segmentation},
+  author    = {Lin, Manxi and Weng, Nina and Mikolaj, Kamil and Bashir, Zahra and Svendsen, Morten B. S. and Tolsgaard, Martin G. and Christensen, Anders N. and Feragen, Aasa},
+  booktitle = {Medical Image Computing and Computer Assisted Intervention (MICCAI)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {15008},
+  pages     = {623--633},
+  publisher = {Springer},
+  year      = {2024},
+  doi       = {10.1007/978-3-031-72111-3_59},
 }
