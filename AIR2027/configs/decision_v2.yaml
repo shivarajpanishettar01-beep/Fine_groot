@@ -1,0 +1,6 @@
+# The two limits of the paper's decision rule (Section 5, "Decision criteria"). Fill both in, commit, and only then score.
+# scripts/check_decision.py refuses to run while one is empty.
+min_detection_share: null      # target episodes with a true detection in replay, at least this share (both directions together)
+max_false_alarm_share: null    # non-target episodes with a false detection, at most this share (both directions together)
+alpha: 0.05                    # paired test against the time-only control, in each direction
+beat: [bifurc_like, pixels, raw_cnn]     # LoRA's AUROC must be higher than each of these, in each direction

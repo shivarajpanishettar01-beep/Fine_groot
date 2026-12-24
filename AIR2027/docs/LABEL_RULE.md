@@ -48,8 +48,9 @@ vessels as `branches` only if they can be followed, without losing either, to a 
   and the text of the paper stays true. In replay, a detection that starts during `split` still counts as false unless it
   is within 1 s of the view onset.
 - **`split` = 1.** `split` is the bifurcation itself, so this fits the goal of finding it. But US_ANN draws one `vein_2` box
-  for both `trunk` and `split`, so only the automatic stage separates them, and nobody confirms that stage. Every change
-  from trunk to split would need a check by a person, and the paper would need a new definition.
+  for both `trunk` and `split`, so only the automatic stage separates them. The annotator is stopped at each change of stage
+  and can approve the boxes there, but cannot correct the stage itself. A wrong stage would become a wrong label, and the
+  paper would need a new definition.
 
 ## 5. Take the label from the boxes, not from the text
 
@@ -64,7 +65,9 @@ For v2, use the exported `frame_states.<annotator>.jsonl` (boxes and `stage` for
   the checked boxes decide;
 - boxes that nobody has checked are drafts and must not be used as labels.
 
-A converter to the label file below has not been written yet. It needs one real export to be tested on.
+`scripts/convert_us_ann.py` does this and writes the file below. It refuses an episode if a change of state was not looked
+at by a person within ten frames, or if its frames do not match the dataset in time. It has not been run yet: test it on one
+real export first.
 
 ## 6. File and review
 
@@ -73,7 +76,7 @@ CSV, one row per run of equal state, every frame covered once, both ends include
 `view_state`.
 
 - One person labels every episode. A second person labels 10% of the episodes without seeing the first labels.
-- Report Cohen's kappa on `view_state` and on `branch_visible` (target for `branch_visible`: at least 0.8).
+- Report Cohen's kappa (`scripts/label_agreement.py`) on `view_state` and on `branch_visible` (target for `branch_visible`: at least 0.8).
 - Settle disagreements by watching the video together, before any model is scored.
 
 ## 7. What the rule gives on the pilot (draft, to be checked by a person)

@@ -37,7 +37,7 @@ fails, or where a type (one branch only, view at the start, wrong vein) is missi
 
 ## 2. Code
 
-The changes below were written on 2026-12-22. **They have not been run yet, and neither have their tests.** Run `make test`
+The changes below were written on 2026-12-22 and 2026-12-24 (10 to 14). **They have not been run yet, and neither have their tests.** Run `make test`
 before anything else.
 
 Set `BIFDET_RUN=v2` in the shell. Labels and splits are then read from `data/v2/`, results go to `results/v2/`, and the
@@ -54,6 +54,11 @@ pilot's files are not touched. Without it, every script works on the pilot as be
 | 7 | `src/bifdet/eval/protocol.py` | The threshold is calibrated by leaving out one session of the training block |
 | 8 | `configs/backbone/groot_lora_v2.yaml` | The number of steps is empty on purpose, and training refuses to start until it is chosen |
 | 9 | `scripts/make_v2_table.py` | Writes the main table (`paper/generated/tab_main.tex`). The figures and text of `make_paper_assets.py` stay pilot-only |
+| 10 | `scripts/convert_us_ann.py`, `scripts/label_agreement.py` | US_ANN export to branch labels, and Cohen's kappa of two annotators |
+| 11 | `scripts/run_exact_tests.py` | On v2 the swap test uses ranks, because the raw scores of two methods have different ranges |
+| 12 | `scripts/run_time_matched.py` | AUROC on pairs at the same moment of two episodes, where timing cannot help |
+| 13 | `scripts/compare_blocks.py` | Same block against other block, same frames, same number of training sessions |
+| 14 | `scripts/check_decision.py`, `configs/decision_v2.yaml` | Applies the paper's decision rule; refuses while a limit is empty |
 
 Known limits:
 - LoRA and the CNN are trained on the whole training block, so in the calibration only the head is new to the left-out
@@ -61,7 +66,7 @@ Known limits:
 - In replay, a detection on a frame marked `-1` counts as a false detection. Keep `-1` for frames that really cannot be judged.
 - ACT, Diffusion, the action fine-tune and the wrist-camera rows are not set up for v2. `groot_full.yaml` still has the
   pilot's 600 steps.
-- The first extra test of section 3 (session or training size) has no script yet.
+- Items 12 and 13 are not in the main table yet. Add them once there is something to show.
 
 ## 3. Runs
 
@@ -79,8 +84,8 @@ Fix this list before the first score is seen.
 For each: train on block 1 and test on block 2, then the reverse.
 
 Two extra tests answer the open questions of the paper:
-1. **Session or training size:** train on the same number of episodes from the same block and from the other block, and
-   test on the same frames.
+1. **Session or training size:** train on the same number of sessions from the same block and from the other block, and
+   test on the same frames (step 7 below).
 2. **Label or model:** on the pilot, rescore the existing models with corrected labels for the test session only.
    The S1 models themselves cannot be repaired, because episode 4 has almost no true negatives.
 
@@ -94,10 +99,13 @@ Two extra tests answer the open questions of the paper:
 - the image labels: a `branch_visible` column in the dataset, or a CSV with the columns
   `episode,start_frame,end_frame,branch_visible` (both ends included, every frame covered once)
 
-**2. Labels and checks**
+**2. Labels and checks.** `<S>` is 1, 0 or -1, the open decision on `split`.
 ```bash
 make test
 export BIFDET_RUN=v2
+python scripts/convert_us_ann.py --export <us_ann export> --dataset <export> --episodes <map> --annotator <name> \
+    --split-as <S> --out data/v2/labels/branch_segments.csv
+python scripts/label_agreement.py data/v2/labels/branch_segments.csv <second annotator's file>
 python scripts/build_labels.py --dataset <export> --branch-labels <segments.csv>
 python scripts/check_session.py --session <session>      # for every session
 python scripts/build_splits.py
@@ -136,10 +144,22 @@ python scripts/run_exact_tests.py --split s2_to_s1 --seed 0
 ```bash
 python scripts/evaluate_robot.py --methods time_only_elapsed pixels bifurc_like groot_frozen_bmode
 python scripts/make_v2_table.py
+python scripts/check_decision.py
 ```
 Then replace the table with empty cells in `paper/main.tex` by `\input{generated/tab_main}`.
 
-The decision rule of the paper has three parts: LoRA above time-only with p < 0.05 in both directions, LoRA above BIFURC-like
-in both directions, and false detections in no more than a fixed share of the non-target episodes (both directions
-together). **That share is still open: choose it before the first score is seen.** Read the rule for each seed separately and
-call it met only if it holds for all three.
+**7. Is it the session, or the timing?** `compare_blocks.py --list` prints the splits to score. The LoRA splits end in
+`__steps<N>`: train them with the name before that ending and `--steps <N>`, after mining their hard negatives.
+```bash
+python scripts/run_time_matched.py --split s1_to_s2 --seed 0
+python scripts/run_time_matched.py --split s2_to_s1 --seed 0
+python scripts/compare_blocks.py --list
+python scripts/evaluate_frame.py --tasks branch_view --methods <method> --splits <its splits>
+python scripts/compare_blocks.py --seed 0
+```
+
+The decision rule of the paper has four parts: LoRA above time-only with p < 0.05 in both directions; LoRA above
+BIFURC-like, raw pixels and the raw-pixel CNN in both directions; a true detection in at least a fixed share of the target
+episodes; and a false detection in at most a fixed share of the non-target episodes. **Both shares are still open: write
+them into `configs/decision_v2.yaml` and commit them before the first score is seen.** The rule is met only if it holds for
+all three seeds.

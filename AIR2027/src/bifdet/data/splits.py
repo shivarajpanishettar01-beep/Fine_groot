@@ -7,7 +7,11 @@ override with data/splits/blocks.json, {"S1": [...sessions], "S2": [...sessions]
 that file (data/<run>/splits/blocks.json).
 
 Development splits, for choosing settings without touching the test block: `s1_dev_<session>` trains on block S1 without
-<session> and scores <session>; `s2_dev_<session>` does the same in S2. `<split>__steps<N>` is the same split under
+<session> and scores <session>; `s2_dev_<session>` does the same in S2.
+
+Same block or other block, with equal training size: `s2_cross_<session>` also scores <session> of S2, but trains on S1,
+with as many sessions as `s2_dev_<session>` uses. The two differ only in where the training sessions come from
+(scripts/compare_blocks.py). `<split>__steps<N>` is the same split under
 another file name (scripts/train_groot.py --steps).
 """
 from __future__ import annotations
@@ -37,6 +41,7 @@ def blocks() -> dict[str, tuple[str, ...]]:
 
 SPLITS = {"s1_to_s2": ("S1", "S2"), "s2_to_s1": ("S2", "S1")}
 _DEV = re.compile(r"(s[12])_dev_(.+)")
+_CROSS = re.compile(r"(s[12])_cross_(.+)")
 
 
 def base_split_name(name: str) -> str:
@@ -46,6 +51,22 @@ def base_split_name(name: str) -> str:
 
 def is_dev(name: str) -> bool:
     return _DEV.fullmatch(base_split_name(name)) is not None
+
+
+def is_cross(name: str) -> bool:
+    return _CROSS.fullmatch(base_split_name(name)) is not None
+
+
+def cross_sessions(bl: dict[str, tuple[str, ...]], block: str, held_out: str) -> tuple[str, ...]:
+    """Training sessions of `<block>_cross_<held_out>`: as many of the other block as `held_out` leaves in its own block.
+    The session left out rotates with `held_out`, so every session of the other block is used equally often."""
+    own, other = bl[block], bl["S2" if block == "S1" else "S1"]
+    i, n = own.index(held_out), len(own) - 1
+    if not 1 <= n <= len(other):
+        raise ValueError(f"{block}_cross_{held_out}: needs {n} sessions of the other block, which has {len(other)}")
+    k = i % len(other)
+    keep = set((other[k + 1:] + other[:k + 1])[:n])
+    return tuple(s for s in other if s in keep)
 
 
 @dataclass(frozen=True)
@@ -101,6 +122,12 @@ def named_split(labels: pd.DataFrame, name: str) -> Split:
         if not rest:
             raise ValueError(f"{name}: the block has one session, so none is left to train on")
         return session_split(labels, rest, held_out, name)
+    cross = _CROSS.fullmatch(base)
+    if cross:
+        block, held_out = cross[1].upper(), cross[2]
+        if held_out not in bl[block]:
+            raise KeyError(f"{name}: session {held_out} is not in block {block} {bl[block]}")
+        return session_split(labels, cross_sessions(bl, block, held_out), held_out, name)
     a, b = SPLITS[base]
     return session_split(labels, bl[a], bl[b], name)
 

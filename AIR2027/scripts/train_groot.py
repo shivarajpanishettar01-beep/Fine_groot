@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 from bifdet.backbones.base import write_features
-from bifdet.data.splits import base_split_name, is_dev, named_split
+from bifdet.data.splits import base_split_name, is_cross, is_dev, named_split
 from bifdet.utils.io import IS_PILOT, LABELS, REPO, RESULTS, feature_name, load_yaml, require
 from bifdet.utils.logging import get_logger
 
@@ -88,10 +88,11 @@ def _hard_negatives(task: str, split_name: str) -> pd.DataFrame | None:
 
 
 def _steps(setting: int | dict | None, split_name: str, override: int | None) -> int:
-    """Steps for one split. The config gives one number, or one per split; --steps is for development splits only."""
+    """Steps for one split. The config gives one number, or one per split; --steps is for development splits and for the
+    same-block / other-block comparison (scripts/compare_blocks.py) only."""
     if override is not None:
-        if not is_dev(split_name):
-            raise SystemExit("--steps is only for development splits (s1_dev_<session>); final steps go in the config")
+        if not (is_dev(split_name) or is_cross(split_name)):
+            raise SystemExit("--steps is only for s1_dev_<session> and s1_cross_<session> splits; final steps go in the config")
         return override
     steps = setting.get(split_name) if isinstance(setting, dict) else setting
     if not steps:
@@ -146,7 +147,7 @@ def main() -> int:
     ap.add_argument("--tasks", nargs="+", default=["branch_view", "vein_identity"])
     ap.add_argument("--splits", nargs="+", default=["s1_to_s2", "s2_to_s1"])
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--steps", type=int, default=None, help="development splits only")
+    ap.add_argument("--steps", type=int, default=None, help="development and cross splits only")
     a = ap.parse_args()
     if a.config is None:
         a.config = str(REPO / "configs/backbone" / ("groot_full.yaml" if a.mode == "full" else

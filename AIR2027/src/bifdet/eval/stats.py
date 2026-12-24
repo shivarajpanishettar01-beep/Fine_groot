@@ -130,3 +130,62 @@ def sampled_swap_test(scores_a: np.ndarray, scores_b: np.ndarray, labels: np.nda
         done += c
     return {"delta": obs, "p": (1 + hits) / (1 + n), "min_p": max(2 / 2 ** m, 1 / (1 + n)), "n_episodes": m,
             "n_swaps": n}
+
+
+def to_ranks(scores: np.ndarray) -> np.ndarray:
+    """Scores -> average ranks in (0, 1]. A pooled AUROC does not change. Two methods whose probabilities have different
+    ranges become comparable, which a swap of their scores inside an episode needs."""
+    s = np.asarray(scores, float)
+    _, inv, count = np.unique(s, return_inverse=True, return_counts=True)
+    last = np.cumsum(count)
+    return ((last - (count - 1) / 2)[inv]) / len(s)
+
+
+def time_matched_auroc(scores: np.ndarray, labels: np.ndarray, times: np.ndarray, episodes: np.ndarray, width: float,
+                       n_boot: int = N_BOOT, seed: int = 0, level: float = 0.95) -> dict[str, float]:
+    """AUROC over the (positive, negative) pairs that lie at the same moment of two DIFFERENT episodes.
+
+    A pair counts if the two times differ by at most `width`. Timing says almost nothing about which frame of such a pair
+    is the positive, so a detector that only follows time falls to about 0.5. Interval: bootstrap over episodes.
+    """
+    s, t = np.asarray(scores, float), np.asarray(times, float)
+    y, e = np.asarray(labels).astype(int), np.asarray(episodes)
+    if not (len(s) == len(t) == len(y) == len(e)):
+        raise ValueError("inputs must be aligned per frame")
+    ids = np.unique(e)
+    m = len(ids)
+    wins, pairs = np.zeros((m, m)), np.zeros((m, m))
+    pos = [np.flatnonzero((e == k) & (y == 1)) for k in ids]
+    neg = [np.flatnonzero((e == k) & (y == 0)) for k in ids]
+    for i in range(m):
+        for j in range(m):
+            if i == j or not len(pos[i]) or not len(neg[j]):
+                continue
+            near = np.abs(t[pos[i]][:, None] - t[neg[j]][None, :]) <= width
+            if near.any():
+                d = s[pos[i]][:, None] - s[neg[j]][None, :]
+                wins[i, j] = ((d > 0) + 0.5 * (d == 0))[near].sum()
+                pairs[i, j] = near.sum()
+    total = float(pairs.sum())
+    out = {"auroc": float(wins.sum() / total) if total else float("nan"), "n_pairs": int(total),
+           "n_episodes": int(((pairs.sum(0) + pairs.sum(1)) > 0).sum()), "width": float(width)}
+    rng = np.random.default_rng(seed)
+    vals = []
+    for _ in range(n_boot if total else 0):
+        c = np.bincount(rng.integers(0, m, m), minlength=m).astype(float)
+        k = c @ pairs @ c
+        if k > 0:
+            vals.append((c @ wins @ c) / k)
+    a = (1 - level) / 2
+    out["ci"] = [float(np.quantile(vals, a)), float(np.quantile(vals, 1 - a))] if len(vals) >= 10 else [float("nan")] * 2
+    return out
+
+
+def sign_flip_test(diffs: np.ndarray) -> dict[str, float]:
+    """Exact two-sided test that paired differences are centred on 0, over all sign flips. For a few sessions only."""
+    d = np.asarray(diffs, float)
+    if not 1 <= len(d) <= 20:
+        raise ValueError("needs 1 to 20 differences")
+    signs = 1 - 2 * ((np.arange(2 ** len(d))[:, None] >> np.arange(len(d))) & 1)
+    hits = np.abs((signs * d).sum(1)) >= abs(d.sum()) - 1e-12
+    return {"mean": float(d.mean()), "p": float(hits.mean()), "min_p": float(2 / 2 ** len(d)), "n": len(d)}

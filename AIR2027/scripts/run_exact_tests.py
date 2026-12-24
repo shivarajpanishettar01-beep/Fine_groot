@@ -9,6 +9,10 @@ episodes), but all 2^n swaps are enumerated instead of sampled. Swapping every e
 smallest two-sided p is 2 / 2^n. Two families are corrected separately: LoRA against each other row (tab_stats) and the
 time-only control against each image-based detector.
 
+Ranks. A swap mixes the scores of two methods, whose probabilities can have very different ranges. On every run but the
+pilot the scores of each method are therefore turned into ranks over the test frames first; the AUROC of a method does not
+change. The pilot's published p-values use the raw scores; `--ranks` repeats them on ranks, in a file of its own.
+
 All swaps are enumerated up to 15 test episodes. Beyond that 2^n is out of reach, so 100,000 random swaps are drawn
 (eval/stats.sampled_swap_test) and p = (1 + hits) / (1 + swaps). Each seed of a trained method is tested on its own; a
 fixed method has one scoring (seed 0). The result file says which test was used.
@@ -24,7 +28,7 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score
 
 from bifdet import methods as M
-from bifdet.eval.stats import sampled_swap_test
+from bifdet.eval.stats import sampled_swap_test, to_ranks
 from bifdet.utils.io import IS_PILOT, RESULTS, SCORES, require, score_name, write_json
 
 MAX_EXACT = 15          # episodes; 2^15 = 32,768 swaps
@@ -73,8 +77,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--split", default="s1_to_s2")
     ap.add_argument("--seed", type=int, default=0, help="seed of the trained methods")
+    ap.add_argument("--ranks", action="store_true", default=not IS_PILOT, help="swap ranks, not raw scores")
     a = ap.parse_args()
     s = {m: scores(m, a.split, a.seed) for m in {*IMAGE, *LORA_OTHERS}}
+    if a.ranks:
+        s = {m: d.assign(score=to_ranks(d["score"].to_numpy())) for m, d in s.items()}
     fam = {"lora_vs": {o: exact(s["groot_lora"], s[o]) for o in LORA_OTHERS},
            "time_only_vs": {o: exact(s["time_only_frac"], s[o]) for o in IMAGE}}
     for f in fam.values():
@@ -83,15 +90,15 @@ def main() -> int:
     within = {}
     for m, d in s.items():
         e = {str(int(k)): float(roc_auc_score(g.label, g.score)) for k, g in d.groupby("episode") if g.label.nunique() > 1}
-        within[m] = {"per_episode": e, "mean": float(np.mean(list(e.values())))}
-    first = IS_PILOT and a.split == "s1_to_s2" and a.seed == 0
-    name = "exact_tests" if first else f"exact_tests__{a.split}__seed{a.seed}"
-    write_json(RESULTS / f"{name}.json", {"task": "branch_view", "split": a.split, "seed": a.seed, **fam,
+        within[m] = {"per_episode": e, "mean": float(np.mean(list(e.values()))) if e else None, "n": len(e)}
+    first = IS_PILOT and a.split == "s1_to_s2" and a.seed == 0 and not a.ranks
+    name = "exact_tests" if first else f"exact_tests__{a.split}__seed{a.seed}" + ("__ranks" if IS_PILOT and a.ranks else "")
+    write_json(RESULTS / f"{name}.json", {"task": "branch_view", "split": a.split, "seed": a.seed, "ranks": a.ranks, **fam,
                                           "within_episode": within})
     for n, f in fam.items():
         for k, r in f.items():
             print(f"{n:13s} {k:20s} {r['delta']:+.2f} p={r['p']:.4f} holm={r['p_holm']:.4f}")
-    print({m: round(w["mean"], 2) for m, w in within.items()})
+    print({m: round(w["mean"], 2) for m, w in within.items() if w["n"]})
     return 0
 
 

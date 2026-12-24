@@ -675,7 +675,8 @@ confirms them. Frames that cannot be judged are not scored.
 Second, frames described as scanning towards the branches, which the pilot left out, are scored under this label. Third,
 the threshold keeps its specificity target of 0.90 but is calibrated by leaving out one session of the training block at
 a time, not one episode. Fourth, with more than 15 test episodes the permutation test draws 100{,}000 random swaps
-instead of enumerating all of them. Fifth, the number of LoRA training steps is chosen for each direction inside its own
+instead of enumerating all of them, and it swaps the
+ranks of the scores, because the raw scores of two methods can have different ranges. Fifth, the number of LoRA training steps is chosen for each direction inside its own
 training block, and every trained detector is run with three seeds.
 
 \begin{table}[t]
@@ -699,12 +700,20 @@ GR00T-H, frozen & \TBD{} & \TBD{} & \TBD{} \\
 \end{tabular}
 \end{table}
 
+\paragraph{Two further tests.}
+Two tests ask why a detector succeeds or fails. The time-matched test compares a positive frame of one episode with a
+negative frame of another at the same position in the episode, where timing can no longer help. The equal-size test scores each
+session twice on the same frames, once after training on the other sessions of its own block and once after training on
+as many sessions of the other block, so that a drop cannot be explained by the amount of training data.
+
 \paragraph{Decision criteria.}
 We fix the interpretation before the benchmark is run. We will conclude that VLA features carry branch-view information
-that transfers across sessions only if LoRA-adapted GR00T-H meets three conditions for each of its three seeds. In both
+that transfers across sessions only if LoRA-adapted GR00T-H meets four conditions for each of its three seeds. In both
 directions, its AUROC exceeds that of the time-only control with $p<0.05$ in the paired test. In both directions, its
-AUROC also exceeds that of the BIFURC-like pipeline. In replay, it raises a false detection in at most
-\TBD{limit, to be fixed before scoring} of the non-target episodes, counted over both directions together. If any condition fails, we will not make this claim. If the control still wins, or if the
+AUROC also exceeds that of the BIFURC-like pipeline, of raw pixels and of the raw-pixel CNN, because a VLA is of use here only
+if it does better than simpler image models. In replay, it detects the view in at least
+\TBD{limit, to be fixed before scoring} of the target episodes, and it raises a false detection in at most
+\TBD{limit, to be fixed before scoring} of the non-target episodes, both counted over the two directions together. If any condition fails, we will not make this claim. If the control still wins, or if the
 false-positive limit is exceeded, the failure seen in the pilot persists on data recorded to weaken the timing cue.
 
 %% =====================================================================================================================
