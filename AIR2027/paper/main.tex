@@ -21,7 +21,7 @@
 \begin{document}
 
 \title[Finding Venous Bifurcations with a VLA Model]{Finding Venous Bifurcations in Robotic Ultrasound with a
-Vision-Language-Action Model: A Pilot Study Across Recording Sessions}
+Vision-Language-Action Model: A Pilot Study Across Sessions}
 
 \author{Author One}
 \affiliation{\institution{Affiliation placeholder}\city{City}\country{Country}}
@@ -67,7 +67,7 @@ vision-language-action models, shortcut learning, session-held-out evaluation}
   phase occurs (each panel names its episode and time). From left: probe not yet in acoustic contact, a
   non-bifurcated (wrong) vein, scanning along the bifurcated vein, following the branches, and both branches held in
   view. The last two phases are the positives of the branch-view task. A phase records what the operator was doing: the
-  scan-along frame is labelled negative although two lumens are visible in it (Section~\ref{sec:discussion}). Frames are cropped to a square and shown at
+  scan-along frame is labelled negative although two lumens are visible in it (Section~\ref{sec:results-why}). Frames are cropped to a square and shown at
   the resolution used by the encoders.}
   \Description{Five grey-scale ultrasound images in a row. The first is mostly dark (probe not yet coupled). The
   others show dark circular vessel lumens above a bright horizontal line; the last, outlined in green, shows two
@@ -393,7 +393,7 @@ began, is causal and is used for replay.
   \label{fig:groot}
 \end{figure}
 
-\paragraph{GR00T-H.}
+\paragraph{GR00T-H}
 GR00T-H~\cite{groot_h_checkpoint} couples the Cosmos-Reason2-2B vision-language backbone (a Qwen3-VL model truncated
 to 16 language layers) with a diffusion-transformer action head. Each camera image yields 64 visual tokens. Our feature
 is the backbone output, the representation that the action head reads, averaged over the 64 tokens of the ultrasound

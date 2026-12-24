@@ -1,11 +1,11 @@
-# paper/ — "VLA-Based Bifurcation-View Detection in Ultrasound: A Controlled Session-Held-Out Benchmark"
+# paper/ — "Finding Venous Bifurcations in Robotic Ultrasound with a Vision-Language-Action Model"
 
-ACM primary article template (`acmart`, `sigconf`). Upload `overleaf_upload.zip` to Overleaf (New Project → Upload
-Project), or compile locally: `tectonic main.tex`.
+ACM primary article template (`acmart`, `sigconf`). Upload the project zip to Overleaf (New Project → Upload
+Project), or compile locally with pdfLaTeX and BibTeX.
 
 - `main.tex`: the text. It contains **no typed result numbers**: every number comes from `generated/macros.tex`
   (`\R{method}{task}{split}{key}`, `\RB`, `\ST`, `\DG`, counts) and the tables from `generated/tab_*.tex`.
-- `figures/`: the 5 data figures. The architecture and detection-rule figures are TikZ, inside `main.tex`.
+- `figures/`: all figures as PDF images.
 - `generated/` and `figures/` are written by `python scripts/make_paper_assets.py` from `results/`. When the
   main-study results exist, rerun the pipeline and that script, then recompile. Red `[TBD: …]` marks what the main
   study still has to fill in (Table 6, and two sentences in the abstract and discussion).
