@@ -12,9 +12,9 @@ The pilot labels come from step descriptions, and some do not match the image:
 - Episode 2 (S2): the image is almost identical just before and just after the label turns positive (correlation 0.998).
 
 **The rule is in [docs/LABEL_RULE.md](docs/LABEL_RULE.md).** Every frame gets a state (`trunk`, `split`, `branches`, `other`,
-`unsure`) from the ultrasound video, and `branch_visible` (1, 0 or -1) is derived from it. Two vessels count as the
-branches only if they can be followed to the frame where they join, or the probe position confirms it. One decision is
-open: whether `split` counts as 1 or 0. Make it before labelling is finished and before any score is seen.
+`unsure`) from the ultrasound video, and `branch_visible` (1, 0 or -1) is derived from it. The label
+comes from the checked `branch_a` and `branch_b` boxes of US_ANN, not from the step description. One decision is open: how
+`split` counts. Make it before labelling is finished and before any score is seen.
 
 Keep the step description as well. It still says which vein the probe is on: the frame-level score uses only contact
 frames on the bifurcated vein, and frames on other veins are used in training (hard negatives) and in replay.
