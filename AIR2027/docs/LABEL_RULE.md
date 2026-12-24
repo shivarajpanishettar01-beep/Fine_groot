@@ -26,10 +26,11 @@ vessels as `branches` only if they can be followed, without losing either, to a 
 
 ## 3. Details that decide close cases
 
-- Judge at the cap, not further down. An air-filled tube shows a bright cap with a dark shadow column below it, and the far
+- Judge at the cap, not further down. A vein often shows a bright cap (its top wall) with a dark column below it, and the far
   wall is hidden. Whether two shadow columns touch does not matter.
-- A fluid-filled tube shows a small dark circle without a shadow. The same tube can change between the two looks; this does
-  not change its state.
+- A vein can also show as a small dark circle without a dark column. The veins are filled with fluid (project owner,
+  2026-12-24), so the look does not tell what is inside. The same vein can change between the two looks; this does not
+  change its state.
 - Both lumens must be inside the image. If one is cut by the edge or lost in shadow, use `other`.
 - Direction does not matter. Moving toward the trunk with two separate lumens is still `branches`.
 - At a change of state, choose the first frame in which the new state is clear.
