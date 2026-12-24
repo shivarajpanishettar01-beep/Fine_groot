@@ -238,7 +238,9 @@ def _scores(method):
 
 def _macro(name):
     mac = (REPO / "paper" / "generated" / "macros.tex").read_text()
-    return int(re.search(r"\\newcommand\{\\%s\}\{(\d+)\}" % name, mac).group(1))
+    v = re.search(r"\\newcommand\{\\%s\}\{(\w+)\}" % name, mac).group(1)
+    words = "zero one two three four five six seven eight nine ten".split()      # small counts are written as words
+    return int(v) if v.isdigit() else words.index(v)
 
 
 PHASE_NAME = {"probe_lifted": ("probe lifted", LIFT, INK), "wrong_vein": ("wrong vein", WRONG, "white"),
@@ -338,7 +340,7 @@ def fig_system():
     text(ax, (lx + 0.26, yi - 0.2), "Qwen3,\n16 layers", size=6.5)
     arrow(ax, (tx_ + 0.12, yi), (lx, yi))
     mx_ = lx + 0.62
-    text(ax, (mx_ + 0.16, yi + 0.5), "mean of\nU states", size=6.5, col=MUTED)
+    text(ax, (mx_ + 0.16, yi + 0.5), "mean of\ntokens", size=6.5, col=MUTED)
     feature(ax, mx_ + 0.12, yi)
     arrow(ax, (lx + 0.52, yi), (mx_ + 0.1, yi))
     text(ax, (gx + gw / 2 + 0.3, yi - 0.66), "frozen, or LoRA on both", size=6.5, col=MUTED)
@@ -349,7 +351,7 @@ def fig_system():
     hx = fx + 0.48
     arrow(ax, (fx, yi), (hx - 0.13, yi))
     sigma(ax, (hx, yi))
-    text(ax, (hx, yi - 0.24), "logistic\nhead", va="top", size=6.5)
+    text(ax, (hx, yi - 0.24), "logistic\nclassifier", va="top", size=6.5)
     rx = hx + 0.42
     arrow(ax, (hx + 0.13, yi), (rx, yi))
     text(ax, (hx + 0.27, yi + 0.12), "$p_t$", size=7)
@@ -358,7 +360,7 @@ def fig_system():
     clock(ax, (ix + 0.12, yc), r=0.11, col=CLOCK)
     text(ax, (ix + 0.3, yc), "elapsed time $t$ only", ha="left", size=6.5, col=CLOCK)
     arrow(ax, (ix + 1.22, yc), (hx - 0.13, yc), col=CLOCK)
-    text(ax, (gx + gw / 2 + 0.35, yc + 0.12), "time-only control: no image", size=6.5, col=CLOCK)
+    text(ax, (gx + gw / 2 + 0.35, yc + 0.12), "time-only baseline: no image", size=6.5, col=CLOCK)
     sigma(ax, (hx, yc), col=CLOCK)
     arrow(ax, (hx + 0.13, yc), (rx, yc), col=CLOCK)
     text(ax, (hx + 0.27, yc + 0.12), "$p_t$", size=7, col=CLOCK)
@@ -367,7 +369,7 @@ def fig_system():
     rw = 0.78
     box(ax, rx, yc - 0.22, rw, yi - yc + 0.44, fc="white", ec="#9a9a9a")
     text(ax, (rx + rw / 2, (yi + yc) / 2 + 0.2), "$p_t \\geq \\theta$", size=7)
-    text(ax, (rx + rw / 2, (yi + yc) / 2 - 0.12), "$\\theta$ fitted on\nthe training\nsession", size=6.5)
+    text(ax, (rx + rw / 2, (yi + yc) / 2 - 0.12), "$\\theta$ set on\nthe training\nsession", size=6.5)
 
     # output
     ox = rx + rw + 0.22
@@ -380,13 +382,13 @@ def fig_system():
     text(ax, (ox + ow / 2, yi + oh / 2 + 0.1), "branch view", size=7, weight="bold", col=POS)
     text(ax, (ox + ow / 2, yi - oh / 2 - 0.1), "detected at $t$", size=6.5)
     arrow(ax, (rx + rw, yc), (ox, yc), col=CLOCK)
-    text(ax, (ox + 0.02, yc), "same metrics\nand replay", ha="left", size=6.5, col=CLOCK)
+    text(ax, (ox + 0.02, yc), "tested in the\nsame way", ha="left", size=6.5, col=CLOCK)
 
     # session split, top right
     sx0 = rx
-    text(ax, (sx0, H - 0.1), "fit on S1", ha="left", size=6.5)
+    text(ax, (sx0, H - 0.1), "train on S1", ha="left", size=6.5)
     for j in range(_macro("nSOneEp")):
-        ax.add_patch(Rectangle((sx0 + 0.46 + j * 0.09, H - 0.15), 0.07, 0.1, facecolor="#7a7a7a", edgecolor="none",
+        ax.add_patch(Rectangle((sx0 + 0.6 + j * 0.09, H - 0.15), 0.07, 0.1, facecolor="#7a7a7a", edgecolor="none",
                                zorder=3))
     text(ax, (sx0, H - 0.3), "test on S2", ha="left", size=6.5)
     for j in range(_macro("nSTwoEp")):
@@ -418,7 +420,7 @@ def fig_task():
     for yb in (52.5, 59.5):
         xy = np.array([Q(78, 56), Q(96, yb), Q(150, yb)])
         ax.plot(xy[:, 0], xy[:, 1], color=tgt, linewidth=lw(4), solid_capstyle="butt", zorder=3.1)
-    text(ax, Q(3, 66.5), "target, 12 mm", ha="left", size=6.5, col=tgt, weight="bold")
+    text(ax, Q(3, 66.5), "12 mm deep", ha="left", size=6.5, col=tgt, weight="bold")
     # probe footprints (40 mm aperture, transverse to the vein); letters beside the upper end
     for x, ya, yb, nm in ((62, 36, 76, "A"), (128, 36, 76, "B"), (104, 67, 96, "C")):
         xy = np.array([Q(x, ya), Q(x, yb)])
@@ -443,9 +445,9 @@ def fig_task():
     text(ax, (sx0 + sw_ / 2, top + 0.08), "section at B, depth 0–30 mm", size=6.5, col=MUTED)
 
     # real frames under A, B, C with lumen markers
-    tiles = (("us_trunk.png", "A", "trunk, one lumen\nnegative", [(237, 128)], INK),
+    tiles = (("us_trunk.png", "A", "main vein, one lumen\nnegative", [(237, 128)], INK),
              ("us_branches.png", "B", "both branches\npositive", [(245, 128), (360, 128)], POS),
-             ("us_wrong_vein.png", "C", "wrong (deep) vein\nreplay audit only", [(310, 200)], WRONG))
+             ("us_wrong_vein.png", "C", "another vein\nnot in the task", [(310, 200)], WRONG))
     tw, gap = (W - 0.08) / 3, 0.04
     for i, (f, nm, lab_, tips, col) in enumerate(tiles):
         img = load(f, crop=US_CROP, grey=True)

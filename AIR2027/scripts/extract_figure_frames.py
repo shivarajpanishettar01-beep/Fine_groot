@@ -37,6 +37,12 @@ PICKS = [  # (camera, episode, frame, file name, expected step-description prefi
     ("ultrasound", 0, 270, "us_ep0_f270.png", "Keep vein"),
     ("ultrasound", 0, 604, "us_ep0_f604.png", "Keep both branches of vein in view"),
     ("ultrasound", 0, 450, "us_ep0_f450.png", "Scan along vein toward the trunk"),
+    # fig_teaser: sample episode 2 is pilot episode 4 (session S1); middle frame of each phase
+    ("ultrasound", 2, 215, "us_ep4_f215.png", "Lower the probe"),
+    ("ultrasound", 2, 265, "us_ep4_f265.png", "The probe stays on non bifurcated vein"),
+    ("ultrasound", 2, 436, "us_ep4_f436.png", "Follow the branches"),
+    ("ultrasound", 2, 569, "us_ep4_f569.png", "Scan along"),
+    ("ultrasound", 2, 703, "us_ep4_f703.png", "Keep both branches"),
 ]
 
 

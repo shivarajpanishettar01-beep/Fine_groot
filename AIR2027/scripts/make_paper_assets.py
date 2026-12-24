@@ -331,27 +331,28 @@ def tables() -> None:
 
 # ----------------------------------------------------------------------------------------------- figures
 def fig_teaser(lab: pd.DataFrame) -> None:
-    z = np.load(require(RESULTS / "frames" / "ultrasound_256.npz"))
-    key = pd.Series(np.arange(len(z["episode"])), index=pd.MultiIndex.from_arrays([z["episode"], z["frame_index"]]))
-    order = [("probe_lifted", "probe lifted"), ("wrong_vein", "wrong vein"), ("scan_along", "scan along"),
-             ("follow_branches", "follow branches"), ("both_branches", "both branches (target)")]
-    fig, ax = plt.subplots(1, len(order), figsize=(FULL, 1.65))
-    for a, (ph, title) in zip(ax, order):
-        g = lab[(lab.phase == ph) & (lab.episode == 4)]
-        if g.empty:
-            g = lab[lab.phase == ph]
-        if ph == "probe_lifted":   # a settled-but-uncoupled frame is less informative than a mid-lowering one
-            g = g[g.t > 2]
-        row = g.iloc[len(g) // 2]
-        img = z["frames"][key[(row.episode, row.frame_idx)]]
-        a.imshow(img, cmap="gray", vmin=0, vmax=255)
-        a.set_title(title, fontsize=6.5)
+    """Middle frame of five scan phases of pilot episode 4, from scripts/extract_figure_frames.py."""
+    order = [("probe_lifted", 215, "probe being lowered"), ("wrong_vein", 265, "another vein"),
+             ("follow_branches", 436, "follow branches"), ("scan_along", 569, "scan along"),
+             ("both_branches", 703, "hold both branches")]
+    g = lab[lab.episode == 4].set_index("frame_idx")
+    fig, ax = plt.subplots(1, len(order), figsize=(FULL, 1.33))
+    for a, (ph, f, title) in zip(ax, order):
+        if g.loc[f, "phase"] != ph:
+            raise RuntimeError(f"episode 4 frame {f} is {g.loc[f, 'phase']}, not {ph}")
+        a.imshow(plt.imread(require(FIG / "source" / f"us_ep4_f{f}.png")), cmap="gray", vmin=0, vmax=1,
+                 interpolation="none")
+        a.set_title(title, fontsize=7.5, pad=3)
         a.set_xticks([]); a.set_yticks([])
-        a.text(4, 250, f"ep {row.episode}, t={row.t:.1f} s", color="w", fontsize=5.5, va="bottom")
+        label = {True: ("positive", S.VIEW), False: ("negative", S.INK)}[bool(g.loc[f, "both_branches_visible"])]
+        if not g.loc[f, "branch_task"]:
+            label = ("not in the task", "#6f6f6f")
+        a.set_xlabel(f"{g.loc[f, 't']:.1f} s, {label[0]}", fontsize=7, labelpad=2, color=label[1])
         for s in a.spines.values():
-            s.set_edgecolor("#2a9d8f" if ph == "both_branches" else "0.6")
-            s.set_linewidth(2 if ph == "both_branches" else 0.6)
-    fig.subplots_adjust(left=0.005, right=0.995, bottom=0.01, top=0.86, wspace=0.03)
+            s.set_visible(True)
+            s.set_edgecolor(S.VIEW if label[0] == "positive" else "0.6")
+            s.set_linewidth(1.4 if label[0] == "positive" else 0.6)
+    fig.subplots_adjust(left=0.004, right=0.996, bottom=0.13, top=0.88, wspace=0.03)
     fig.savefig(FIG / "fig_teaser.pdf")
     plt.close(fig)
 
@@ -485,17 +486,17 @@ def _episode_scores(lab: pd.DataFrame, method: str, episodes: list[int]) -> dict
 def fig_timelines(lab: pd.DataFrame, method: str = "groot_lora") -> None:
     stem = score_name(method, "branch_view", "s1_to_s2")
     per = pd.read_parquet(require(RESULTS / "robot" / f"{stem}__episodes.parquet"))
-    kinds = [("view detected", per[per.target & (per.n_tp > 0)]),
-             ("no view, false detection", per[~per.target & (per.n_fp > 0)]),
-             ("view missed", per[per.target & (per.n_tp == 0)])]
+    kinds = [("branch view detected", per[per.target & (per.n_tp > 0)]),
+             ("no branch view, false detection", per[~per.target & (per.n_fp > 0)]),
+             ("branch view missed", per[per.target & (per.n_tp == 0)])]
     for name, sel in kinds:
         if sel.empty:
             raise RuntimeError(f"no '{name}' episode for {method}")
     theta = load_threshold(stem)["theta"]
     win = view_windows(lab)
     curves = _episode_scores(lab, method, [int(sel.iloc[0].episode) for _, sel in kinds])
-    fig, axes = plt.subplots(3, 1, figsize=(S.COL, 2.75), sharex=True)
-    fig.subplots_adjust(left=0.1, right=0.93, top=0.90, bottom=0.115, hspace=0.62)
+    fig, axes = plt.subplots(3, 1, figsize=(S.COL, 2.35), sharex=True)
+    fig.subplots_adjust(left=0.1, right=0.93, top=0.90, bottom=0.135, hspace=0.72)
     for a, (name, sel) in zip(axes, kinds):
         r = sel.iloc[0]
         e = int(r.episode)
@@ -518,8 +519,8 @@ def fig_timelines(lab: pd.DataFrame, method: str = "groot_lora") -> None:
         a.set_xlim(0, 30)
         a.set_yticks([0, 1])
         a.set_ylabel("$p_t$", labelpad=0)
-        a.text(0, 1.17, f"Episode {e}: {name}", transform=a.transAxes, ha="left", va="bottom")
-    axes[-1].set_xlabel("time in episode (s)")
+        a.text(0, 1.17, f"Scan {e}: {name}", transform=a.transAxes, ha="left", va="bottom")
+    axes[-1].set_xlabel("time in scan (s)")
     S.save(fig, FIG / "fig_timelines.pdf")
 
 
@@ -528,8 +529,8 @@ def fig_degradation() -> None:
     deg = read_json(RESULTS / "degradation.json")
     order = [m for m in ("time_only_frac", "pixels", "bifurc_like", "groot_frozen_bmode", "groot_action_ft_s43_us",
                          "groot_lora") if m in deg]
-    lbl = {"time_only_frac": "Time-only control", "pixels": "Raw pixels", "bifurc_like": "BIFURC-like",
-           "groot_frozen_bmode": "GR00T-H, frozen", "groot_action_ft_s43_us": "GR00T-H, action FT",
+    lbl = {"time_only_frac": "Time-only baseline", "pixels": "Raw pixels", "bifurc_like": "BIFURC-like",
+           "groot_frozen_bmode": "GR00T-H, frozen", "groot_action_ft_s43_us": "GR00T-H, motion only",
            "groot_lora": "GR00T-H, LoRA (ours)"}
     colour = {"time_only_frac": S.CLOCK, "groot_lora": S.LORA}
     fig = plt.figure(figsize=(S.COL, 1.75))
@@ -550,8 +551,8 @@ def fig_degradation() -> None:
     a.set_xlim(0, 1)
     a.set_xticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "0.25", "0.5", "0.75", "1"])
     a.set_xlabel("branch-view AUROC")
-    for x, mk, face, s in ((-0.36, "o", "white", "S2, unseen episode"), (0.17, "o", "#6f6f6f", r"S1$\to$S2"),
-                           (0.52, "x", "#6f6f6f", r"S2$\to$S1 (one episode)")):
+    for x, mk, face, s in ((-0.36, "o", "white", "S2, unseen scan"), (0.17, "o", "#6f6f6f", r"S1$\to$S2"),
+                           (0.52, "x", "#6f6f6f", r"S2$\to$S1 (one scan)")):
         a.plot([x], [1.09], mk, ms=4.2 if mk == "o" else 3.6, mfc=face, mec="#6f6f6f", mew=0.9,
                transform=a.transAxes, clip_on=False)
         a.text(x + 0.03, 1.085, s, transform=a.transAxes, ha="left", va="center", fontsize=6.5)
