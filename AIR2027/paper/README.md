@@ -1,4 +1,4 @@
-# paper/ — "Finding Venous Bifurcations in Robotic Ultrasound with a Vision-Language-Action Model"
+# paper/ — "Vision-Language-Action Model for Venous Bifurcation Detection in Robotic Ultrasound: A Pilot Study Across Sessions"
 
 The AIR 2027 paper: a pilot study, six two-column pages including references. ACM primary article template (`acmart`).
 `main.tex` is set to the single-column anonymous submission layout; the commented line below it gives the two-column length
@@ -6,7 +6,7 @@ check (limit: 6 pages). Compile with pdfLaTeX and BibTeX.
 
 - `main.tex`: the text. It contains **no typed result numbers**: they come from `generated/macros.tex`
   (`\R{method}{task}{split}{key}`, `\RB`, `\ST`, `\DG`, `\WE`, counts). Its one table is built from these macros.
-- `figures/`: PDF images. The paper uses `fig_system`, `fig_task`, `fig_teaser`, `fig_degradation` and `fig_timelines`.
+- `figures/`: PDF images. The paper uses `fig_overview` (the teaser, drawn by `scripts/make_teaser_figure.py`), `fig_system`, `fig_task`, `fig_teaser`, `fig_degradation` and `fig_timelines`.
 - `generated/` and the graphs are written by `python scripts/make_paper_assets.py` from `results/`.
 - Not in the paper any more: the capture protocol, the empty v2 table, the ablations and the check against the earlier study.
   They are in the git history of `main.tex` (last version: commit `9221de6`).

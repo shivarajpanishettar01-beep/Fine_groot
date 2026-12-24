@@ -1,4 +1,4 @@
-%% Finding venous bifurcations in robotic ultrasound with a vision-language-action model
+%% Vision-language-action model for venous bifurcation detection in robotic ultrasound
 %% ACM primary article template (acmart). Every result number comes from generated/macros.tex and
 %% generated/tab_*.tex, written by scripts/make_paper_assets.py from results/. Do not type numbers into this file.
 %% AIR 2027 submission: single column, line numbers, author names hidden.
@@ -25,8 +25,8 @@
 
 \begin{document}
 
-\title[Finding Venous Bifurcations with a VLA Model]{Finding Venous Bifurcations in Robotic Ultrasound with a
-Vision-Language-Action Model: A Pilot Study Across Sessions}
+\title[VLA Model for Venous Bifurcation Detection]{Vision-Language-Action Model for Venous Bifurcation Detection in
+Robotic Ultrasound: A Pilot Study Across Sessions}
 
 \author{Author One}
 \affiliation{\institution{Affiliation placeholder}\city{City}\country{Country}}
@@ -36,9 +36,8 @@ Vision-Language-Action Model: A Pilot Study Across Sessions}
 \email{author.two@placeholder.org}
 
 \begin{abstract}
-Ultrasound-guided venous access requires the operator to trace the vein and to identify bifurcations, the points where one
-vein divides into two, before choosing where to insert the needle. A robot that scans the vein must recognise the same
-anatomical landmark. Vision-language-action (VLA) models have recently been used to control ultrasound probes, but the studies we
+A venous bifurcation, the place where one vein divides into two branches, is an important anatomical landmark for ultrasound-guided
+vascular access. A robot that scans the vein must recognise this landmark. Vision-language-action (VLA) models have recently been used to control ultrasound probes, but the studies we
 reviewed do not report whether their image features recognise a venous bifurcation. In this paper, we present a bifurcation
 detector built on GR00T-H, a VLA model for medical robotics. The model was adapted with low-rank adaptation (LoRA), and a
 logistic classifier decided for every B-mode frame whether both branches were visible. We compared the detector with simpler image
@@ -64,76 +63,74 @@ detectors should be compared with a time-only baseline and tested on a new sessi
 
 \keywords{robotic ultrasound, vascular access, venous bifurcation, vision-language-action models, shortcut learning}
 
+\begin{teaserfigure}
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/fig_overview}
+  \caption{Finding a venous bifurcation in robotic ultrasound. (1)~The probe is swept along the vein. (2)~The detector decides from each
+  B-mode frame whether both branches are in view. (3)~A correct decision can come from the two branches, but also from the
+  time in the scan or from the appearance of the recording session. We test which of these the detector uses. The robot and arm are illustrations. The
+  B-mode frames are from the phantom used in this study.}
+  \Description{Three drawings. First, a robot arm moves an ultrasound probe along a forearm vein. Second, the probe is above the point where
+  the vein divides, next to two ultrasound images, one with one dark lumen and one with two. Third, an operator at a screen asks whether
+  the two branches, the time in the scan or the recording session was the cue.}
+  \label{fig:overview}
+\end{teaserfigure}
+
 \maketitle
 
 %% =====================================================================================================================
 \section{Introduction}
 
-Venous access is required for drug delivery, fluid resuscitation and haemodynamic monitoring. Ultrasound guidance is
-widely used when the vein is deep or difficult to palpate. For central access through the internal jugular vein in the neck, it improves
-first-attempt success and reduces complications compared with a puncture guided by surface landmarks~\cite{brass2015ultrasound}. However, the
-procedure remains operator-dependent. In one study of peripheral access, learners needed 15 to 26 attempts to reach a success rate above
-88\%~\cite{stolz2016learning}. The operator must keep the vein centred in the short-axis (transverse) image, avoid
-compressing it, and select a needle insertion site where the vein is wide enough and not too deep~\cite{witting2010width}. Before the needle is
-inserted, the vein should also be traced to identify bifurcations, clots and valves~\cite{acep2021tips}.
+Vascular ultrasound is widely used to assess the veins, to guide vascular access and to diagnose deep vein
+thrombosis~\cite{lamperti2012international,needleman2018ultrasound}. It is non-invasive and portable, and it shows the anatomy in real time. However, image
+acquisition remains highly operator-dependent~\cite{bi2026freehand}. Training an experienced sonographer takes several years, and
+trained operators are scarce in some regions~\cite{wang2026ultrahit}. Robotic ultrasound can make image acquisition more consistent and can
+relieve sonographers of repetitive work~\cite{jiang_rus_survey,chen2025ultradp}.
 
-In this paper, a bifurcation is the place where one vein, the main vein, divides into two branches along the scan. Because blood flows from the branches into the main vein, this place is also called a confluence. The bifurcation matters because the insertion site is chosen relative to it. For example, BIFURC~\cite{morales2024bifurc}
-places the needle at least 2~cm away from the bifurcation of the femoral vessels.
+Venous bifurcations, where one vein, the main vein, divides into two branches, are important anatomical landmarks for vascular access. Before the needle is
+inserted, the vein should be traced to identify bifurcations, clots and valves~\cite{acep2021tips}, and the insertion site is
+chosen relative to the bifurcation. For example, BIFURC~\cite{morales2024bifurc} places the needle at least 2~cm away from the bifurcation of the femoral
+vessels. To find a bifurcation, the operator sweeps the probe along the main vein and adjusts its position until both branches are
+visible in the same short-axis (transverse) image. We refer to this image as the \emph{branch view} (Fig.~\ref{fig:overview}).
 
-Robotic ultrasound (RUS) has emerged as a promising way to reduce this dependence on the operator~\cite{jiang_rus_survey}.
-Recent systems scan and reconstruct vessels and plan the needle
-insertion~\cite{raina2026aura,alzogbi2025femoral,koskinopoulou2023dual}. To use a bifurcation as an anatomical landmark, such a system
-must recognise when both branches are visible in the image. Vision-language-action (VLA) models are a promising basis for this step. They
-combine a large pretrained image encoder with language input and robot actions~\cite{openvla,groot_n1}, and have recently been used to
-control ultrasound probes~\cite{zhang2026usvla,wu2026forceuvla}. If the features that guide the probe also indicate where the vein divides,
-a separate detection network may not be needed. However, these studies report only whether the robot completes the scan. We did not
-find a study that measures, frame by frame, whether VLA features recognise a bifurcation.
+Autonomous bifurcation search therefore requires more than moving the probe along the vein. The robot must also recognise the branch
+view when it appears. A detection that comes too early marks a wrong place on the main vein, and a missed detection lets the robot scan past
+the landmark.
 
-A detector can, however, score well without recognising the two branches. First, a
-teleoperated scan follows a routine: the probe is lowered, the vein is searched, and the bifurcation often appears near the
-end. A classifier can then learn \emph{when} the branches appear instead of \emph{what} they look like. Second, all scans recorded in
-one session, that is, in one sitting on one day, share the position of the phantom, the acoustic coupling and the image settings. A
-classifier can rely on these details, which change in the next session. Both are forms of shortcut learning~\cite{geirhos2020shortcut}, in which a model uses an easier cue than the intended one.
+Several robotic systems already locate vessels in ultrasound. BIFURC~\cite{morales2024bifurc} segments the femoral vessels and tracks
+them across probe poses to locate the bifurcation. AURA-CVC~\cite{raina2026aura} scans, segments and reconstructs the vessels of the neck
+before needle insertion. Al-Zogbi et al.~\cite{alzogbi2025femoral} reconstructed bifurcated femoral arteries on five patient-specific
+phantoms. Their segmentation network was trained on one phantom and often missed the smaller branch on a second one, which
+shows that a change of phantom alone can affect detection.
 
-In this paper, we investigate whether the image features of GR00T-H~\cite{groot_h_checkpoint}, a VLA model for medical
-robotics, can identify a venous bifurcation in robotic ultrasound. The key contributions of this work are as follows:
+Learned scanning policies also use bifurcations as landmarks. UltraDP~\cite{chen2025ultradp} counts a carotid scan as successful only if
+the probe stops when it detects the bifurcation. UltraHiT~\cite{wang2026ultrahit} ends the first stage of its carotid scan at the
+bifurcation, using a classifier that reads the current image. Bi et al.~\cite{bi2026freehand} added a similar classifier to a scanning
+policy, which sweeps the radial artery towards its bifurcation. Vision-language-action (VLA) models are a promising basis for such policies, because they
+combine a large pretrained image encoder with language input and robot actions~\cite{openvla,groot_n1}. They have recently been used for
+robotic ultrasound~\cite{zhang2026usvla,wu2026forceuvla}, but these studies are scored by scan success. If the features that guide
+the probe also show where the vein divides, a separate detection network may not be needed. We did not find a study that measures, frame by frame, whether VLA
+features recognise a bifurcation.
+
+The key challenge is that a high score does not prove that the detector has recognised the two branches. First, a teleoperated scan follows a
+routine: the probe is lowered, the vein is searched, and the bifurcation often appears near the end. A classifier can then learn
+\emph{when} the branches appear instead of \emph{what} they look like. In related tasks, a clock with no sensor input matched or exceeded a published
+robot failure monitor on four of five tasks~\cite{li2026egooddball}, and the progress of a robot task could be read from the features of a VLA
+model~\cite{bhardwaj2026progress}. Second, all scans recorded in one session, that is, in one sitting on one day, share the
+position of the phantom, the acoustic coupling and the image settings. A classifier can rely on these details, which change in the next session.
+In the same way, pneumonia detectors partly identified the hospital instead of the disease~\cite{zech2018confound}. Both are forms of
+shortcut learning~\cite{geirhos2020shortcut}, in which a model uses an easier cue than the intended one.
+
+In this paper, we investigate whether the image features of GR00T-H~\cite{groot_h_checkpoint}, a VLA model for medical robotics, can
+find a venous bifurcation in robotic ultrasound. Our contributions are threefold:
 \begin{enumerate}
-  \item We present a frame-level bifurcation detector, which adapts GR00T-H to the task with low-rank adaptation
-  (LoRA)~\cite{hu2022lora}. We compare it with seven other image-based detectors that share the same type of classifier and threshold rule.
-  \item We propose an evaluation that separates recognition of the two branches from shortcuts. Every detector is compared with a
-  baseline that knows only the time, tested on an unseen recording session, and tested offline on complete scans.
-  \item We report a pilot study on a vascular-access phantom scanned with a UR7e robot. It shows that a high score within
-  one session did not carry over to another session, for the VLA features as well as for simpler image features.
+  \item A bifurcation detector that adapts GR00T-H with low-rank adaptation (LoRA)~\cite{hu2022lora} and decides for every B-mode frame
+  whether both branches are visible. We compare it with seven other image-based detectors that share the same type of classifier and threshold rule.
+  \item An evaluation that separates recognition of the two branches from shortcuts. Every detector is compared with a baseline that knows
+  only the time, tested on an unseen recording session, and tested offline on complete scans.
+  \item A pilot study on a vascular-access phantom scanned with a UR7e robot. It shows that a high score within one session did not carry
+  over to another session, for the VLA features as well as for simpler image features.
 \end{enumerate}
-
-%% =====================================================================================================================
-\section{Related Work}
-\label{sec:related}
-
-\paragraph{Vessel and bifurcation detection.}
-Several robotic systems have addressed vascular access. AURA-CVC~\cite{raina2026aura} scanned, segmented and reconstructed the
-vessels of the neck before needle insertion. Al-Zogbi et al.~\cite{alzogbi2025femoral} reconstructed bifurcated femoral
-arteries on five patient-specific phantoms. Their segmentation network was trained on one base phantom and often missed the
-smaller branch on a second one, which shows that a change of phantom alone can affect detection. Koskinopoulou et
-al.~\cite{koskinopoulou2023dual} combined ultrasound with bioimpedance to localise the vein. BIFURC~\cite{morales2024bifurc} located
-femoral bifurcations by segmenting the vessels and tracking them across probe poses. These methods rely on segmentation and,
-in most cases, on the probe pose. In contrast, we ask whether a single B-mode frame is sufficient when it is
-encoded by a VLA model.
-
-\paragraph{Learning-based robotic ultrasound.}
-US-VLA~\cite{zhang2026usvla} added an ultrasound encoder to a VLA model to acquire abdominal standard planes, and
-ForceU-VLA~\cite{wu2026forceuvla} added the contact force as an input. Both are scored by scan success. UltraHiT~\cite{wang2026ultrahit}
-and RAG-RUSS~\cite{huang2026ragruss} also score recognition, of the carotid bifurcation and of the stage of a carotid
-examination, respectively. In both, the anatomy is scanned in a fixed order, but neither study reports how well the position in that
-order alone would predict the label.
-
-\paragraph{Shortcut learning.}
-Zech et al.~\cite{zech2018confound} showed that pneumonia detectors partly identified the hospital instead of the disease. In fetal
-ultrasound, Lin et al.~\cite{lin2024shortcut} showed that segmentation networks rely on calipers and text in the image. Time is a
-similar shortcut. Li et al.~\cite{li2026egooddball} found that a clock with no sensor input matched or exceeded a published robot
-failure monitor on four of five tasks, and Rodriguez Garcia et al.~\cite{rodriguez2026routine} found that no video model on
-its own outperformed a predictor that knew only the current surgical step. We apply both tests, the comparison with time and the change of
-session, to the detection of an anatomical landmark in robotic ultrasound.
 
 %% =====================================================================================================================
 \section{Materials and Methods}
@@ -178,7 +175,7 @@ bifurcation, there is one wide cap. After it, there are two caps with phantom ma
 We recorded \nEpisodes{} scans (\nFrames{} frames at \fps~Hz, mean duration \epDuration~s) in two sessions on consecutive days,
 with \nSOneEp{} scans in session S1 and \nSTwoEp{} in session S2. Each frame was labelled with one of six scan phases
 (Fig.~\ref{fig:frames}), using step descriptions drafted with a model-assisted annotation tool. The task was \emph{branch-view
-detection}: for each frame, decide whether both branches are visible as separate lumens. We call such a frame a branch view. Frames in which the
+detection}: for each frame, decide whether both branches are visible as separate lumens. Frames in which the
 operator followed or held both branches were labelled positive. Frames in which the operator held the bifurcated vein centred or scanned
 towards the main vein were labelled negative. Frames described as scanning towards the branches were not part of the task. The task
 contained \nBranchSOne{} frames in S1 (\nBranchSOnePos{} positive), all from one scan, and \nBranchSTwo{}
@@ -187,7 +184,7 @@ without contact or on another vein, were not used to compute the AUROC, but they
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=\textwidth]{figures/fig_teaser}
+  \includegraphics[width=0.94\textwidth]{figures/fig_teaser}
   \caption{B-mode frames from the labelled S1 scan, in order of time, for five of the six scan phases. The title gives the phase, and the text below
   gives the time and the label in the branch-view task. The label follows the action of the operator: the frame at 19.0~s shows two
   lumens, but it is labelled negative because the operator was scanning towards the main vein.}
@@ -245,12 +242,12 @@ live scan. A detector that recognises the two branches should outperform this ba
 \label{sec:protocol-eval}
 
 We evaluated the detectors with three tests. (i)~\emph{Same session}: the classifier was trained on all labelled S2 scans except one and tested on
-the remaining scan. (ii)~\emph{New session}: the classifier was trained on one session and tested on the other. S1$\to$S2 denotes training on S1
+the remaining one. (ii)~\emph{New session}: the classifier was trained on one session and tested on the other. S1$\to$S2 denotes training on S1
 and testing on S2, and S2$\to$S1 the reverse. Test (i) and the S1$\to$S2 test use the same S2 frames and the same LoRA adapters, trained on S1. Only the training data of the classifier differ. (iii)~\emph{Offline test on complete scans}: every frame of the eight recorded S2
 scans was passed through the detector in order of time, as in a live scan. No robot was moved in this test.
 
 For tests (i) and (ii), we report the AUROC. It is the probability that a randomly chosen branch view receives a higher score than a
-randomly chosen negative frame. A value of 1 is a perfect ranking and 0.5 is chance. A value below 0.5 means that negative frames tend to receive the higher
+randomly chosen negative frame. Chance is 0.5. A value below 0.5 means that negative frames tend to receive the higher
 scores, for example because the detector has learned a cue that is reversed in the test data. The 95\% confidence intervals
 (CI) were computed with a bootstrap over scans. Detectors were compared with an exact paired permutation test over scans, with
 Holm correction. For S2, we also computed the AUROC within each scan that showed the branch view, because the AUROC over all scans
@@ -295,7 +292,7 @@ GR00T-H, full fine-tuning & -- & \R{groot_full}{branch_view}{s1_to_s2}{auroc} {\
 \label{sec:results-known}
 
 Table~\ref{tab:results} summarises the results. On unseen scans of the same session, the LoRA-adapted detector achieved an AUROC of
-\DG{groot_lora}{same} and the frozen backbone \DG{groot_frozen_bmode}{same}. Taken alone, these values would suggest a working detector. However, raw pixels achieved the highest value, \DG{pixels}{same}, without any learned representation of a vessel. The time-only baseline achieved \DG{time_only_frac}{same} without any image. This value is partly lowered because a separate classifier was fitted for each test scan and the scores were then pooled. When the frames were ranked directly by their position in the scan, the AUROC was
+\DG{groot_lora}{same} and the frozen backbone \DG{groot_frozen_bmode}{same}. However, raw pixels achieved the highest value, \DG{pixels}{same}, without any learned representation of a vessel. The time-only baseline achieved \DG{time_only_frac}{same} without any image. This value is partly lowered because a separate classifier was fitted for each test scan and the scores were then pooled. When the frames were ranked directly by their position in the scan, the AUROC was
 \R{time_only_frac}{branch_view}{s1_to_s2}{auroc}. The VLA features were therefore at most slightly better than time.
 
 \subsection{New session}
@@ -343,7 +340,7 @@ return is \minP. The high value of the time-only baseline should also be read wi
 \end{figure}
 
 In the offline test on complete scans, the LoRA-adapted detector detected the branch view in \RBwords{groot_lora}{s1_to_s2}{success} scans that showed it. It gave
-false detections in \RBwords{groot_lora}{s1_to_s2}{wvfp} scans that did not. The one true detection came about 1~s before the annotated start, at the limit of the tolerance, so it may have occurred by chance. The time-only baseline gave the same two counts.
+false detections in \RBwords{groot_lora}{s1_to_s2}{wvfp} scans that did not. The one true detection came about 1~s before the annotated start, so it may have occurred by chance. The time-only baseline gave the same two counts.
 
 The timing of the false detections explains this result. Of the \loraFp{} false detections of the LoRA-adapted detector,
 \RB{groot_lora}{s1_to_s2}{nfirst} occurred on the first frame of a scan, before the probe touched the phantom. The threshold selected on S1 was only
@@ -374,7 +371,7 @@ the features do not fail on every task, and it makes the S1 labels a more likely
 These findings have practical implications for robotic venous access. A detector that reports a bifurcation before the probe touches the surface, or at
 every position along the vein, cannot help the robot to choose a needle insertion site. In this pilot, the AUROC within one session did not reveal
 either problem. We therefore recommend three checks before such a detector is used on a robot: a comparison with a time-only baseline, a test on a new
-session, and an offline test on complete scans. The comparison with time requires no additional data.
+session, and an offline test on complete scans.
 
 This study has five limitations. First, the pilot is small, with ten scans of one phantom by one operator, and only one labelled scan in S1, and the
 trained detectors in Table~\ref{tab:results} were run with one seed. The results describe these recordings and cannot be generalised to patients. Second, the labels were drafted with a
@@ -383,8 +380,7 @@ at a time, whereas a sequence of frames could show how the two lumens join. Four
 does not represent a mature segmentation method. Fifth, GR00T-H was adapted on data from several robots, and we have not verified
 whether these data contain recordings similar to ours.
 
-Future work will address the first two limitations. We have recorded a larger dataset in which the scan duration and the time at which the branches appear vary, so that
-time is less informative. Its frames will be labelled from the image instead of the action of the operator, and the training and test sets
+Future work will address the first two limitations. We have recorded a larger dataset in which the branches appear at more varied times, so that time is less informative. Its frames will be labelled from the image instead of the action of the operator, and the training and test sets
 will have comparable sizes.
 
 %% =====================================================================================================================
@@ -395,8 +391,7 @@ This paper presented a venous bifurcation detector built on the image features o
 a detector recognises the two branches or relies on shortcuts. In a pilot study on a vascular-access phantom scanned with a UR7e robot, the LoRA-adapted detector
 achieved an AUROC of \DG{groot_lora}{same} within one session, but only \R{groot_lora}{branch_view}{s1_to_s2}{auroc} when the
 classifier was trained on the other session. Raw pixels also dropped below chance. The pilot is too small, and its labels too
-uncertain, to decide whether a VLA model can find a bifurcation. It does show that a high score within one session is not sufficient
-evidence. 
+uncertain, to decide whether a VLA model can find a bifurcation. It does show that a high score within one session is not sufficient evidence.
 
 %% AIR 2027 asks for this section just before the references. DRAFT: all authors must check that it is true and complete.
 \section*{Declaration on the Use of Generative AI}
