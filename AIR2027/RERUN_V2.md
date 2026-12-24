@@ -148,7 +148,7 @@ python scripts/evaluate_robot.py --methods time_only_elapsed pixels bifurc_like 
 python scripts/make_v2_table.py
 python scripts/check_decision.py
 ```
-Then replace the table with empty cells in `paper/main.tex` by `\input{generated/tab_main}`.
+`paper/main.tex` is now the pilot-only AIR 2027 paper and has no v2 table. Use `\input{generated/tab_main}` in the follow-up paper.
 
 **7. Is it the session, or the timing?** `compare_blocks.py --list` prints the splits to score. The LoRA splits end in
 `__steps<N>`: train them with the name before that ending and `--steps <N>`, after mining their hard negatives.

@@ -1,17 +1,16 @@
 # paper/ — "Finding Venous Bifurcations in Robotic Ultrasound with a Vision-Language-Action Model"
 
-ACM primary article template (`acmart`, `sigconf`). Upload the project zip to Overleaf (New Project → Upload
-Project), or compile locally with pdfLaTeX and BibTeX.
+The AIR 2027 paper: a pilot study, six two-column pages including references. ACM primary article template (`acmart`).
+`main.tex` is set to the single-column anonymous submission layout; the commented line below it gives the two-column length
+check (limit: 6 pages). Compile with pdfLaTeX and BibTeX.
 
-- `main.tex`: the text. It contains **no typed result numbers**: every number comes from `generated/macros.tex`
-  (`\R{method}{task}{split}{key}`, `\RB`, `\ST`, `\DG`, counts) and the tables from `generated/tab_*.tex`.
-- `figures/`: all figures as PDF images.
-- `generated/` and `figures/` are written by `python scripts/make_paper_assets.py` from `results/`. When the
-  main-study results exist, rerun the pipeline and that script, then recompile. Red `[TBD: …]` marks what the main
-  study still has to fill in (Table 6, and two sentences in the abstract and discussion).
-- `references.bib`: earlier project entries plus entries verified on 2026-12-08. Check page numbers before
-  submission.
-- Authors, affiliations and the conference block are placeholders.
+- `main.tex`: the text. It contains **no typed result numbers**: they come from `generated/macros.tex`
+  (`\R{method}{task}{split}{key}`, `\RB`, `\ST`, `\DG`, `\WE`, counts). Its one table is built from these macros.
+- `figures/`: PDF images. The paper uses `fig_system`, `fig_task`, `fig_teaser`, `fig_degradation` and `fig_timelines`.
+- `generated/` and the graphs are written by `python scripts/make_paper_assets.py` from `results/`.
+- Not in the paper any more: the capture protocol, the empty v2 table, the ablations and the check against the earlier study.
+  They are in the git history of `main.tex` (last version: commit `9221de6`).
+- Before submission: the authors check the AI-use declaration. Author names are added only after review.
 
 ## companion/ — long-form technical companion (no page limit)
 
