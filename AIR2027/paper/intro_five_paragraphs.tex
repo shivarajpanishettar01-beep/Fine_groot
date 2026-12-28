@@ -1,0 +1,61 @@
+%% Introduction in the five-paragraph order requested by the PI (2026-12-28).
+%% Replaces \section{Introduction} in main.tex of the bifurcation paper (branch claude/stoic-faraday-e2gs5o).
+%% Uses the citation keys, macros and figure labels of that version.
+\section{Introduction}
+
+%% P1 -- Clinical motivation and importance of bifurcation localization
+Vascular ultrasound is widely used to assess venous anatomy, guide vascular access and evaluate conditions such as deep vein
+thrombosis~\cite{lamperti2012international,needleman2018ultrasound}. It is non-invasive and portable, and it shows the anatomy in real
+time. Vessel bifurcations, where one vessel divides into two branches, are important landmarks in these examinations. In femoral access,
+for example, the needle insertion site is chosen relative to the bifurcation, and BIFURC~\cite{morales2024bifurc} places it at least 2~cm
+away. To locate a bifurcation, the clinician sweeps the probe along the vessel and adjusts its position and orientation until both
+branches are visible in the same image. We refer to this image as the \emph{branch view} (Fig.~\ref{fig:overview}). However, image
+acquisition remains highly operator-dependent~\cite{bi2026freehand}. Training a sonographer takes several years, and trained operators are
+scarce in some regions~\cite{wang2026ultrahit}. A robot that locates the bifurcation reliably could make this step more consistent and more
+widely available.
+
+%% P2 -- Challenges in robotic identification of bifurcations
+Identifying a bifurcation with a robot is difficult for three reasons. First, the images are ambiguous. Speckle, shadowing and incomplete
+vessel walls hide the vessel outline, and two vessels that merely lie side by side can look like two
+branches~\cite{morales2024bifurc}. Second, the robot must decide during the sweep. A detection that comes too early marks a wrong place on
+the main vessel, and a missed detection lets the probe pass the landmark. Third, a learned detector can be right for the wrong reason. In
+teleoperated scans, the bifurcation often appears near the end, so a model can learn \emph{when} the branches appear instead of
+\emph{what} they look like. Scans recorded in one session also share the phantom position, acoustic coupling and image settings, which
+change in the next session. Such shortcut learning~\cite{geirhos2020shortcut} has been observed in medical imaging, where pneumonia
+detectors partly identified the hospital instead of the disease~\cite{zech2018confound}.
+
+%% P3 -- Existing approaches and their limitations
+Existing systems address parts of this problem. One group segments the vessels and applies geometric rules. BIFURC tracks the segmented
+femoral vessels across probe poses and identifies the bifurcation after the scan, with thresholds that were adjusted between phantom and
+animal experiments~\cite{morales2024bifurc}. Al-Zogbi et al.~\cite{alzogbi2025femoral} reconstructed bifurcated femoral arteries along a
+precomputed path, but their network, trained on one phantom, often missed the smaller branch on a second one.
+AURA-CVC~\cite{raina2026aura} scans, segments and reconstructs the vessels of the neck before needle insertion. A second group learns to
+scan from demonstrations. UltraDP~\cite{chen2025ultradp} counts a carotid scan as successful only if the probe stops on detecting the
+bifurcation. UltraHiT~\cite{wang2026ultrahit} detects the same landmark with a separate image classifier, and Bi et
+al.~\cite{bi2026freehand} added a termination head to a policy that sweeps the radial artery towards its bifurcation. Most of these systems
+follow a planned path or use a dedicated network to recognise the vessels or the landmark. Their results are reported mainly as the success of complete
+scans, which does not show whether the decision was based on the two branches.
+
+%% P4 -- Motivation for VLA models
+Vision-language-action (VLA) models offer a different starting point, because they combine a large pretrained image encoder, language input
+and robot actions in one model~\cite{openvla,groot_n1}. If the features that guide the probe also show where the vessel divides, the robot
+may not need a separate recognition network. VLA models have already been applied to abdominal
+ultrasound~\cite{zhang2026usvla,wu2026forceuvla}, but success in acquiring a view does not show that the model recognises the
+landmark. In the study of Bi et al.~\cite{bi2026freehand}, a fine-tuned $\pi_0$ model~\cite{pi0} completed 70\% of the radial-artery
+sweeps, but stopped by itself in only 28.6\% of the successful ones. Models built for medical robotics do not remove this doubt.
+GR00T-H~\cite{groot_h_checkpoint} was post-trained on surgical tasks and not on ultrasound, so its features may need further adaptation. We did
+not find a study that measures, frame by frame, whether VLA features recognise a vessel bifurcation.
+
+%% P5 -- Proposed approach and contributions
+In this paper, we investigate whether a VLA model can find a venous bifurcation in robotic ultrasound. We adapt the image features of GR00T-H
+with low-rank adaptation (LoRA)~\cite{hu2022lora}, and a logistic classifier decides for every B-mode frame whether both branches are
+visible. To test what the detector relies on, we compare it with a baseline that knows only the time and evaluate it on a recording session
+that was not used for training. Our contributions are threefold:
+\begin{enumerate}
+  \item A VLA-based bifurcation detector built on LoRA-adapted GR00T-H, compared with seven other image-based detectors that use the
+  same type of classifier and threshold rule.
+  \item An evaluation that separates recognition of the two branches from shortcuts, using a time-only baseline, a test on a new
+  session and an offline test on complete scans.
+  \item A pilot study of \nEpisodes{} scans of a vascular-access phantom acquired with a UR7e robot. It shows that a high score within one
+  session did not carry over to another, for the VLA features as well as for simpler image features.
+\end{enumerate}
