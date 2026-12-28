@@ -49,13 +49,13 @@ not find a study that measures, frame by frame, whether VLA features recognise a
 %% P5 -- Proposed approach and contributions
 In this paper, we investigate whether a VLA model can find a venous bifurcation in robotic ultrasound. We adapt the image features of GR00T-H
 with low-rank adaptation (LoRA)~\cite{hu2022lora}, and a logistic classifier decides for every B-mode frame whether both branches are
-visible. To test what the detector relies on, we compare it with a baseline that knows only the time and evaluate it on a recording session
-that was not used for training. Our contributions are threefold:
+visible. To test what the detector relies on, we compare it with a baseline that knows only the time and evaluate it on recording
+sessions that were not used for training. Our contributions are threefold:
 \begin{enumerate}
-  \item A VLA-based bifurcation detector built on LoRA-adapted GR00T-H, compared with seven other image-based detectors that use the
+  \item A VLA-based bifurcation detector built on LoRA-adapted GR00T-H, compared with \TBD{number} other image-based detectors that use the
   same type of classifier and threshold rule.
-  \item An evaluation that separates recognition of the two branches from shortcuts, using a time-only baseline, a test on a new
-  session and an offline test on complete scans.
-  \item A pilot study of \nEpisodes{} scans of a vascular-access phantom acquired with a UR7e robot. It shows that a high score within one
-  session did not carry over to another, for the VLA features as well as for simpler image features.
+  \item An evaluation that separates recognition of the two branches from shortcuts, using a time-only baseline, a test on new
+  sessions and an offline test on complete scans.
+  \item An experimental study on \TBD{number} scans of a vascular-access phantom, acquired with a UR7e robot in \TBD{number} sessions and
+  labelled from the ultrasound images alone. \TBD{main finding, after the rerun}
 \end{enumerate}
