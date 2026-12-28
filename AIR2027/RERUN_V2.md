@@ -61,6 +61,7 @@ pilot's files are not touched. Without it, every script works on the pilot as be
 | 13 | `scripts/compare_blocks.py` | Same block against other block, same frames, same number of training sessions |
 | 14 | `scripts/check_decision.py`, `configs/decision_v2.yaml` | Applies the paper's decision rule; refuses while a limit is empty |
 | 15 | `src/bifdet/detection/rule.py`, `src/bifdet/eval/replay.py` | Detections while the branches are still joining are not false alarms |
+| 16 | `scripts/suspicious_frames.py`, `src/bifdet/data/label_check.py` | Lists the frames of a US_ANN export that a person should look at again |
 
 Known limits:
 - LoRA and the CNN are trained on the whole training block, so in the calibration only the head is new to the left-out
@@ -106,6 +107,7 @@ Two extra tests answer the open questions of the paper:
 ```bash
 make test
 export BIFDET_RUN=v2
+python scripts/suspicious_frames.py --export <us_ann export> --annotator <name>      # look at these in US_ANN first
 python scripts/convert_us_ann.py --export <us_ann export> --dataset <export> --episodes <map> --annotator <name> \
     --out data/v2/labels/branch_segments.csv
 python scripts/label_agreement.py data/v2/labels/branch_segments.csv <second annotator's file>

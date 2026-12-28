@@ -87,6 +87,10 @@ CSV, one row per run of equal state and source, every frame covered once, both e
 
 - One person labels every episode. A second person labels 10% of the episodes without seeing the first labels.
 - Report Cohen's kappa (`scripts/label_agreement.py`) on `view_state` and on `branch_visible` (target for `branch_visible`: at least 0.8).
+- List the places worth a second look with `scripts/suspicious_frames.py`: a state of a few frames, trunk next to branches
+  without a split, a short gap in the vein 2 boxes, a state that does not fit the boxes, and a place where the other scans of
+  the session show something else. Do this before any score is seen. The list never changes a label; corrections are made
+  in US_ANN. Its limits are proposed values.
 - Settle disagreements by watching the video together, before any model is scored.
 
 ## 7. What the rule gives on the pilot (draft, to be checked by a person)
