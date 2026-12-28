@@ -7,8 +7,10 @@
 --episodes: JSON {"0": "<session>/<ep>", ...} or the meta/episodes.jsonl of US_ANN's language export.
 --annotator: several names are tried in order for each episode, e.g. the lead first, then the annotators.
 
-Every change of state must have been looked at by a person within ten frames. If not, the frames are listed and nothing is
-written. With --draft the file is written all the same, as <out>.draft.csv: for looking at, not for training.
+The label is the vein 2 state that a person accepted or corrected in US_ANN, for every frame. Nothing is written, and the
+frames are listed, if frames are unchecked or if the state contradicts the boxes for more than ten frames. Episodes without
+any vein 2 box have no state step: there, the boxes must have been checked near every change. The column label_source says
+where each label comes from (accepted, corrected, boxes; automated only in a draft). With --draft the file is written all the same, as <out>.draft.csv: for looking at, not for training.
 """
 from __future__ import annotations
 
@@ -54,14 +56,25 @@ def main() -> int:
         if gap > MAX_GAP_MS:
             problems.append(f"episode {e} ({ids[e]}): {gap:.0f} ms between a dataset frame and its ultrasound frame")
             continue
-        states = [U.view_state(r, width) for r in rec]
-        todo = U.unreviewed_changes(states, U.reviewed_frames(rec, objects))
-        if todo:
-            problems.append(f"episode {e} ({ids[e]}, {who}): not reviewed near US_ANN frames {todo}")
-        s = np.array(states, dtype=object)[j]
-        parts.append(U.segments(e, g["frame_index"].to_numpy(), s, U.branch_visible(s)))
+        try:
+            states, sources = U.final_states(rec, width)
+        except ValueError as err:
+            problems.append(f"episode {e} ({ids[e]}, {who}): {err}")
+            continue
+        here = f"episode {e} ({ids[e]}, {who})"
+        if "boxes" in sources:
+            todo = U.unreviewed_changes(states, U.reviewed_frames(rec, objects))
+            if todo:
+                problems.append(f"{here}: no vein 2, and the boxes were not checked near US_ANN frames {todo}")
+        if left := U.unchecked(sources):
+            problems.append(f"{here}: vein 2 state not checked in US_ANN frames {left}")
+        if bad := U.contradictions(rec, states, sources, width):
+            problems.append(f"{here}: the state does not fit the boxes in US_ANN frames {bad}")
+        s, src = np.array(states, dtype=object)[j], np.array(sources, dtype=object)[j]
+        parts.append(U.segments(e, g["frame_index"].to_numpy(), s, U.branch_visible(s), src))
         n = pd.Series(s).value_counts()
-        print(f"episode {e:3d} {ids[e]:32s} {who:12s} " + "  ".join(f"{k} {int(n.get(k, 0))}" for k in U.VIEW_STATES))
+        print(f"episode {e:3d} {ids[e]:32s} {who:12s} " + "  ".join(f"{k} {int(n.get(k, 0))}" for k in U.VIEW_STATES)
+              + f"  | corrected {np.mean(src == 'corrected'):.0%}")
     for p in problems:
         print("PROBLEM", p)
     if (problems and not a.draft) or not parts:

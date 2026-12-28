@@ -13,7 +13,7 @@ The pilot labels come from step descriptions, and some do not match the image:
 
 **The rule is in [docs/LABEL_RULE.md](docs/LABEL_RULE.md).** Every frame gets a state (`trunk`, `split`, `branches`, `other`,
 `unsure`) from the ultrasound video, and `branch_visible` (1, 0 or -1) is derived from it. The label
-comes from the checked `branch_a` and `branch_b` boxes of US_ANN, not from the step description. Frames in
+comes from the vein 2 state that a person checked in US_ANN, not from the step description. Frames in
 which the branches are still joining (`split`) are not scored (decided 2026-12-24).
 
 Keep the step description as well. It still says which vein the probe is on: the frame-level score uses only contact
@@ -99,7 +99,7 @@ Two extra tests answer the open questions of the paper:
 - `data/v2/labels/episode_sessions.json`: `{"episode_to_session": {"0": "<session>", ...}}`
 - `data/v2/splits/blocks.json`: `{"S1": ["<session>", ...], "S2": ["<session>", ...]}`
 - the image labels: a `branch_visible` column in the dataset, or a CSV with the columns
-  `episode,start_frame,end_frame,view_state,branch_visible` (both ends included, every frame covered once)
+  `episode,start_frame,end_frame,view_state,branch_visible,label_source` (both ends included, every frame covered once)
 
 **2. Labels and checks.**
 ```bash

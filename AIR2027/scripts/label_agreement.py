@@ -23,7 +23,11 @@ def main() -> int:
     ap.add_argument("first")
     ap.add_argument("second")
     a = ap.parse_args()
-    x, y = expand(pd.read_csv(a.first)), expand(pd.read_csv(a.second))
+    first, second = pd.read_csv(a.first), pd.read_csv(a.second)
+    for name, s in ((a.first, first), (a.second, second)):
+        if "label_source" in s.columns and (s["label_source"] == "automated").any():
+            raise SystemExit(f"{name} holds automatic states that nobody checked; two drafts agree by themselves")
+    x, y = expand(first), expand(second)
     both = sorted(set(x["episode"]) & set(y["episode"]))
     if not both:
         raise SystemExit("the two files share no episode")

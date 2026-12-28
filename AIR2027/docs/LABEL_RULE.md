@@ -1,7 +1,7 @@
 # Label rule: is the bifurcation in view?
 
 Draft of 2026-12-24, written after viewing the ultrasound video of pilot episodes 0, 2, 4, 6 and 8, and aligned with the
-annotation tool ([US_ANN](https://github.com/shivarajpanishettar01-beep/US_ANN), commit bb406a4). Not yet approved. Fix it before any v2 frame is labelled, and do not change it after a score has been seen.
+annotation tool ([US_ANN](https://github.com/shivarajpanishettar01-beep/US_ANN), branch `claude/stoic-faraday-e2gs5o`, which adds the vein 2 state step). Not yet approved. Fix it before any v2 frame is labelled, and do not change it after a score has been seen.
 
 ![Example frames](readme/label_states.png)
 
@@ -45,8 +45,8 @@ vessels as `branches` only if they can be followed, without losing either, to a 
 | `unsure` | -1, not scored |
 
 **Decided on 2026-12-24 by the project owner: `split` is not scored.** A positive is then a frame with both checked branch
-boxes, which a person has confirmed. US_ANN draws one `vein_2` box for both `trunk` and `split`; only an automatic stage
-separates them, and the annotator cannot correct that stage.
+boxes, which a person has confirmed. US_ANN draws one `vein_2` box for both `trunk` and `split`. An automatic stage separates
+them in the draft, and since 2026-12-28 the annotator can correct it.
 
 **In replay**, `split` is handled on its own, because the bifurcation is already in the image:
 - a detection during `split` is never a false alarm;
@@ -55,27 +55,31 @@ separates them, and the annotator cannot correct that stage.
 
 This needs the `view_state` column in the label file. `unsure` frames get no such treatment.
 
-## 5. Take the label from the boxes, not from the text
+## 5. Take the label from the checked state, not from the text
 
 The pilot labels were read from the step instruction. In US_ANN (`usann/frame_desc.py`), when both branches are visible and
 the probe slides toward the trunk, the instruction is "Scan along ... toward the trunk". Our phrase rule reads that as a
 negative. This matches frames 475-662 of pilot episode 4. The instruction says what the robot should do; it is not a label
 of what is visible.
 
-For v2, use the exported `frame_states.<annotator>.jsonl` (boxes and `stage` for every frame):
-- `branch_visible` = 1 when `branch_a` and `branch_b` are both visible in the checked boxes;
-- `stage` is copied from the automatic draft and does not change when a person corrects the boxes. Where the two disagree,
-  the checked boxes decide;
-- boxes that nobody has checked are drafts and must not be used as labels.
+For v2, use the exported `frame_states.<annotator>.jsonl`:
+- US_ANN drafts the state (section 1) from the boxes. A person accepts or corrects it for every frame, and that value is the
+  label. The first automatic value is kept beside it;
+- the person's state and the boxes must agree. A difference of up to ten frames at a change is allowed, and the person's
+  state is used;
+- US_ANN asks for the state only on episodes with vein 2. An episode without any vein 2 box takes its state from the boxes,
+  which a person must have checked within ten frames of every change;
+- a state that nobody has checked is a draft and must not be used as a label.
 
-`scripts/convert_us_ann.py` does this and writes the file below. It refuses an episode if a change of state was not looked
-at by a person within ten frames, or if its frames do not match the dataset in time. It has not been run yet: test it on one
-real export first.
+`scripts/convert_us_ann.py` does this and writes the file below. It lists the frames and writes nothing if one of these
+points fails, if the export is from an older US_ANN, or if its frames do not match the dataset in time. It has not been run
+on a real export yet: test it on one first.
 
 ## 6. File and review
 
-CSV, one row per run of equal state, every frame covered once, both ends included:
-`episode,start_frame,end_frame,view_state,branch_visible`. `scripts/build_labels.py` needs both of the last two columns.
+CSV, one row per run of equal state and source, every frame covered once, both ends included:
+`episode,start_frame,end_frame,view_state,branch_visible,label_source`. `scripts/build_labels.py` needs `view_state` and
+`branch_visible`. `label_source` is `accepted`, `corrected` or `boxes`; a file with `automated` rows is a draft and is refused.
 
 - One person labels every episode. A second person labels 10% of the episodes without seeing the first labels.
 - Report Cohen's kappa (`scripts/label_agreement.py`) on `view_state` and on `branch_visible` (target for `branch_visible`: at least 0.8).

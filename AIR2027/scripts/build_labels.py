@@ -45,6 +45,8 @@ def main() -> int:
         seg = pd.read_csv(a.branch_labels)
         if L.VIEW_STATE not in seg.columns:
             raise SystemExit("the branch-label file has no view_state column; the replay needs it (docs/LABEL_RULE.md)")
+        if "label_source" in seg.columns and (seg["label_source"] == "automated").any():
+            raise SystemExit("the branch-label file holds automatic states that nobody checked; it is a draft, not a label file")
         df[L.BRANCH_VISIBLE] = L.branch_visible_from_segments(df, seg)
         df[L.VIEW_STATE] = L.view_state_from_segments(df, seg)
     if not IS_PILOT:
