@@ -16,8 +16,9 @@ The pilot labels come from step descriptions, and some do not match the image:
 comes from the vein 2 state that a person checked in US_ANN, not from the step description. Frames in
 which the branches are still joining (`split`) are not scored (decided 2026-12-24).
 
-Keep the step description as well. It still says which vein the probe is on: the frame-level score uses only contact
-frames on the bifurcated vein, and frames on other veins are used in training (hard negatives) and in replay.
+Keep the step description as well. For `other` frames it still says which vein the probe is on: the frame-level score uses
+only contact frames on the bifurcated vein. A `trunk` frame counts as one without the description. Frames on other veins
+are used in training (hard negatives) and in replay.
 
 ### 1.2 Review
 - One person checks every change point against the video. A second person labels 10% of the episodes without seeing the
@@ -37,8 +38,8 @@ fails, or where a type (one branch only, view at the start, wrong vein) is missi
 
 ## 2. Code
 
-The changes below were written on 2026-12-22 and 2026-12-24 (10 to 15). **They have not been run yet, and neither have their tests.** Run `make test`
-before anything else.
+The changes below were written on 2026-12-22 and 2026-12-24 (10 to 15). Their tests pass on
+made-up data (2026-12-28), but **the scripts have not been run on a real scan yet**. Run `make test` before anything else.
 
 Set `BIFDET_RUN=v2` in the shell. Labels and splits are then read from `data/v2/`, results go to `results/v2/`, and the
 pilot's files are not touched. Without it, every script works on the pilot as before.

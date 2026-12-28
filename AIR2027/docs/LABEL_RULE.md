@@ -44,6 +44,10 @@ vessels as `branches` only if they can be followed, without losing either, to a 
 | `trunk`, `other` | 0 |
 | `unsure` | -1, not scored |
 
+A `trunk` frame is always scored as a negative, whatever the step description says (project owner, 2026-12-28): the image
+already shows the bifurcated vein. An `other` frame is scored only if the description says that the probe is on the
+bifurcated vein, because the state alone does not tell one branch from another vein.
+
 **Decided on 2026-12-24 by the project owner: `split` is not scored.** A positive is then a frame with both checked branch
 boxes, which a person has confirmed. US_ANN draws one `vein_2` box for both `trunk` and `split`. An automatic stage separates
 them in the draft, and since 2026-12-28 the annotator can correct it.

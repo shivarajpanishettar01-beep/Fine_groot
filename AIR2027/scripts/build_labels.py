@@ -84,6 +84,10 @@ def main() -> int:
         for what, w in (("description says both branches, image label does not", said & ~seen),
                         ("image label says both branches, description does not", seen & ~said)):
             print(f"{what}: {int(w.sum())} frames, episodes {sorted(int(e) for e in lab.loc[w, 'episode'].unique())}")
+    if L.VIEW_STATE in df.columns:
+        w = lab["branch_task"] & ~lab["on_bifurcated_vein"]
+        print(f"trunk seen in the image, description names no bifurcated vein (scored as negative): {int(w.sum())} frames, "
+              f"episodes {sorted(int(e) for e in lab.loc[w, 'episode'].unique())}")
     return 0
 
 

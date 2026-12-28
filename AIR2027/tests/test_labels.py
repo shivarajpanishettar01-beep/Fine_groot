@@ -164,3 +164,19 @@ def test_joining_frames_are_unscored_and_marked():
     ep[L.BRANCH_VISIBLE] = 1
     with pytest.raises(ValueError):
         L.frame_labels(ep, {0: "S"}, fps=30.0)
+
+
+def test_trunk_is_a_negative_whatever_the_description_says():
+    texts = ["Scan along bifurcated vein toward the trunk in the transverse view.",
+             "Slide sideways toward vein to bring it to the middle.",
+             "The probe stays on non bifurcated vein instead of bifurcated vein ."]
+    ep = _with_visible([(d, 0) for d in texts], n_each=2)
+    assert L.frame_labels(ep, {0: "S"}, fps=30.0)["branch_task"].tolist() == [True] * 2 + [False] * 4     # no state: as before
+    ep[L.VIEW_STATE] = ["trunk", "other"] * 3
+    lab = L.frame_labels(ep, {0: "S"}, fps=30.0)
+    assert lab["branch_task"].tolist() == [True, True, True, False, True, False]
+    assert not lab["both_branches_visible"].any()
+    assert lab["on_bifurcated_vein"].tolist() == [True] * 2 + [False] * 4        # the vein columns still follow the text
+    ep[L.BRANCH_VISIBLE] = -1
+    with pytest.raises(ValueError, match="trunk"):
+        L.frame_labels(ep, {0: "S"}, fps=30.0)

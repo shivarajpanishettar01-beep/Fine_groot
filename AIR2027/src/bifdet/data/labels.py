@@ -30,7 +30,8 @@ things are derived from it:
          vein, "toward the branches" frames included; on another vein or sliding it stays outside the task
     -1 = no contact, or cannot be judged                    -> never scored
    The description still gives the phase and the vein. With it comes `view_state` (docs/LABEL_RULE.md); its state `split`
-   (branches still joining) is stored as `branch_joining` and is used by the replay only.
+   (branches still joining) is stored as `branch_joining` and is used by the replay only. A frame in the state `trunk`
+   shows the bifurcated vein, so it is scored as a negative whatever the description says.
 """
 from __future__ import annotations
 
@@ -205,7 +206,8 @@ def frame_labels(df: pd.DataFrame, episode_to_session: dict[int, str], fps: floa
         v = _check_branch_visible(df[BRANCH_VISIBLE], on_nonbif, ep)
         branches = v == 1
         strict = strict & branches
-        task = branches | ((v == 0) & on_bif)
+        trunk = (df[VIEW_STATE] == "trunk").to_numpy() if VIEW_STATE in df.columns else np.zeros(len(df), dtype=bool)
+        task = branches | ((v == 0) & (on_bif | trunk))
         on_bif = on_bif | branches
         unjudged = (v == -1) & (phase != "probe_lifted")      # a lifted probe certainly shows no branches
     out = pd.DataFrame({
@@ -229,6 +231,8 @@ def frame_labels(df: pd.DataFrame, episode_to_session: dict[int, str], fps: floa
         out[JOINING] = (df[VIEW_STATE] == "split").to_numpy()
         if unjudged is None or (v[out[JOINING].to_numpy()] != -1).any():
             raise ValueError("frames in the state `split` must have branch_visible = -1 (docs/LABEL_RULE.md, section 4)")
+        if (v[trunk] != 0).any():
+            raise ValueError("frames in the state `trunk` must have branch_visible = 0 (docs/LABEL_RULE.md, section 4)")
     return out
 
 
